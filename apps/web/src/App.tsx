@@ -23,6 +23,12 @@ import {
   type Pair,
   type Round,
 } from "@pedal/engine";
+import {
+  duplicateName,
+  duplicateNameMessage,
+  mergeConflict,
+  playerIndex,
+} from "./players";
 import { computeRatings } from "./ratings";
 import {
   useSession,
@@ -54,6 +60,7 @@ import {
   getLeague,
   createLeague,
   setLeagueMembers,
+  playersByIds,
   updateLeague,
   deleteLeague,
   discoverLeagues,
@@ -1608,14 +1615,13 @@ function MergePlayerModal({
 
   const events = eventsQ.data ?? [];
   const affected = events
-    .filter(
-      (e) => e.players.includes(guest.name) || e.playerIds.includes(guest.id)
-    )
+    .filter((e) => playerIndex(e, guest) >= 0)
     .map((e) => {
+      const name = e.players[playerIndex(e, guest)]!;
       let matches = 0;
       for (const r of e.rounds)
         for (const m of r.matches)
-          if (m.teamA.includes(guest.name) || m.teamB.includes(guest.name))
+          if (m.teamA.includes(name) || m.teamB.includes(name))
             matches++;
       return {
         id: e.id,
@@ -1626,9 +1632,7 @@ function MergePlayerModal({
     });
   const totalMatches = affected.reduce((s, a) => s + a.matches, 0);
   const conflicts = target
-    ? events.filter(
-        (e) => e.players.includes(guest.name) && e.players.includes(target.name)
-      )
+    ? events.filter((e) => mergeConflict(e, guest, target))
     : [];
 
   async function submit() {
@@ -4230,7 +4234,7 @@ function LeaguePeople({
   }
   async function setR(next: string[]) {
     setRoster(next);
-    await setLeagueMembers(leagueId, next);
+    await setLeagueMembers(leagueId, rosterIds, next);
   }
 
   const badgeCls = (b: string) =>
@@ -4625,7 +4629,7 @@ function CreateLeagueScreen({
           const p = await createPlayer(g, { guest: true });
           if (p) ids.push(p.id);
         }
-        if (ids.length) await setLeagueMembers(lg.id, ids);
+        if (ids.length) await setLeagueMembers(lg.id, [], ids);
       }
       onCreated(lg.id);
     } catch (e) {
@@ -5553,7 +5557,17 @@ function CreateScreen({
   );
   const inLeague = leagueQ.data;
   const registered = useAsync(() => listPlayers(), []);
-  const registeredList = registered.data ?? [];
+  // Roster liga bisa berisi pemain milik admin lain → muat lewat ID.
+  const memberKey = inLeague?.memberIds.join(",") ?? "";
+  const rosterQ = useAsync(
+    () => playersByIds(memberKey ? memberKey.split(",") : []),
+    [memberKey]
+  );
+  const registeredList = [
+    ...new Map(
+      [...(registered.data ?? []), ...(rosterQ.data ?? [])].map((p) => [p.id, p])
+    ).values(),
+  ];
   // Override gender lokal (format Mix); fallback ke gender tersimpan pemain.
   const [genderOverride, setGenderOverride] = useState<
     Record<string, "male" | "female">
@@ -5667,10 +5681,16 @@ function CreateScreen({
       ? autoTeams.filter((t) => t.length === 2)
       : null;
 
+  const dupName = duplicateName(names);
+  const rosterLoading = !!leagueId && (leagueQ.loading || rosterQ.loading);
   const canStart =
+    !rosterLoading &&
+    !dupName &&
     names.length >= 4 && evenOk && manualComplete && mixOk && !busy;
   const startLabel = busy
     ? "Creating…"
+    : dupName
+      ? duplicateNameMessage(dupName)
     : !evenOk
       ? "Team formats need an even number of players"
       : names.length < 4

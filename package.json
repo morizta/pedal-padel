@@ -8,7 +8,7 @@
     "apps/*"
   ],
   "scripts": {
-    "test": "npm run test --workspace=@pedal/engine",
+    "test": "npm run test --workspace=@pedal/engine --workspace=@pedal/web",
     "build:engine": "npm run build --workspace=@pedal/engine"
   }
 }
