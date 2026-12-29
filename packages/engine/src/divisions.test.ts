@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planDivisionMoves, type DivisionResult } from "./divisions.js";
+import { planDivisionMoves, rankDivision, type DivisionResult } from "./divisions.js";
 import type { MatchResult } from "./types.js";
 
 /** a & b yang diuji; pasangannya ("ax", "bx") berperan sebagai pengganti. */
@@ -111,5 +111,14 @@ describe("planDivisionMoves", () => {
   it("swap 0", () => {
     const [b] = planDivisionMoves([div("U", ["a", "b", "c"], tied, 0), lower]).boundaries;
     expect(b).toMatchObject({ down: [], up: [], tiedDown: [], tiedUp: [] });
+  });
+});
+
+describe("rankDivision", () => {
+  it("urutannya sama dengan usulan naik/turun, tanpa pengganti dari luar", () => {
+    const d = div("U", ["a", "b"], [duel("a", "b", 4, 20)]);
+    const rows = rankDivision(d).map((s) => s.playerId);
+    expect(rows).toEqual(["b", "a"]);
+    expect(planDivisionMoves([d, lower]).boundaries[0]!.down).toEqual(["a"]);
   });
 });

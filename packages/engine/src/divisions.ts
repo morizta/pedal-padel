@@ -35,17 +35,20 @@ export interface DivisionPlan {
   shortDivisionIds: string[];
 }
 
+/** Klasemen anggota divisi, dalam urutan yang menentukan naik/turun. */
+export function rankDivision(d: DivisionResult): Standing[] {
+  const members = new Set(d.members);
+  // Kompensasi +M bergantung pada semua peserta, jadi saring sesudahnya.
+  return computeStandings(d.results, { compensate: d.compensate })
+    .filter((s) => members.has(s.playerId))
+    .sort(compareStandings(d.sortBy));
+}
+
 /** divisions: urut dari divisi teratas. */
 export function planDivisionMoves(
   divisions: readonly DivisionResult[]
 ): DivisionPlan {
-  const ranked = divisions.map((d) => {
-    const members = new Set(d.members);
-    // Kompensasi +M bergantung pada semua peserta, jadi saring sesudahnya.
-    return computeStandings(d.results, { compensate: d.compensate })
-      .filter((s) => members.has(s.playerId))
-      .sort(compareStandings(d.sortBy));
-  });
+  const ranked = divisions.map(rankDivision);
 
   /** Pemain yang seri melintasi garis antara posisi cut-1 dan cut. */
   const tiedAt = (i: number, cut: number): PlayerId[] => {

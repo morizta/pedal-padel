@@ -314,6 +314,12 @@ export async function mergeGuestIntoAccount(
     if (error) throw error;
   }
 
+  const { error: movesErr } = await db()
+    .from("league_moves")
+    .update({ player_id: accountId })
+    .eq("player_id", guestId);
+  if (movesErr) throw movesErr;
+
   await deletePlayer(guestId);
   return { events: affected.length };
 }
@@ -789,6 +795,40 @@ export async function confirmStage(
     seen: Object.fromEntries(reviewed.map((e) => [e.id, e.updatedAt])),
   });
   if (error) throw error;
+}
+
+/** Satu perpindahan pemain saat Matchday dikonfirmasi. ID null = sudah dihapus. */
+export interface LeagueMove {
+  stage: number;
+  playerId: string | null;
+  playerName: string;
+  fromId: string | null;
+  toId: string | null;
+  fromName: string;
+  toName: string;
+  direction: "up" | "down";
+}
+
+export async function leagueMoves(leagueId: string): Promise<LeagueMove[]> {
+  const { data, error } = await db()
+    .from("league_moves")
+    .select(
+      "stage,player_id,player_name,from_division_id,to_division_id,from_name,to_name,direction"
+    )
+    .eq("league_id", leagueId)
+    .order("direction", { ascending: false }) // up dulu
+    .order("player_name");
+  if (error) throw error;
+  return (data ?? []).map((r) => ({
+    stage: r.stage,
+    playerId: r.player_id,
+    playerName: r.player_name,
+    fromId: r.from_division_id,
+    toId: r.to_division_id,
+    fromName: r.from_name,
+    toName: r.to_name,
+    direction: r.direction,
+  }));
 }
 
 /* ---------- Sosial: discover / join / anggota ---------- */

@@ -51,18 +51,25 @@ export function divisionResults(
   league: League,
   events: DbEvent[]
 ): DivisionResult[] {
-  return league.divisions.map((d) => {
-    const e = stageEvent(league, events, d.id);
-    return {
-      id: d.id,
-      swapDown: d.swapDown,
-      members: d.memberIds,
-      results: e ? eventResultsById(e) : [],
-      sortBy: e?.standingsSort ?? "points",
-      // Klasemen tim yang tampil tidak memakai +M.
-      compensate: !!e && e.compensate && !isTeamFormat(e.format),
-    };
-  });
+  return league.divisions.map((d) =>
+    divisionResult(d, stageEvent(league, events, d.id))
+  );
+}
+
+/** Hasil satu divisi dengan aturan sesinya. */
+export function divisionResult(
+  d: Pick<Division, "id" | "swapDown" | "memberIds">,
+  e: DbEvent | undefined
+): DivisionResult {
+  return {
+    id: d.id,
+    swapDown: d.swapDown,
+    members: d.memberIds,
+    results: e ? eventResultsById(e) : [],
+    sortBy: e?.standingsSort ?? "points",
+    // Klasemen tim yang tampil tidak memakai +M.
+    compensate: !!e && e.compensate && !isTeamFormat(e.format),
+  };
 }
 
 /** Sidik jari semua yang menentukan naik/turun; beda = hasil review basi. */
