@@ -45,7 +45,7 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 | `apps/web/src/match-rules.ts`, `match-fields.tsx` | Aturan pertandingan: bawaan, syarat mulai, dan isiannya |
 | `apps/web/src/replace.ts`, `replace-player.tsx` | Ganti pemain di tengah sesi: pratinjau, giliran istirahat, siapa yang main sebagian |
 | `apps/web/src/divisions.tsx` | Status Matchday tiap divisi, pengaturan divisi, review promosi/degradasi |
-| `apps/web/src/stage.ts`, `standings.ts`, `players.ts` | Logika murni yang teruji: satu putaran divisi, klasemen total per divisi, roster/merge pemain |
+| `apps/web/src/stage.ts`, `standings.ts`, `players.ts` | Logika murni yang teruji: satu putaran divisi, klasemen total per divisi, roster pemain |
 | `apps/web/src/auth.tsx` | Auth (login/daftar) + konteks user |
 | `apps/web/src/supabase.ts` | Inisialisasi client supabase-js dari env |
 | `apps/web/src/ranking.ts`, `player-stats.tsx` | Bentuk data ranking dan riwayat match (murni, teruji), dan kartu Rating/Stats yang dipakai Profile dan halaman pemain |
@@ -97,6 +97,22 @@ where a1 is null or a2 is null or b1 is null or b2 is null;
 ### Orang di liga
 
 `leaguePeople` menggabungkan akun aktif (`league_users`) dan roster (`league_members`) lewat ID pemain, jadi semua admin melihat isi yang sama. RLS `players` hanya mengizinkan pembuat tamu, karena itu admin lain memakai RPC `update_league_player` (nama tamu, gender) dan `remove_from_league`. Tamu yang ada di beberapa liga hanya bisa diubah pembuatnya atau admin semua liga itu. Trigger `guard_roster_insert` hanya menerima tamu milik sendiri atau akun yang sudah bergabung, supaya hak ini tidak bisa dicaplok. Klasemen liga dihitung lewat ID dengan nama terbaru; sesi lama tanpa ID dicocokkan lewat nama (`resolveNames`).
+
+### Tamu dan merge
+
+Merge menukar **ID pemain** saja (`events.player_ids`, `inactive_ids`, `league_members`, `league_moves`). Jadwal, skor, dan nama di sesi tidak disentuh, jadi sesi lama tetap menulis nama tamunya. Tamunya tidak dihapus: `players.merged_into` menunjuk pemain tujuannya, dan `player_merges` mencatat apa yang berubah supaya `undo_merge()` bisa mengembalikannya.
+
+| Cara | Fungsi | Yang boleh |
+|---|---|---|
+| Link `/claim/<kode>` | `create_claim(club, tamu)` lalu `claim_guest(kode)` | Admin club, atau penambah tamunya (tanpa club) |
+| Permintaan ke akun anggota | `create_claim(club, tamu, akun)` lalu `answer_claim()` | Admin club; pemilik akun menyetujui |
+| Dua tamu | `merge_guests()` | Admin club |
+| Langsung | `admin_merge()` | Superadmin |
+
+- Admin ditolak kalau tamunya juga ada di club lain yang tidak ia kelola.
+- `guest_claims` tidak bisa dibaca lewat API; kodenya hanya diperiksa oleh fungsi di atas.
+- Undo: pemilik akun, yang memulai, admin club itu, atau superadmin.
+- Fungsi baru harus dicabut dari `anon` dan `authenticated` satu per satu, karena Supabase memberi hak panggil ke semua orang secara bawaan. `supabase/tests/stubs.sql` meniru itu.
 
 ### Divisi & promosi/degradasi
 

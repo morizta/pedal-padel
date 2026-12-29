@@ -64,7 +64,7 @@ export function ClaimLink({
             value={url}
             aria-label={`Claim link for ${name}`}
             onFocus={(e) => e.target.select()}
-            className="input w-full"
+            className="input min-h-11 w-full"
           />
           <div className="flex gap-2">
             <button onClick={() => void copy()} className={`${primaryBtn} flex-1`}>
@@ -89,7 +89,7 @@ export function ClaimLink({
       <p role="status" className="text-xs text-on-surface-variant">
         {note ??
           (url
-            ? `Send this only to ${name}. It works once, for 30 days.`
+            ? `Works once, for 30 days. Only ${name} should get it.`
             : `${name} opens the link and signs in to get these results.${
                 leagueId ? " They also join this club." : ""
               } A new link turns off the old one.`)}

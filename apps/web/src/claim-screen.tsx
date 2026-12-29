@@ -205,10 +205,10 @@ function RequestCard({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <button disabled={busy} onClick={() => void answer(true)} className={`${primaryBtn} flex-1`}>
+        <button disabled={busy} onClick={() => void answer(true)} className={`${primaryBtn} flex-auto whitespace-nowrap`}>
           Yes, this is me
         </button>
-        <button disabled={busy} onClick={() => void answer(false)} className={`${outlineBtn} flex-1`}>
+        <button disabled={busy} onClick={() => void answer(false)} className={`${outlineBtn} flex-auto whitespace-nowrap`}>
           Not me
         </button>
       </div>
