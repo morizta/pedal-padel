@@ -82,9 +82,12 @@ import { HomeScreen } from "./home-screen";
 import { ClubsScreen } from "./clubs-screen";
 import { ExploreScreen } from "./explore-screen";
 import { ClaimScreen } from "./claim-screen";
-import { takeClaim } from "./claims";
+import { PlanFormScreen } from "./plan-form";
+import { PlusSheet } from "./plus-sheet";
+import { spotsLabel } from "./plan";
+import { takeReturn } from "./claims";
 import { ClaimLink, MergedList } from "./merge-panel";
-import { activeTab, useRoutedView, type NavTab, type View } from "./routes";
+import { activeTab, pathToView, useRoutedView, viewToPath, type NavTab, type View } from "./routes";
 import { confirmDialog, alertDialog, DialogHost } from "./dialog";
 
 const NAV_TABS: { key: NavTab; label: string; icon: string; view: View }[] = [
@@ -106,8 +109,9 @@ export function App() {
 
   // Kembali dari login (Google dan email mendarat di Home) ke link yang tadi dibuka.
   useEffect(() => {
-    const code = user && takeClaim();
-    if (code && view.t !== "claim") void go({ t: "claim", code }, { replace: true });
+    const path = user && takeReturn();
+    if (path && path !== viewToPath(view))
+      void go(pathToView(path, ""), { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
@@ -176,6 +180,16 @@ export function App() {
             back(
               view.leagueId ? { t: "league", id: view.leagueId } : { t: "home" }
             )
+          }
+        />
+      )}
+      {view.t === "plan" && (
+        <PlanFormScreen
+          key={view.leagueId}
+          leagueId={view.leagueId}
+          onCreated={(id) => go({ t: "session", id, invite: true }, { replace: true })}
+          onCancel={() =>
+            back(view.leagueId ? { t: "league", id: view.leagueId } : { t: "home" })
           }
         />
       )}
@@ -252,8 +266,9 @@ function AppShell({
   children: React.ReactNode;
 }) {
   const active = activeTab(view);
+  const [plus, setPlus] = useState(false);
   const open = (t: (typeof NAV_TABS)[number]) =>
-    t.key === "create" && !user ? openSignIn() : onNavigate(t.view);
+    t.key !== "create" ? onNavigate(t.view) : user ? setPlus(true) : openSignIn();
   return (
     <div className="min-h-screen bg-surface text-on-surface">
       <header className="sticky top-0 z-40 bg-navy text-white">
@@ -329,9 +344,26 @@ function AppShell({
           );
         })}
       </nav>
+      {plus && (
+        <PlusSheet
+          onClose={() => setPlus(false)}
+          onPick={(v) => {
+            setPlus(false);
+            onNavigate(v);
+          }}
+        />
+      )}
     </div>
   );
 }
+
+/** Baris kedua sesi saya: peringkat, atau sisa tempat bila belum dimulai. */
+const resultLine = (e: DbEvent, r: { rank: number; total: number } | null) =>
+  e.status === "planned"
+    ? spotsLabel(e)
+    : r
+      ? `Rank #${r.rank}/${r.total}`
+      : "No results yet";
 
 /* ---------- Turnamen Saya (kelola: buat / ikuti, berlangsung + selesai) ---------- */
 
@@ -348,8 +380,9 @@ function MyEventsScreen({
   const all = q.data ?? [];
   const myIdQ = useAsync(() => (user ? myPlayerId() : Promise.resolve(null)), [user]);
   const myId = myIdQ.data ?? null;
-  const ongoing = all.filter((e) => e.status !== "finished");
-  const finished = all.filter((e) => e.status === "finished");
+  const over = (e: DbEvent) => e.status === "finished" || e.status === "cancelled";
+  const ongoing = all.filter((e) => !over(e));
+  const finished = all.filter(over);
 
   const row = (e: DbEvent) => {
     const r = myRankInEvent(e, myId);
@@ -370,7 +403,7 @@ function MyEventsScreen({
           <span className="block truncate font-semibold">{e.name}</span>
           <span className="text-xs text-on-surface-variant">
             {FORMAT_LABEL[e.format]} · {e.players.length - e.inactiveIds.length} players ·{" "}
-            {r ? `Rank #${r.rank}/${r.total}` : "No results yet"}
+            {resultLine(e, r)}
           </span>
         </span>
         <StatusBadge event={e} />
@@ -994,8 +1027,8 @@ function ProfileScreen({
   const stats = playerStats(me, histQ.data);
   // Turnamen yang kuikuti — ongoing dulu, lalu terbaru.
   const myTournaments = [...(eventsQ.data ?? [])].sort((a, b) => {
-    const ao = a.status !== "finished" ? 0 : 1;
-    const bo = b.status !== "finished" ? 0 : 1;
+    const ao = a.status === "finished" || a.status === "cancelled" ? 1 : 0;
+    const bo = b.status === "finished" || b.status === "cancelled" ? 1 : 0;
     return ao - bo || (b.startAt ?? b.createdAt) - (a.startAt ?? a.createdAt);
   });
 
@@ -1276,7 +1309,6 @@ function ProfileScreen({
         <ul className="space-y-2">
           {myTournaments.slice(0, 5).map((e) => {
             const r = myRankInEvent(e, myId);
-            const ongoing = e.status !== "finished";
             return (
               <li key={e.id}>
                 <button
@@ -1294,18 +1326,10 @@ function ProfileScreen({
                     </span>
                     <span className="text-xs text-on-surface-variant">
                       {FORMAT_LABEL[e.format]} · {e.players.length - e.inactiveIds.length} players ·{" "}
-                      {r ? `Rank #${r.rank}/${r.total}` : "No results yet"}
+                      {resultLine(e, r)}
                     </span>
                   </span>
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 font-label-caps text-label-caps ${
-                      ongoing
-                        ? "bg-primary-container text-on-primary-container"
-                        : "bg-surface-container text-on-surface-variant"
-                    }`}
-                  >
-                    {ongoing ? "LIVE" : "FINISHED"}
-                  </span>
+                  <StatusBadge event={e} />
                 </button>
               </li>
             );

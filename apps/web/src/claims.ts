@@ -1,26 +1,27 @@
-/** Link "Is this you?": alamat, kode yang menunggu login, dan ringkasan merge. */
+/** Link "Is this you?" dan ringkasan merge; halaman yang menunggu login. */
 import { fmtDate } from "./ui";
 
-const KEY = "sicopa-claim";
+const KEY = "sicopa-return";
 const DAY = 86_400_000;
 
 export const claimUrl = (code: string, origin = window.location.origin) =>
   `${origin}/claim/${code}`;
 
-/** Ingat kode selama orangnya masuk: Google dan email verifikasi kembali ke Home. */
-export function keepClaim(code: string, now = Date.now()) {
+/** Ingat halaman ini selama orangnya masuk: Google dan email verifikasi kembali ke Home. */
+export function keepReturn(path: string, now = Date.now()) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ code, at: now }));
+    localStorage.setItem(KEY, JSON.stringify({ path, at: now }));
   } catch {
     // Mode privat: orangnya tinggal membuka linknya lagi.
   }
 }
 
-export function takeClaim(now = Date.now()): string | null {
+export function takeReturn(now = Date.now()): string | null {
   try {
-    const { code, at } = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    const { path, at } = JSON.parse(localStorage.getItem(KEY) ?? "{}");
     localStorage.removeItem(KEY);
-    return typeof code === "string" && now - at < DAY ? code : null;
+    // Hanya alamat di aplikasi ini: "//situs.lain" juga diawali garis miring.
+    return typeof path === "string" && /^\/(?![/\\])/.test(path) && now - at < DAY ? path : null;
   } catch {
     return null;
   }

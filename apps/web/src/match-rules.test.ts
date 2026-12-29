@@ -37,15 +37,11 @@ describe("formatProblem", () => {
 describe("startProblem", () => {
   const ok = {
     players: ["A", "B", "C", "D"].map((name) => ({ playerId: name, name, gender: null })),
-    format: "americano" as const, teamsReady: true, startMode: "now" as const, startAt: "",
+    format: "americano" as const, teamsReady: true,
   };
   it("beres → null", () => expect(startProblem(ok)).toBeNull());
   it("nama kembar", () =>
     expect(startProblem({ ...ok, players: [...ok.players, { playerId: "x", name: " a", gender: null }] })).toMatch(/named "a"/i));
-  it("jadwal tanpa tanggal", () => {
-    expect(startProblem({ ...ok, startMode: "schedule" })).toBe("Pick a start date first.");
-    expect(startProblem({ ...ok, startMode: "schedule", startAt: "2027-01-01T10:00" })).toBeNull();
-  });
   it("pasangan belum lengkap", () =>
     expect(startProblem({ ...ok, format: "team_americano", teamsReady: false })).toMatch(/Pair/));
 });

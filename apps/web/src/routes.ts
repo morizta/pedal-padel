@@ -40,7 +40,9 @@ export type View =
   | { t: "myLeagues" }
   | { t: "myMatches" }
   | { t: "admin" }
-  | { t: "session"; id: string }
+  | { t: "plan"; leagueId: string | null }
+  /** invite: buka lembar undangan (rencana baru saja disimpan); tidak ikut di alamat. */
+  | { t: "session"; id: string; invite?: boolean }
   | { t: "leaderboard" }
   | { t: "player"; id: string }
   | { t: "claim"; code: string }
@@ -54,6 +56,7 @@ export function activeTab(v: View): NavTab {
     case "leagues":
       return "explore";
     case "create":
+    case "plan":
       return "create";
     case "league":
     case "division":
@@ -97,6 +100,8 @@ export function viewToPath(v: View): string {
         // Divisi tanpa jenis: tautan lama berarti Matchday, jadi sebut "choose".
         (v.kind || v.divisionId ? `&kind=${v.kind ?? "choose"}` : "")
       );
+    case "plan":
+      return "/session/plan" + (v.leagueId ? `?club=${v.leagueId}` : "");
     case "myEvents":
       return "/sessions";
     case "myLeagues":
@@ -148,6 +153,7 @@ export function pathToView(pathname: string, search: string): View {
     }
     case "session":
     case "main":
+      if (b === "plan") return { t: "plan", leagueId: q.get("club") };
       if (!b || b === "new" || b === "baru") {
         const divisionId = q.get("division") ?? q.get("divisi");
         const asked = q.get("kind") ?? q.get("jenis");

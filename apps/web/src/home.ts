@@ -1,5 +1,6 @@
 /** Sesi mana yang tampil di Home dan apa judulnya. Murni (teruji di home.test.ts). */
 import type { DbEvent } from "./db";
+import { openPlans } from "./plan";
 import { eventStatus } from "./ui";
 
 export type HomeEvent = Pick<
@@ -41,6 +42,7 @@ export function homeSessions<E extends HomeEvent>(
     .sort((a, b) => touched(b) - touched(a));
   const soon = events
     .filter((e) => status(e) === "scheduled")
+    .concat(openPlans(events, now))
     .sort((a, b) => a.startAt! - b.startAt!);
   const [next = null, ...later] = [...live, ...soon];
   return { next, later, state: live.length ? "live" : soon.length ? "upcoming" : "none" };
@@ -79,6 +81,7 @@ export function homeTitle(
   if (state === "signedOut") return "Play padel, keep score, see who's on top";
   if (state === "none") return "Ready for a game?";
   if (state === "live") return playing ? "You're playing now" : "Your session is on now";
+  if (startAt! < now) return playing ? "Time to play" : "Your session can start";
   const d = dayName(startAt!, now);
   const when = d === "today" || d === "tomorrow" ? d : `on ${d}`;
   return playing ? `You play ${when}` : `Your session is ${when}`;

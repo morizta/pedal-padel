@@ -11,7 +11,7 @@ const round = (index: number, ...m: [string, string, string, string][]) => ({
     teamB: [c, d] as const,
   })),
 });
-const base = { rounds: [], scores: {}, players: ["a", "b", "c", "d", "e"], playerIds: ["1", "2", "3", "4", "5"], inactiveIds: [] };
+const base = { status: "live" as const, capacity: null, rounds: [], scores: {}, players: ["a", "b", "c", "d", "e"], playerIds: ["1", "2", "3", "4", "5"], inactiveIds: [] };
 const r1 = round(0, ["a", "b", "c", "d"]);
 const r2 = round(1, ["a", "c", "b", "e"]);
 
@@ -33,6 +33,23 @@ it("tanpa ronde: pemain aktif dibagi berempat, juga sesi lama tanpa ID", () => {
     ["e", null, null, null],
   ]);
   expect(courtSlots({ ...base, players: [], playerIds: [] })).toEqual([]);
+});
+
+it("rencana: slot kosong sebanyak sisa tempatnya", () => {
+  const plan = { ...base, status: "planned" as const };
+  expect(courtSlots({ ...plan, capacity: 8 }).map((c) => c.names)).toEqual([
+    ["a", "b", "c", "d"],
+    ["e", null, null, null],
+  ]);
+  expect(courtSlots({ ...plan, capacity: 6 })[1]!.names).toEqual(["e", null]);
+});
+
+it("slot kosong menjadi tombol hanya bila bisa Join", () => {
+  const courts = [{ court: 1, names: ["Ani", null, null, null] }];
+  const html = (p: object) => renderToStaticMarkup(<CourtPreview courts={courts} {...p} />);
+  expect(html({ onJoin: () => {} }).match(/<button/g)).toHaveLength(3);
+  expect(html({})).not.toContain("<button");
+  expect(html({})).toContain("Court 1: Ani, 3 open");
 });
 
 it("lebih dari 4 lapangan diringkas; saya tampil sebagai You; ada teks baca-layar", () => {

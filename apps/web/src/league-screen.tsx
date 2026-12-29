@@ -265,6 +265,17 @@ function LeagueHeader({
             New session
           </button>
         )}
+        {isAdmin && (
+          <button
+            onClick={() => onNavigate({ t: "plan", leagueId: league.id })}
+            className="flex min-h-11 items-center gap-1.5 rounded-xl border border-white/25 px-4 font-semibold transition hover:bg-white/10 active:scale-95"
+          >
+            <span aria-hidden="true" className="material-symbols-outlined text-[20px]">
+              event
+            </span>
+            Plan a session
+          </button>
+        )}
         {league.visibility === "private" && league.joinCode && (
           <button
             onClick={() => {

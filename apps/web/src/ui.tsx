@@ -86,24 +86,29 @@ export function Modal({
   );
 }
 
-/* Status turunan turnamen: scheduled (start_at masa depan) / live / finished. */
+/* Status turunan sesi: scheduled = "live" dengan start_at masa depan (sesi lama). */
+type SessionStatus = "planned" | "scheduled" | "live" | "finished" | "cancelled";
+
 export function eventStatus(
   e: { status: string; startAt: number | null },
   now = Date.now()
-): "scheduled" | "live" | "finished" {
-  if (e.status === "finished") return "finished";
+): SessionStatus {
+  if (e.status === "finished" || e.status === "planned" || e.status === "cancelled")
+    return e.status;
   if (e.startAt && e.startAt > now) return "scheduled";
   return "live";
 }
 
-const STATUS_STYLE: Record<
-  "scheduled" | "live" | "finished",
-  { label: string; cls: string }
-> = {
+const STATUS_STYLE: Record<SessionStatus, { label: string; cls: string }> = {
+  planned: { label: "Planned", cls: "bg-amber-100 text-amber-900" },
   scheduled: { label: "Scheduled", cls: "bg-amber-100 text-amber-900" },
   live: { label: "Live", cls: "bg-green-100 text-green-900" },
   finished: {
     label: "Finished",
+    cls: "bg-surface-container text-on-surface-variant",
+  },
+  cancelled: {
+    label: "Cancelled",
     cls: "bg-surface-container text-on-surface-variant",
   },
 };

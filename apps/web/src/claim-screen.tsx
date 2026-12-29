@@ -1,7 +1,7 @@
 /** "Is this you?": halaman dari link klaim, dan kartu permintaan di Home. */
 import { useState } from "react";
 import { displayName, openSignIn, useAuth } from "./auth";
-import { keepClaim } from "./claims";
+import { keepReturn } from "./claims";
 import { answerClaim, claimGuest, claimInfo, myClaims, type ClaimInfo, type ClaimRequest } from "./db";
 import { LoadError } from "./league-screen";
 import type { View } from "./routes";
@@ -72,7 +72,7 @@ export function ClaimScreen({
 
   async function claim() {
     if (!user) {
-      keepClaim(code);
+      keepReturn(`/claim/${encodeURIComponent(code)}`);
       openSignIn();
       return;
     }

@@ -119,7 +119,6 @@ begin
   perform rejects(format('select start_plan(u(272), array[u(261)], ikut(272), %L)', s), 'players changed');
   perform rejects(format('select start_plan(u(272), ikut(272), ikut(272) || u(264), %L)', s), 'players changed');
   perform rejects(format('select start_plan(u(272), ikut(272), (ikut(272))[1:3], %L)', s), 'at least 4');
-  perform set_config('test.dibuat', (select created_at::text from events where id = u(272)), false);
   perform start_plan(u(272), ikut(272), array[pid(7), u(261), u(262), u(263)], s);
   assert (select status = 'live' and format = 'mexicano' and standings_sort = 'wins' and not compensate and wait_ids = '{}'
           from events where id = u(272));
@@ -137,7 +136,8 @@ begin
 
   perform rencana(273, 4, 'anyone', '{261}');
   perform rejects($q$select edit_plan(u(273), '{"format":"mixicano","end_at":"2020-01-01"}')$q$, 'after it starts');
-  perform edit_plan(u(273), '{"format":"mixicano"}');
+  perform edit_plan(u(273), '{"format":"mixicano","access":"anyone"}');
+  assert (select visibility from events where id = u(273)) = 'public', 'sesi terbuka tampil di Explore';
   perform login(6);
   perform rejects('select join_session(u(273))', 'gender');
   perform login(1);

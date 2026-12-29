@@ -3,7 +3,7 @@ import { homeSessions, homeTitle, mySessions, whenLabel, type HomeEvent } from "
 
 const now = new Date(2026, 11, 29, 22).getTime(); // Selasa malam
 const h = 3600_000;
-const ev = (id: string, o: { status?: "live" | "finished"; startAt?: number; touched?: number } = {}): HomeEvent => ({
+const ev = (id: string, o: { status?: HomeEvent["status"]; startAt?: number; touched?: number } = {}): HomeEvent => ({
   id,
   name: id,
   status: o.status ?? "live",
@@ -30,6 +30,13 @@ describe("homeSessions", () => {
     expect(pick(far, done, near)).toEqual(["upcoming", "near", ["far"]]);
     expect(pick(far, near, ev("live"))).toEqual(["live", "live", ["near", "far"]]);
   });
+  it("rencana tampil sampai 24 jam setelah jamnya; dibatalkan hilang", () => {
+    const plan = (id: string, d: number, status: HomeEvent["status"] = "planned") =>
+      ev(id, { status, startAt: now + d * h });
+    expect(pick(plan("a", 9), plan("b", 3), plan("c", 1, "cancelled"))).toEqual(["upcoming", "b", ["a"]]);
+    expect(pick(plan("a", -2))).toEqual(["upcoming", "a", []]);
+    expect(pick(plan("a", -25))).toEqual(["none", null, []]);
+  });
   it("dua sesi berjalan: yang terakhir disentuh dulu", () =>
     expect(pick(ev("old", { touched: now - 5 * h }), ev("new"))).toEqual(["live", "new", ["old"]]));
 });
@@ -43,6 +50,10 @@ describe("homeTitle", () => {
     [at(35, 8), "You play on Monday"],
     [at(36, 8), "You play on 5 Jan"],
   ])("%s → %s", (t, title) => expect(homeTitle("upcoming", t, now)).toBe(title));
+  it("jamnya sudah tiba tetapi belum dimulai", () => {
+    expect(homeTitle("upcoming", now - h, now)).toBe("Time to play");
+    expect(homeTitle("upcoming", now - h, now, false)).toBe("Your session can start");
+  });
   it("keadaan lain", () => {
     expect(homeTitle("live", null, now)).toBe("You're playing now");
     expect(homeTitle("none", null, now)).toBe("Ready for a game?");

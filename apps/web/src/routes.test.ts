@@ -26,6 +26,8 @@ it.each<View>([
   { t: "create", leagueId: "L", divisionId: "D", kind: "division" },
   { t: "create", leagueId: "L", divisionId: "D", kind: "matchday" },
   { t: "session", id: "S" },
+  { t: "plan", leagueId: null },
+  { t: "plan", leagueId: "L" },
   { t: "player", id: "a b/c" },
   { t: "claim", code: "a1b2" },
 ])("bolak-balik $t", (v) => expect(open(viewToPath(v))).toEqual(v));

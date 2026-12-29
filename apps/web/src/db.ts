@@ -14,7 +14,8 @@ import {
   type Standing,
 } from "@pedal/engine";
 import type { Format, ScoringConfig, Scores } from "./session";
-import { DEFAULT_RULES, type MatchRules } from "./match-rules";
+import { DEFAULT_RULES, type InitialSettings, type MatchRules } from "./match-rules";
+import { planTimes, type PlanDraft } from "./plan";
 import { mergePeople, type Person } from "./people";
 import { resolveNames } from "./standings-by-id";
 import { scorePatch, type ScoreDraft } from "./scores";
@@ -784,6 +785,7 @@ export async function discoverLeagues(q?: string): Promise<DiscoverLeague[]> {
     .from("leagues")
     .select("id,name,created_at,photo_url,league_users(user_id,status)")
     .eq("visibility", "public")
+    .in("status", ["live", "finished"])
     .order("created_at", { ascending: false })
     .limit(50);
   if (q && q.trim()) query = query.ilike("name", `%${q.trim()}%`);
@@ -848,6 +850,7 @@ export async function discoverEvents(q?: string): Promise<DbEvent[]> {
     .from("events")
     .select(EVENT_COLS)
     .eq("visibility", "public")
+    .in("status", ["live", "finished"])
     .order("created_at", { ascending: false })
     .limit(50);
   if (q && q.trim()) query = query.ilike("name", `%${q.trim()}%`);
@@ -1006,7 +1009,15 @@ export interface DbEvent {
   courts: number;
   scoring: ScoringConfig;
   randomizeStart: boolean;
-  status: "live" | "finished";
+  /** planned dan cancelled: lihat bagian "sesi terencana" di docs/architecture.md. */
+  status: "planned" | "live" | "finished" | "cancelled";
+  place: string | null;
+  endAt: number | null;
+  /** Hanya terisi untuk sesi yang direncanakan. */
+  capacity: number | null;
+  access: "anyone" | "club" | null;
+  /** Daftar tunggu, urut; ID pemain. */
+  waitIds: string[];
   visibility: "inherit" | "private" | "public";
   description: string | null;
   /** Catatan (HTML dari editor WYSIWYG). */
@@ -1041,7 +1052,7 @@ export interface DbEvent {
 }
 
 const EVENT_COLS =
-  "id,league_id,owner_id,name,format,courts,scoring,randomize_start,status,visibility,description,notes,photo_url,start_at,standings_sort,tiebreak,compensate,player_ids,inactive_ids,player_names,teams,rounds,scores,created_at,updated_at,rounds_version,division_id,stage,leagues!events_league_id_fkey(current_stage)";
+  "id,league_id,owner_id,name,format,courts,scoring,randomize_start,status,visibility,description,notes,photo_url,start_at,standings_sort,tiebreak,compensate,player_ids,inactive_ids,player_names,teams,rounds,scores,created_at,updated_at,rounds_version,division_id,stage,place,end_at,capacity,access,wait_ids,leagues!events_league_id_fkey(current_stage)";
 
 function mapEvent(r: any): DbEvent {
   return {
@@ -1054,6 +1065,11 @@ function mapEvent(r: any): DbEvent {
     scoring: r.scoring,
     randomizeStart: r.randomize_start,
     status: r.status,
+    place: r.place ?? null,
+    endAt: r.end_at ? Date.parse(r.end_at) : null,
+    capacity: r.capacity ?? null,
+    access: r.access ?? null,
+    waitIds: r.wait_ids ?? [],
     visibility: r.visibility ?? "inherit",
     description: r.description ?? null,
     notes: r.notes ?? null,
@@ -1120,6 +1136,7 @@ export async function latestEvents(limit: number): Promise<DbEvent[]> {
   const { data, error } = await db()
     .from("events")
     .select(EVENT_COLS)
+    .in("status", ["live", "finished"])
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw error;
@@ -1141,7 +1158,8 @@ export async function myInvolvedEvents(): Promise<DbEvent[]> {
   const queries = [db().from("events").select(EVENT_COLS).eq("owner_id", uid)];
   if (myPlayerIds.length)
     queries.push(
-      db().from("events").select(EVENT_COLS).overlaps("player_ids", myPlayerIds)
+      db().from("events").select(EVENT_COLS).overlaps("player_ids", myPlayerIds),
+      db().from("events").select(EVENT_COLS).overlaps("wait_ids", myPlayerIds)
     );
 
   const byId = new Map<string, DbEvent>();
@@ -1180,8 +1198,6 @@ export interface NewEvent {
   notes?: string;
   /** Foto turnamen (data URL / link). */
   photoUrl?: string | null;
-  /** Jadwal mulai (ms). null/undefined = sekarang. */
-  startAt?: number | null;
   /** Pengaturan leaderboard sesi. Default points / unique. */
   standingsSort?: "points" | "wins";
   tiebreak?: "unique" | "allow" | "skip";
@@ -1213,7 +1229,6 @@ export async function createEvent(input: NewEvent): Promise<DbEvent> {
       description: input.description?.trim() || null,
       notes: input.notes?.trim() || null,
       photo_url: input.photoUrl || null,
-      start_at: input.startAt ? new Date(input.startAt).toISOString() : null,
       standings_sort: input.standingsSort ?? "points",
       tiebreak: input.tiebreak ?? "unique",
       compensate: input.compensate ?? true,
@@ -1634,4 +1649,99 @@ export async function countMatches(playerId: string): Promise<number> {
     .or(["a1", "a2", "b1", "b2"].map((c) => `${c}.eq.${playerId}`).join(","));
   if (error) throw error;
   return count ?? 0;
+}
+
+/* ---------- Sesi terencana (bagian 14 di schema.sql) ---------- */
+
+const planRow = (d: PlanDraft) => {
+  const { startAt, endAt } = planTimes(d);
+  return {
+    name: d.name.trim() || "Padel session",
+    start_at: new Date(startAt).toISOString(),
+    end_at: endAt ? new Date(endAt).toISOString() : null,
+    place: d.place.trim() || null,
+    capacity: d.capacity,
+    access: d.access,
+    format: d.format,
+    notes: d.notes.trim() || null,
+  };
+};
+
+/** Simpan rencana baru; hasilnya ID sesi, yang tidak berubah saat dimulai. */
+export async function planSession(
+  leagueId: string | null,
+  d: PlanDraft,
+  playing: boolean
+): Promise<string> {
+  const owner = await currentUserId();
+  if (!owner) throw new Error("You must be signed in to plan a session.");
+  const myId = playing ? await myPlayerId() : null;
+  const me = myId ? await playersByIds([myId]) : [];
+  if (playing && !me.length) throw new Error("Couldn't find your player profile. Try again.");
+  const { data, error } = await db()
+    .from("events")
+    .insert({
+      ...planRow(d),
+      league_id: leagueId,
+      owner_id: owner,
+      status: "planned",
+      // Sesi terbuka tetap tampil di Explore setelah dimulai.
+      visibility: d.access === "anyone" ? "public" : "private",
+      courts: Math.floor(d.capacity / 4),
+      scoring: DEFAULT_RULES.scoring,
+      player_ids: me.map((p) => p.id),
+      player_names: me.map((p) => p.name),
+    })
+    .select("id")
+    .single();
+  if (error) throw error;
+  return data.id;
+}
+
+export const joinSession = (id: string, waitlist: boolean) =>
+  rpc<{ state: "in" | "waiting" | "full" }>("join_session", { eid: id, waitlist });
+export const leaveSession = (id: string) => rpc<null>("leave_session", { eid: id });
+export const addToSession = (id: string, playerId: string) =>
+  rpc<null>("add_to_session", { eid: id, pid: playerId });
+export const removeFromSession = (id: string, playerId: string) =>
+  rpc<null>("remove_from_session", { eid: id, pid: playerId });
+export const editPlan = (id: string, d: PlanDraft) =>
+  rpc<null>("edit_plan", { eid: id, patch: planRow(d) });
+export const cancelPlan = (id: string) => rpc<null>("cancel_plan", { eid: id });
+
+/** `seen` = peserta yang dilihat pembuatnya; berbeda dari sekarang → PT409. */
+export const startPlan = (
+  id: string,
+  seen: string[],
+  finalIds: string[],
+  s: InitialSettings & { teams: Pair[] }
+) =>
+  rpc<null>("start_plan", {
+    eid: id,
+    seen,
+    final_ids: finalIds,
+    settings: {
+      format: s.format,
+      courts: s.courts,
+      scoring: s.scoring,
+      randomize_start: s.randomize,
+      standings_sort: s.standingsSort,
+      tiebreak: s.tiebreak,
+      compensate: s.compensate,
+      teams: s.teams,
+    },
+  });
+
+/** Rencana yang terbuka untuk siapa pun, terdekat dulu. */
+export async function upcomingPlans(limit: number): Promise<DbEvent[]> {
+  const { data, error } = await db()
+    .from("events")
+    .select(EVENT_COLS)
+    .eq("status", "planned")
+    .eq("access", "anyone")
+    .gt("start_at", new Date(Date.now() - 24 * 3600_000).toISOString())
+    .order("start_at")
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? []).map(mapEvent);
 }

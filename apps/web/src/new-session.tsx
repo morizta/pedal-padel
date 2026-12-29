@@ -42,7 +42,6 @@ import { stageEvent } from "./stage";
 import { AutoTeamPreview, chunkPairs, ManualTeamEditor, shuffle } from "./team-pairing";
 import {
   Card,
-  DateTimePicker,
   errMsg,
   Field,
   RichText,
@@ -269,8 +268,6 @@ function NewSession({
   const [photo, setPhoto] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const photoRef = useRef<HTMLInputElement>(null);
-  const [startMode, setStartMode] = useState<"now" | "schedule">("now");
-  const [startAt, setStartAt] = useState("");
   const [visibility, setVisibility] = useState<"inherit" | "private" | "public">(
     leagueId ? "inherit" : "public"
   );
@@ -317,8 +314,6 @@ function NewSession({
     players,
     format,
     teamsReady: teams.length * 2 === players.length,
-    startMode,
-    startAt,
   });
 
   const title = !division
@@ -330,9 +325,7 @@ function NewSession({
       : `Extra session · ${division.name}`;
   const startLabel = matchday
     ? `Start Matchday ${stage}`
-    : startMode === "schedule"
-      ? "Schedule session"
-      : "Start session";
+    : "Start session";
 
   function go(to: 1 | 2) {
     setStep(to);
@@ -388,7 +381,6 @@ function NewSession({
         description,
         notes,
         photoUrl: photo,
-        startAt: startMode === "schedule" ? new Date(startAt).getTime() : null,
       });
       onCreated(event.id);
     } catch (e) {
@@ -554,14 +546,8 @@ function NewSession({
               />
             )}
             <Fold
-              title="Name, date and details"
-              summary={`${name.trim() || "Untitled Session"} · ${
-                startMode === "now"
-                  ? "Starts now"
-                  : startAt
-                    ? new Date(startAt).toLocaleString()
-                    : "No date yet"
-              }`}
+              title="Name and details"
+              summary={name.trim() || "Untitled Session"}
             >
               <Field label="Session name">
                 <input
@@ -571,19 +557,6 @@ function NewSession({
                   aria-label="Session name"
                   className={input}
                 />
-              </Field>
-              <Field label="Start">
-                <Toggle
-                  value={startMode === "now"}
-                  onChange={(v) => setStartMode(v ? "now" : "schedule")}
-                  onLabel="Now"
-                  offLabel="Pick date"
-                />
-                {startMode === "schedule" && (
-                  <div className="mt-2">
-                    <DateTimePicker value={startAt} onChange={setStartAt} />
-                  </div>
-                )}
               </Field>
               <Field label="Photo (optional)">
                 <div className="flex flex-wrap items-center gap-3">

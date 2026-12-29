@@ -1896,6 +1896,7 @@ begin
   perform set_config('sicopa.plan', 'on', true);
   update events set
     name = ev.name, start_at = ev.start_at, end_at = ev.end_at, place = ev.place, notes = ev.notes,
+    visibility = ev.visibility,
     capacity = ev.capacity, access = ev.access, format = ev.format, courts = ev.courts,
     scoring = ev.scoring, randomize_start = ev.randomize_start, standings_sort = ev.standings_sort,
     tiebreak = ev.tiebreak, compensate = ev.compensate, teams = ev.teams, status = ev.status,
@@ -2003,6 +2004,8 @@ begin
     raise exception 'Unknown format.';
   end if;
   ev.courts := ev.capacity / 4;
+  -- Sesi terbuka tetap tampil di Explore setelah dimulai.
+  ev.visibility := case ev.access when 'anyone' then 'public' else 'private' end;
   perform plan_save(ev);
 end; $$;
 

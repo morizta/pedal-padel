@@ -25,7 +25,7 @@ export type InitialSettings = MatchRules & { courts: number; randomize: boolean 
 /** Isian awal = sesi non-Matchday terakhir (Matchday memakai aturan liga). */
 export function initialSettings(events: readonly DbEvent[]): InitialSettings {
   const last = events
-    .filter((e) => e.stage == null)
+    .filter((e) => e.stage == null && e.status !== "planned" && e.status !== "cancelled")
     .sort((a, b) => b.createdAt - a.createdAt)[0];
   if (!last) return { ...DEFAULT_RULES, courts: 1, randomize: true };
   return {
@@ -79,8 +79,6 @@ export function startProblem(input: {
   players: readonly { playerId: string; name: string; gender: Gender | null }[];
   format: Format;
   teamsReady: boolean;
-  startMode: "now" | "schedule";
-  startAt: string;
 }): string | null {
   const twin = duplicateName(input.players.map((p) => p.name));
   if (twin) return `Two players are named "${twin}". Rename one or leave one out.`;
@@ -88,9 +86,6 @@ export function startProblem(input: {
     formatProblem(input.format, input.players) ??
     (isTeamFormat(input.format) && !input.teamsReady
       ? "Pair all players into teams first."
-      : null) ??
-    (input.startMode === "schedule" && !input.startAt
-      ? "Pick a start date first."
       : null)
   );
 }

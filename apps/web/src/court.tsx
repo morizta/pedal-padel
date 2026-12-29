@@ -1,6 +1,7 @@
 /** Sesi digambar sebagai lapangan padel dengan pemainnya. */
 import type { DbEvent } from "./db";
 import { whenLabel } from "./home";
+import { spotsLabel } from "./plan";
 import { firstOpenRound } from "./scores";
 import { avatarColor, eventStatus, FORMAT_LABEL, initialsOf, StatusBadge } from "./ui";
 
@@ -13,15 +14,23 @@ export interface CourtSlots {
 const MAX = 4;
 
 export function courtSlots(
-  e: Pick<DbEvent, "rounds" | "scores" | "players" | "playerIds" | "inactiveIds">
+  e: Pick<
+    DbEvent,
+    "status" | "capacity" | "rounds" | "scores" | "players" | "playerIds" | "inactiveIds"
+  >
 ): CourtSlots[] {
   const round = e.rounds[firstOpenRound(e.rounds, e.scores)];
   if (round)
     return round.matches.map((m) => ({ court: m.court, names: [...m.teamA, ...m.teamB] }));
   const active = e.players.filter((_, i) => !e.inactiveIds.includes(e.playerIds[i]!));
-  return Array.from({ length: Math.ceil(active.length / 4) }, (_, c) => ({
+  const planned = e.status === "planned";
+  const size = planned ? Math.max(e.capacity ?? 0, active.length) : active.length;
+  return Array.from({ length: Math.ceil(size / 4) }, (_, c) => ({
     court: c + 1,
-    names: [0, 1, 2, 3].map((k) => active[c * 4 + k] ?? null),
+    names: Array.from(
+      { length: planned ? Math.min(4, size - c * 4) : 4 },
+      (_, k) => active[c * 4 + k] ?? null
+    ),
   }));
 }
 
@@ -31,15 +40,24 @@ export function CourtPreview({
   courts,
   me,
   small = false,
+  max = MAX,
+  onJoin,
 }: {
   courts: CourtSlots[];
   /** Nama saya di sesi ini. */
   me?: string | null;
   small?: boolean;
+  max?: number;
+  /** Slot kosong menjadi tombol Join. */
+  onJoin?: (from: HTMLElement) => void;
 }) {
-  const shown = courts.slice(0, MAX);
+  const shown = courts.slice(0, max);
   const extra = courts.length - shown.length;
   const label = (n: string) => (n === me ? "You" : n);
+  const open = (names: (string | null)[]) => {
+    const n = names.filter((x) => x === null).length;
+    return n ? [`${n} open`] : [];
+  };
   return (
     <div className={small ? "rounded-xl bg-navy p-1" : ""}>
       <div className={`grid ${small ? "gap-1" : "gap-2"} ${shown.length > 1 ? "grid-cols-2" : ""}`}>
@@ -67,13 +85,30 @@ export function CourtPreview({
             </svg>
             {!small && (
               <p className="sr-only">
-                {`Court ${c.court}: ${c.names.filter((n) => n !== null).map(label).join(", ")}`}
+                {`Court ${c.court}: ${[...c.names.flatMap((n) => n ?? []).map(label), ...open(c.names)].join(", ")}`}
               </p>
             )}
-            {c.names.map((n, i) => (
+            {c.names.map((n, i) =>
+              n === null && onJoin ? (
+                <button
+                  key={i}
+                  onClick={(ev) => onJoin(ev.currentTarget)}
+                  aria-label={`Join, court ${c.court}`}
+                  className={`absolute grid min-h-14 min-w-14 -translate-x-1/2 -translate-y-1/2 place-items-center gap-0.5 rounded-xl text-xs font-semibold ${POS[i]}`}
+                >
+                  <span
+                    aria-hidden
+                    className="material-symbols-outlined grid h-10 w-10 place-items-center rounded-full border-2 border-dashed border-white/70 text-[20px]"
+                  >
+                    add
+                  </span>
+                  Join
+                </button>
+              ) : (
               <span
                 key={i}
                 aria-hidden
+                data-me={(n !== null && n === me) || undefined}
                 className={`absolute grid -translate-x-1/2 -translate-y-1/2 justify-items-center gap-0.5 ${POS[i]}`}
               >
                 <span
@@ -95,7 +130,8 @@ export function CourtPreview({
                   </span>
                 )}
               </span>
-            ))}
+              )
+            )}
           </div>
         ))}
       </div>
@@ -113,11 +149,14 @@ export function SessionCard({
   event: e,
   me,
   now,
+  note,
   onOpen,
 }: {
   event: DbEvent;
   me?: string | null;
   now: number;
+  /** Pengganti sisa tempat, mis. nomor antrean saya. */
+  note?: string | null;
   onOpen: () => void;
 }) {
   const courts = courtSlots(e);
@@ -140,9 +179,17 @@ export function SessionCard({
         </span>
         <span className="block break-words font-display text-base font-bold leading-snug">{e.name}</span>
         <span className="mb-1.5 block text-xs text-on-surface-variant">
-          {`${FORMAT_LABEL[e.format]}, ${e.players.length - e.inactiveIds.length} players`}
+          {e.status === "planned"
+            ? [FORMAT_LABEL[e.format], e.place].filter(Boolean).join(", ")
+            : `${FORMAT_LABEL[e.format]}, ${e.players.length - e.inactiveIds.length} players`}
         </span>
-        {eventStatus(e, now) !== "scheduled" && <StatusBadge event={e} />}
+        {e.status === "planned" ? (
+          <span className="block text-sm font-semibold">
+            {note ?? (me ? `You're in. ${spotsLabel(e)}` : spotsLabel(e))}
+          </span>
+        ) : (
+          eventStatus(e, now) !== "scheduled" && <StatusBadge event={e} />
+        )}
       </span>
     </button>
   );

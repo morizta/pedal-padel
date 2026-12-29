@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { claimUrl, keepClaim, mergeSummary, takeClaim } from "./claims";
+import { claimUrl, keepReturn, mergeSummary, takeReturn } from "./claims";
 import { pathToView } from "./routes";
 
 const HOUR = 3_600_000;
@@ -13,17 +13,24 @@ beforeEach(() => {
   });
 });
 
-it("kode bertahan melewati login, sekali ambil", () => {
-  keepClaim("abc", 0);
-  expect(takeClaim(23 * HOUR)).toBe("abc");
-  expect(takeClaim(23 * HOUR)).toBeNull();
+it("alamat bertahan melewati login, sekali ambil", () => {
+  keepReturn("/claim/abc", 0);
+  expect(takeReturn(23 * HOUR)).toBe("/claim/abc");
+  expect(takeReturn(23 * HOUR)).toBeNull();
 });
 
-it("kode basi atau rusak diabaikan", () => {
-  keepClaim("abc", 0);
-  expect(takeClaim(25 * HOUR)).toBeNull();
-  store["sicopa-claim"] = "{";
-  expect(takeClaim(0)).toBeNull();
+it("alamat basi atau rusak diabaikan", () => {
+  keepReturn("/claim/abc", 0);
+  expect(takeReturn(25 * HOUR)).toBeNull();
+  store["sicopa-return"] = "{";
+  expect(takeReturn(0)).toBeNull();
+});
+
+it("alamat ke situs lain ditolak", () => {
+  for (const path of ["//evil.com", "https://evil.com", "/\\evil.com", ""]) {
+    keepReturn(path, 0);
+    expect(takeReturn(0)).toBeNull();
+  }
 });
 
 it("localStorage ditolak browser: tidak menggagalkan halaman", () => {
@@ -31,8 +38,8 @@ it("localStorage ditolak browser: tidak menggagalkan halaman", () => {
     throw new Error("denied");
   };
   vi.stubGlobal("localStorage", { getItem: no, setItem: no, removeItem: no });
-  expect(() => keepClaim("abc", 0)).not.toThrow();
-  expect(takeClaim(0)).toBeNull();
+  expect(() => keepReturn("/claim/abc", 0)).not.toThrow();
+  expect(takeReturn(0)).toBeNull();
 });
 
 it("alamat link membuka halaman klaim", () => {
