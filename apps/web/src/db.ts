@@ -13,6 +13,7 @@ import {
   type Standing,
 } from "@pedal/engine";
 import type { Format, ScoringConfig, Scores } from "./session";
+import type { ScoreDraft } from "./scores";
 import {
   duplicateName,
   duplicateNameMessage,
@@ -1233,20 +1234,46 @@ export async function createEvent(input: NewEvent): Promise<DbEvent> {
   return mapEvent(data!);
 }
 
+/**
+ * Simpan skor yang disentuh dan (opsional) jadwal baru dalam satu transaksi.
+ * Mengembalikan skor terbaru, termasuk dari pencatat lain.
+ */
+export async function saveSession(
+  id: string,
+  version: number,
+  dirty: ScoreDraft["dirty"],
+  schedule?: { rounds: Round[]; teams: Pair[] }
+): Promise<{ version: number; scores: Scores }> {
+  const entries = Object.entries(dirty);
+  const { data, error } = await db().rpc("save_session", {
+    eid: id,
+    version,
+    changed: Object.fromEntries(entries.filter(([, s]) => s)),
+    removed: entries.filter(([, s]) => !s).map(([key]) => key),
+    new_rounds: schedule?.rounds ?? null,
+    new_teams: schedule?.teams ?? null,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function updateEvent(
   id: string,
   patch: {
-    rounds?: Round[];
-    scores?: Scores;
-    teams?: Pair[];
+    name?: string;
+    description?: string;
+    notes?: string;
+    photoUrl?: string | null;
     status?: string;
     startAt?: number | null;
   }
 ): Promise<void> {
   const row: Record<string, unknown> = {};
-  if (patch.rounds !== undefined) row.rounds = patch.rounds;
-  if (patch.scores !== undefined) row.scores = patch.scores;
-  if (patch.teams !== undefined) row.teams = patch.teams;
+  if (patch.name !== undefined) row.name = patch.name.trim();
+  if (patch.description !== undefined)
+    row.description = patch.description.trim() || null;
+  if (patch.notes !== undefined) row.notes = patch.notes.trim() || null;
+  if (patch.photoUrl !== undefined) row.photo_url = patch.photoUrl;
   if (patch.status !== undefined) row.status = patch.status;
   if (patch.startAt !== undefined)
     row.start_at = patch.startAt ? new Date(patch.startAt).toISOString() : null;

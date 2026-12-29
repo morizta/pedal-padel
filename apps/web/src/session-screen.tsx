@@ -1,10 +1,11 @@
 /** Layar satu sesi: ronde, skor, klasemen, dan statusnya. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   compareStandings,
   computeStandings,
   computeTeamStandings,
   teamKey,
+  type Match,
   type Pair,
   type Standing,
   type TeamStanding,
@@ -15,22 +16,47 @@ import {
   gendersForPlayers,
   getEvent,
   getLeague,
+  isConflict,
+  saveSession,
   updateEvent,
+  uploadImage,
   type DbEvent,
 } from "./db";
 import { alertDialog, confirmDialog } from "./dialog";
+import {
+  ackScores,
+  enterScore,
+  firstOpenRound,
+  roundDone,
+  scoreProblem,
+  unscoredCount,
+  type PartialScore,
+  type Score,
+} from "./scores";
 import {
   isMixFormat,
   isScheduledFormat,
   isTeamFormat,
   scoreSpec,
   useSession,
+  type ScoringConfig,
   type Session,
   type SessionConfig,
 } from "./session";
 import { buildShareRows, ShareButton } from "./share";
 import { zeroStanding } from "./standings";
-import { Card, errMsg, FORMAT_LABEL, Legend, NotesHtml, StatusBadge } from "./ui";
+import {
+  Card,
+  DateTimePicker,
+  errMsg,
+  Field,
+  FORMAT_LABEL,
+  Legend,
+  Modal,
+  NotesHtml,
+  RichText,
+  StatusBadge,
+} from "./ui";
 import { useAsync } from "./useAsync";
 
 export function SessionScreen({
@@ -64,17 +90,26 @@ export function SessionScreen({
       if (g && name) genders[name] = g;
     });
   }
-  return <SessionInner event={ev} genders={genders} onExit={onExit} />;
+  return (
+    <SessionInner
+      event={ev}
+      genders={genders}
+      onExit={onExit}
+      onReload={eventQ.reload}
+    />
+  );
 }
 
 function SessionInner({
   event,
   genders,
   onExit,
+  onReload,
 }: {
   event: DbEvent;
   genders: Record<string, "male" | "female">;
   onExit: (ev: DbEvent | undefined) => void;
+  onReload: () => void;
 }) {
   const config: SessionConfig = {
     name: event.name,
@@ -110,34 +145,61 @@ function SessionInner({
     () => onExit(event)
   );
 
+  const [editing, setEditing] = useState(false);
   const [save, setSave] = useState<{ status: SaveStatus; error?: unknown }>({
     status: "saved",
   });
+  // Simpanan membaca keadaan TERBARU saat berjalan, bukan saat dijadwalkan.
+  const latest = useRef(session);
+  latest.current = session;
+  const server = useRef({ version: event.roundsVersion, rounds: event.rounds });
+  const conflicted = useRef(false);
+
   const [autosave] = useState(() =>
-    createAutosave(
-      (patch: Pick<DbEvent, "rounds" | "scores" | "teams">) =>
-        updateEvent(event.id, patch),
+    createAutosave<void>(
+      async () => {
+        const { draft, rounds, teams } = latest.current;
+        const schedule =
+          rounds !== server.current.rounds ? { rounds, teams } : undefined;
+        if (conflicted.current || (!schedule && !Object.keys(draft.dirty).length))
+          return;
+        try {
+          const saved = await saveSession(
+            event.id,
+            server.current.version,
+            draft.dirty,
+            schedule
+          );
+          server.current = { version: saved.version, rounds };
+          latest.current = {
+            ...latest.current,
+            draft: ackScores(latest.current.draft, draft.dirty, saved.scores),
+          };
+          session.ackScores(draft.dirty, saved.scores);
+        } catch (e) {
+          if (!isConflict(e)) throw e;
+          // Mengulang tidak akan berhasil: tampilkan keadaan server.
+          conflicted.current = true;
+          void alertDialog(
+            "This session changed on another device. Check your last score and enter it again if it's missing.",
+            { title: "Session reloaded" }
+          );
+          onReload();
+        }
+      },
       (status, error) => setSave({ status, error })
     )
   );
 
-  // Persist perubahan ronde/skor/tim ke Supabase. Yang masih persis sama dengan
-  // data termuat tidak ditulis: membuka sesi tak boleh menimpa skor admin lain.
+  // Hanya perubahan yang ditulis: membuka sesi tidak menyimpan apa pun.
   useEffect(() => {
-    if (!canEdit) return;
     if (
-      session.rounds === event.rounds &&
-      session.scores === event.scores &&
-      session.teams === event.teams
+      canEdit &&
+      (session.rounds !== server.current.rounds ||
+        Object.keys(session.draft.dirty).length)
     )
-      return;
-    autosave.push({
-      rounds: session.rounds,
-      scores: session.scores,
-      teams: session.teams,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [event.id, session.rounds, session.scores, session.teams, canEdit]);
+      autosave.push();
+  }, [autosave, session.rounds, session.draft, canEdit]);
 
   // Pindah layar, aplikasi disembunyikan, atau koneksi pulih → simpan segera.
   useEffect(() => {
@@ -185,6 +247,7 @@ function SessionInner({
     try {
       if (!(await autosave.flush()))
         throw new Error("Your latest scores are not saved yet. Try again.");
+      if (conflicted.current) return;
       await updateEvent(event.id, patch);
     } catch (e) {
       void alertDialog(errMsg(e), { title: "Failed", tone: "danger" });
@@ -193,6 +256,11 @@ function SessionInner({
     onExit(event);
   }
 
+  // Jadwal dibuat perangkat pengelola; penonton jangan melihat acakan sendiri.
+  const notReady = !canEdit && event.rounds.length === 0;
+  if (notReady && leagueQ.loading)
+    return <p className="text-on-surface-variant">Loading session…</p>;
+
   return (
     <div className="space-y-5">
       <MetaBar
@@ -200,8 +268,22 @@ function SessionInner({
         event={event}
         onBack={() => void exit()}
         onPatch={patchAndExit}
+        onEdit={() => setEditing(true)}
         canEdit={canManage && !event.locked}
       />
+      {editing && (
+        <EditDetails
+          event={event}
+          canMoveStart={session.results.length === 0}
+          onClose={() => setEditing(false)}
+          onSubmit={async (patch) => {
+            if (!(await autosave.flush()))
+              throw new Error("Your latest scores are not saved yet. Try again.");
+            await updateEvent(event.id, patch);
+            onReload();
+          }}
+        />
+      )}
       {(event.description || event.notes || event.photoUrl) && (
         <Card title="ℹ️ About this tournament">
           {event.photoUrl && (
@@ -249,6 +331,13 @@ function SessionInner({
           </button>
         </div>
       )}
+      {notReady ? (
+        <p className="rounded-xl bg-surface-container-low px-4 py-6 text-center text-sm text-on-surface-variant">
+          Schedule not ready yet. It appears once an organizer opens this
+          session.
+        </p>
+      ) : (
+        <>
       {/* Desktop: Leaderboard kiri + Match Rounds kanan. Mobile: satu panel. */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[26rem_1fr]">
         <div className={mobileTab === "leaderboard" ? "" : "hidden lg:block"}>
@@ -293,8 +382,143 @@ function SessionInner({
       </div>
       {/* Clearance agar konten tak ketutup bar tab mengambang di mobile. */}
       <div className="h-16 lg:hidden" />
+        </>
+      )}
     </div>
   );
+}
+
+/** Nama, jadwal, foto, dan catatan; format & aturan skor tidak bisa diubah. */
+function EditDetails({
+  event,
+  canMoveStart,
+  onClose,
+  onSubmit,
+}: {
+  event: DbEvent;
+  canMoveStart: boolean;
+  onClose: () => void;
+  onSubmit: (patch: Parameters<typeof updateEvent>[1]) => Promise<void>;
+}) {
+  const [name, setName] = useState(event.name);
+  const [description, setDescription] = useState(event.description ?? "");
+  const [notes, setNotes] = useState(event.notes ?? "");
+  const [photo, setPhoto] = useState(event.photoUrl);
+  const [start, setStart] = useState(
+    event.startAt ? localDateTime(event.startAt) : ""
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit({
+        name,
+        description,
+        notes,
+        photoUrl: photo,
+        ...(canMoveStart
+          ? { startAt: start ? new Date(start).getTime() : null }
+          : {}),
+      });
+    } catch (e) {
+      setError(errMsg(e));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      title="Edit details"
+      subtitle="Format, courts and scoring stay as they are."
+      onClose={onClose}
+    >
+      <Field label="Session name">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="input"
+        />
+      </Field>
+      {canMoveStart && (
+        <Field label="Start">
+          <DateTimePicker value={start} onChange={setStart} />
+          {start && (
+            <button
+              type="button"
+              onClick={() => setStart("")}
+              className="min-h-11 text-sm font-semibold text-primary"
+            >
+              Remove start date
+            </button>
+          )}
+        </Field>
+      )}
+      <Field label="Photo (optional)">
+        {photo && (
+          <img
+            src={photo}
+            alt=""
+            className="mb-2 h-32 w-full rounded-xl object-cover"
+          />
+        )}
+        <input
+          type="file"
+          accept="image/*"
+          aria-label="Choose a photo"
+          className="block min-h-11 w-full text-sm"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            try {
+              setPhoto(await uploadImage(f, "event-photos", 800));
+            } catch {
+              setError("Failed to read image. Try another photo.");
+            }
+          }}
+        />
+        {photo && (
+          <button
+            type="button"
+            onClick={() => setPhoto(null)}
+            className="min-h-11 text-sm font-semibold text-error"
+          >
+            Remove photo
+          </button>
+        )}
+      </Field>
+      <Field label="Description (optional)">
+        <input
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          className="input"
+        />
+      </Field>
+      <Field label="Notes (optional)">
+        <RichText value={notes} onChange={setNotes} />
+      </Field>
+      {error && (
+        <p role="alert" className="text-sm text-error">
+          {error}
+        </p>
+      )}
+      <button
+        onClick={() => void submit()}
+        disabled={busy || !name.trim()}
+        className="min-h-11 w-full rounded-xl bg-primary-fixed px-4 font-semibold text-on-primary-fixed hover:bg-primary-fixed-dim disabled:cursor-not-allowed disabled:bg-surface-container disabled:text-outline"
+      >
+        {busy ? "Saving…" : "Save details"}
+      </button>
+    </Modal>
+  );
+}
+
+/** ms → "YYYY-MM-DDTHH:MM" waktu setempat (format DateTimePicker). */
+function localDateTime(ms: number): string {
+  const d = new Date(ms);
+  return new Date(ms - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
 function MetaBar({
@@ -302,12 +526,14 @@ function MetaBar({
   event,
   onBack,
   onPatch,
+  onEdit,
   canEdit,
 }: {
   session: Session;
   event: DbEvent;
   onBack: () => void;
   onPatch: (patch: Parameters<typeof updateEvent>[1]) => Promise<void>;
+  onEdit: () => void;
   canEdit: boolean;
 }) {
   const { config, rounds } = session;
@@ -346,6 +572,17 @@ function MetaBar({
               </span>
             ))}
           </p>
+          {canEdit && (
+            <button
+              onClick={onEdit}
+              className="mt-1 flex min-h-11 items-center gap-1 text-sm font-semibold text-white/80 hover:text-primary-fixed"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden>
+                edit
+              </span>
+              Edit details
+            </button>
+          )}
         </div>
         {canEdit &&
           (event.status === "finished" ? (
@@ -375,10 +612,24 @@ function MetaBar({
             // Berlangsung → tombol selesai (dengan konfirmasi).
             <button
               onClick={async () => {
+                const total = rounds.reduce((n, r) => n + r.matches.length, 0);
+                const left = unscoredCount(rounds, session.scores);
+                if (event.stage !== null && left === total) {
+                  void alertDialog("Enter at least one score first.", {
+                    title: "Can't finish yet",
+                  });
+                  return;
+                }
                 if (
                   !(await confirmDialog(
-                    "Mark this tournament as finished? Standings will be final.",
-                    { title: "Finish tournament" }
+                    left
+                      ? `${left} of ${total} matches have no score. They won't count.`
+                      : "Every match has a score.",
+                    {
+                      title: "Finish this session?",
+                      confirmText: "Finish",
+                      cancelText: "Keep playing",
+                    }
                   ))
                 )
                   return;
@@ -407,14 +658,19 @@ function RoundsPanel({
   const { rounds, scores, config } = session;
   // Shuffle hanya boleh sebelum ada skor (acak ulang merusak hasil tercatat).
   const noScores = session.results.length === 0;
-  const [active, setActive] = useState(rounds.length - 1);
+  const [active, setActive] = useState(() => firstOpenRound(rounds, scores));
   const [picking, setPicking] = useState<{
     court: number;
     side: "a" | "b";
   } | null>(null);
 
-  // Lompat ke ronde terbaru saat ronde ditambah.
-  useEffect(() => setActive(rounds.length - 1), [rounds.length]);
+  // Ronde ditambah/dihapus → ke ronde terakhir (bukan saat pertama dibuka).
+  const count = useRef(rounds.length);
+  useEffect(() => {
+    if (count.current === rounds.length) return;
+    count.current = rounds.length;
+    setActive(rounds.length - 1);
+  }, [rounds.length]);
 
   const round = rounds[active];
   const isLast = active === rounds.length - 1;
@@ -423,21 +679,31 @@ function RoundsPanel({
     : undefined;
 
   return (
-    <Card title="Match Rounds">
+    <Card title={`Round ${active + 1} of ${rounds.length}`}>
       <div className="mb-4 flex flex-wrap gap-1.5">
-        {rounds.map((r, i) => (
-          <button
-            key={r.index}
-            onClick={() => setActive(i)}
-            className={`h-9 w-9 rounded-lg font-data-mono text-sm font-bold transition ${
-              i === active
-                ? "bg-primary-fixed text-on-primary-fixed"
-                : "bg-surface-container text-on-surface-variant hover:bg-surface-container-high"
-            }`}
-          >
-            {i + 1}
-          </button>
-        ))}
+        {rounds.map((r, i) => {
+          const done = roundDone(r, scores);
+          return (
+            <button
+              key={r.index}
+              onClick={() => setActive(i)}
+              aria-label={`Round ${i + 1}${done ? ", done" : ""}`}
+              aria-current={i === active}
+              className={`flex h-11 min-w-11 items-center justify-center gap-0.5 rounded-lg px-2 font-data-mono text-sm font-bold transition ${
+                i === active
+                  ? "bg-primary-fixed text-on-primary-fixed"
+                  : "bg-surface-container text-on-surface-variant hover:bg-surface-container-high"
+              }`}
+            >
+              {i + 1}
+              {done && (
+                <span className="material-symbols-outlined text-[16px]" aria-hidden>
+                  check
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {round && (
@@ -503,52 +769,38 @@ function RoundsPanel({
       )}
 
       {canEdit && (
-      <div className="mt-4 flex gap-2">
-        {isScheduledFormat(config.format) ? (
-          // Americano: semua ronde tampil. Saat jadwal habis → tambah 1 siklus
-          // baru (lanjut tanpa sesi baru); + opsi acak ulang jadwal.
-          <>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            onClick={session.addRound}
+            disabled={!session.canAddRound}
+            className="min-h-11 flex-1 rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:bg-surface-container disabled:text-outline"
+          >
+            {isScheduledFormat(config.format)
+              ? "Add 1 round"
+              : session.lastRoundComplete
+                ? "Next round"
+                : "Complete this round's scores first"}
+          </button>
+          {noScores && (isLast || isScheduledFormat(config.format)) && (
             <button
-              onClick={session.extendSchedule}
-              className="flex-1 rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+              onClick={session.reshuffle}
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-outline-variant px-4 py-2.5 text-sm font-semibold hover:bg-surface-container-low"
             >
-              Add round +
+              <span className="material-symbols-outlined text-[18px]" aria-hidden>
+                shuffle
+              </span>
+              Shuffle
             </button>
-            {noScores && (
-              <button
-                onClick={session.reshuffle}
-                title="Reshuffle schedule"
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-outline-variant px-4 py-2.5 text-sm font-semibold hover:bg-surface-container-low"
-              >
-                <span className="material-symbols-outlined text-[18px]">
-                  shuffle
-                </span>
-                Shuffle
-              </button>
-            )}
-          </>
-        ) : (
-          <>
+          )}
+          {isLast && session.canRemoveRound && (
             <button
-              onClick={session.nextRound}
-              disabled={!session.canAddRound}
-              className="flex-1 rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:bg-surface-container disabled:text-outline"
+              onClick={session.removeLastRound}
+              className="min-h-11 rounded-xl border border-outline-variant px-4 py-2.5 text-sm font-semibold hover:bg-surface-container-low"
             >
-              {!session.lastRoundComplete
-                ? "Complete this round's scores first"
-                : "Next round →"}
+              Remove last round
             </button>
-            {isLast && noScores && (
-              <button
-                onClick={session.reshuffle}
-                className="rounded-xl border border-outline-variant px-4 py-2.5 text-sm font-semibold hover:bg-surface-container-low"
-              >
-                Reshuffle
-              </button>
-            )}
-          </>
-        )}
-      </div>
+          )}
+        </div>
       )}
 
       {round && pickMatch && picking && (
@@ -556,10 +808,10 @@ function RoundsPanel({
           roundIndex={round.index}
           match={pickMatch}
           initialSide={picking.side}
-          spec={scoreSpec(config.scoring)}
+          scoring={config.scoring}
           current={scores[`${round.index}-${pickMatch.court}`]}
-          onPick={(a, b) =>
-            session.setMatchScore(round.index, pickMatch.court, a, b)
+          onPick={(score) =>
+            session.setMatchScore(round.index, pickMatch.court, score)
           }
           onClose={() => setPicking(null)}
         />
@@ -586,38 +838,38 @@ function ScorePicker({
   roundIndex,
   match,
   initialSide,
-  spec,
+  scoring,
   current,
   onPick,
   onClose,
 }: {
   roundIndex: number;
-  match: import("@pedal/engine").Match;
+  match: Match;
   initialSide: "a" | "b";
-  spec: import("./session").ScoreSpec;
-  current?: { a: number; b: number };
-  onPick: (a: number, b: number) => void;
+  scoring: ScoringConfig;
+  current?: Score;
+  onPick: (score: Score | null) => void;
   onClose: () => void;
 }) {
-  // Sisi yang sedang dipilih (default = sisi yang diklik). Bisa diganti via tab.
+  const spec = scoreSpec(scoring);
   const [side, setSide] = useState<"a" | "b">(initialSide);
-  const a = current?.a;
-  const b = current?.b;
+  // Skor yang belum lengkap hanya hidup di sini; menutup = batal.
+  const [value, setValue] = useState<PartialScore>(
+    current && current.a + current.b > 0 ? current : {}
+  );
 
   function pick(n: number) {
-    if (spec.complement) {
-      // Total tetap: lawan otomatis = max − nilai.
-      if (side === "a") onPick(n, spec.max - n);
-      else onPick(spec.max - n, n);
-    } else {
-      // Skor bebas: hanya ubah sisi aktif.
-      if (side === "a") onPick(n, b ?? 0);
-      else onPick(a ?? 0, n);
+    const next = enterScore(scoring, value, side, n);
+    setValue(next);
+    if (scoreProblem(scoring, next)) {
+      setSide(side === "a" ? "b" : "a");
+      return;
     }
-    onClose(); // langsung terpilih & tutup, tanpa klik "Selesai"
+    onPick(next as Score);
+    onClose();
   }
 
-  const activeValue = side === "a" ? a : b;
+  const half = (value.a === undefined) !== (value.b === undefined);
 
   return (
     <div
@@ -625,38 +877,45 @@ function ScorePicker({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg rounded-2xl bg-surface-container-lowest p-5 shadow-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Score, round ${roundIndex + 1}, court ${match.court}`}
+        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-surface-container-lowest p-5 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 font-label-caps text-label-caps text-on-surface-variant">
-          ROUND {roundIndex + 1} · COURT {match.court}
+        <div className="mb-3 text-sm font-semibold text-on-surface-variant">
+          Round {roundIndex + 1} · Court {match.court}
         </div>
 
         <div className="mb-4 grid grid-cols-2 gap-2">
           <TeamScoreTab
             active={side === "a"}
             label={match.teamA.join(" & ")}
-            value={a}
+            value={value.a}
             onClick={() => setSide("a")}
           />
           <TeamScoreTab
             active={side === "b"}
             label={match.teamB.join(" & ")}
-            value={b}
+            value={value.b}
             onClick={() => setSide("b")}
           />
         </div>
 
-        <div className="mb-2 text-sm font-semibold text-on-surface-variant">
-          Pick score · {spec.label}
+        <div
+          className="mb-2 text-sm font-semibold text-on-surface-variant"
+          aria-live="polite"
+        >
+          {half ? "Now pick the other team's score" : "Pick score"} ·{" "}
+          {spec.label}
         </div>
         <div className="grid grid-cols-6 gap-2">
           {Array.from({ length: spec.max + 1 }, (_, n) => (
             <button
               key={n}
               onClick={() => pick(n)}
-              className={`rounded-lg py-2.5 font-data-mono text-sm font-bold tabular-nums transition ${
-                activeValue === n
+              className={`min-h-11 rounded-lg font-data-mono text-sm font-bold tabular-nums transition ${
+                value[side] === n
                   ? "bg-primary-fixed text-on-primary-fixed"
                   : "bg-surface-container text-on-surface hover:bg-surface-container-high"
               }`}
@@ -669,16 +928,17 @@ function ScorePicker({
         <div className="mt-5 flex justify-between">
           <button
             onClick={() => {
-              onPick(0, 0);
+              onPick(null);
               onClose();
             }}
-            className="rounded-lg px-3 py-2 text-sm text-on-surface-variant hover:bg-surface-container-low"
+            disabled={!current}
+            className="min-h-11 rounded-lg px-3 text-sm text-on-surface-variant hover:bg-surface-container-low disabled:cursor-not-allowed disabled:text-outline"
           >
-            Reset 0:0
+            Clear score
           </button>
           <button
             onClick={onClose}
-            className="rounded-lg px-4 py-2 text-sm font-semibold text-on-surface-variant hover:bg-surface-container-low"
+            className="min-h-11 rounded-lg px-4 text-sm font-semibold text-on-surface-variant hover:bg-surface-container-low"
           >
             Close
           </button>
