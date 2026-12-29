@@ -47,6 +47,8 @@ export type View =
   | { t: "claim"; code: string }
   | { t: "join"; code: string }
   | { t: "notifications" }
+  /** Papan skor layar penuh, tanpa header dan menu. */
+  | { t: "board"; id: string }
   | { t: "profile" };
 
 export type NavTab = "home" | "explore" | "create" | "clubs" | "profile";
@@ -114,6 +116,8 @@ export function viewToPath(v: View): string {
       return "/admin";
     case "session":
       return `/session/${v.id}`;
+    case "board":
+      return `/session/${v.id}/board`;
     case "leaderboard":
       return "/ranking" + (v.club ? `?club=${v.club}` : "");
     case "player":
@@ -175,7 +179,7 @@ export function pathToView(pathname: string, search: string): View {
           ...(kind && { kind }),
         };
       }
-      return { t: "session", id: b };
+      return { t: c === "board" ? "board" : "session", id: b };
     case "sessions":
     case "turnamen-saya":
       return { t: "myEvents" };

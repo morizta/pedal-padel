@@ -69,6 +69,7 @@ import {
   primaryBtn,
   RichText,
   StatusBadge,
+  eventStatus,
 } from "./ui";
 import { ReplacePlayer, type Swap } from "./replace-player";
 import { resultText, subsOf } from "./replace";
@@ -187,6 +188,7 @@ export function SessionScreen({
       event={ev}
       genders={genders}
       onExit={onExit}
+      onNavigate={onNavigate}
       onOpenPlayer={onOpenPlayer}
       dirty={eventQ.data?.dirty}
       justFinished={justFinished}
@@ -208,6 +210,7 @@ function SessionInner({
   event,
   genders,
   onExit,
+  onNavigate,
   onOpenPlayer,
   dirty,
   justFinished,
@@ -216,6 +219,7 @@ function SessionInner({
   event: DbEvent;
   genders: Record<string, "male" | "female">;
   onExit: (ev: DbEvent | undefined) => void;
+  onNavigate: (v: View) => void;
   onOpenPlayer: (id: string) => void;
   dirty?: ScoreDraft["dirty"];
   justFinished: { current: boolean };
@@ -497,6 +501,9 @@ function SessionInner({
         onPatch={patchStatus}
         onEdit={() => setEditing(true)}
         onReplace={canReplace ? () => setReplacing(true) : undefined}
+        onBoard={
+          eventStatus(event) === "live" ? () => onNavigate({ t: "board", id: event.id }) : undefined
+        }
         onFinish={() => void finish()}
         canEdit={canManage && !event.locked}
       />
@@ -869,6 +876,7 @@ function MetaBar({
   onPatch,
   onEdit,
   onReplace,
+  onBoard,
   onFinish,
   canEdit,
 }: {
@@ -878,6 +886,7 @@ function MetaBar({
   onPatch: (patch: Parameters<typeof updateEvent>[1]) => Promise<void>;
   onEdit: () => void;
   onReplace?: () => void;
+  onBoard?: () => void;
   onFinish: () => void;
   canEdit: boolean;
 }) {
@@ -917,12 +926,13 @@ function MetaBar({
               </span>
             ))}
           </p>
-          {canEdit && (
+          {(canEdit || onBoard) && (
             <div className="mt-1 flex flex-wrap gap-x-5">
               {(
                 [
-                  ["edit", "Edit details", onEdit],
-                  ["swap_horiz", "Replace a player", onReplace],
+                  ["edit", "Edit details", canEdit && onEdit],
+                  ["swap_horiz", "Replace a player", canEdit && onReplace],
+                  ["scoreboard", "Scoreboard", onBoard],
                 ] as const
               ).map(
                 ([icon, label, run]) =>

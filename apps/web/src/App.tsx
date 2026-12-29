@@ -81,6 +81,7 @@ import {
 } from "./db";
 import { useAsync } from "./useAsync";
 import { HomeScreen } from "./home-screen";
+import { BoardScreen } from "./board-screen";
 import { Bell, NotificationsScreen } from "./notifications-screen";
 import { ClubsScreen } from "./clubs-screen";
 import { ExploreScreen } from "./explore-screen";
@@ -120,6 +121,18 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
+  if (view.t === "board")
+    return (
+      <>
+        <BoardScreen
+          key={view.id}
+          id={view.id}
+          onClose={() => back({ t: "session", id: view.id })}
+        />
+        {/* Simpanan skor yang gagal setelah pindah ke sini tetap harus terlihat. */}
+        <DialogHost />
+      </>
+    );
   return (
     <>
       <AppShell view={view} user={user} onNavigate={go}>
