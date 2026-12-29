@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { Round } from "@pedal/engine";
 import type { DbEvent } from "./db";
-import { bySlot, midway, partialIds, roundList, roundsFor, subsOf } from "./replace";
+import {
+  blockedReason,
+  bySlot,
+  midway,
+  partialIds,
+  previewLines,
+  resultText,
+  roundList,
+  roundsFor,
+  subsOf,
+} from "./replace";
 import { dynamicRound, extraRound, type RoundContext } from "./session";
 
 const rd = (index: number, names: string, resting = ""): Round => {
@@ -93,5 +103,48 @@ describe("ronde berikutnya setelah penggantian", () => {
     const d = dynamicRound(ctx("mexicano"), rounds, []);
     expect(names(d)).toEqual(["B", "C", "D", "E", "X"]);
     expect(d.resting).not.toContain("X");
+  });
+});
+
+describe("teks jendela ganti pemain", () => {
+  const rounds = [rd(0, "ABCD"), rd(1, "ABCD"), rd(2, "BCDE", "A")];
+
+  it("menyebut ronde yang berubah dan yang tetap", () => {
+    expect(previewLines(rounds, { "0-1": win, "1-1": win }, "A", "Z")).toEqual([
+      "Changes round 3.",
+      "A stays in rounds 1 and 2, which already have scores.",
+    ]);
+    expect(previewLines(rounds.slice(0, 1), { "0-1": win }, "A", "Z")).toEqual([
+      "No open rounds to change. Z joins from the next round you add.",
+      "A stays in round 1, which already has a score.",
+    ]);
+  });
+
+  it("ronde yang baru sebagian berskor dijelaskan tersendiri", () => {
+    const two = {
+      ...rounds[0]!,
+      matches: [rounds[0]!.matches[0]!, { ...rd(0, "EFGH").matches[0]!, court: 2 }],
+    };
+    expect(previewLines([two], { "0-2": win }, "A", "Z")).toEqual([
+      "No open rounds to change. Z joins from the next round you add.",
+      "Round 1 already has a score, so A stays in it. Clear that score first if Z should play it.",
+    ]);
+  });
+
+  it("hasil memakai index dari server, ditampilkan sebagai nomor urut", () => {
+    const gap = [rd(0, "ABCD"), rd(4, "ABCD"), rd(5, "ABCD")];
+    expect(resultText(gap, [4, 5], "A", "Z")).toBe("Z replaced A in rounds 2 and 3.");
+    expect(resultText(gap, [], "A", "Z")).toBe("Z replaces A from the next round you add.");
+  });
+
+  it("alasan tidak bisa dipilih", () => {
+    const e = { players: ["A", "B", "X"], playerIds: ["a", "b", "x"] };
+    const p = (playerId: string, name: string, gender: "male" | "female" | null = null) => ({ playerId, name, gender });
+    expect(blockedReason(p("a", "A"), e)).toBe("Already played in this session");
+    expect(blockedReason(p("z", " b "), e)).toBe("Same name as another player");
+    expect(blockedReason(p("z", "Z", "male"), e, "female")).toBe("This format needs a woman here");
+    expect(blockedReason(p("z", "Z", "female"), e, "male")).toBe("This format needs a man here");
+    expect(blockedReason(p("z", "Z"), e, "male")).toBe("Set their gender first");
+    expect(blockedReason(p("z", "Z"), e)).toBeNull();
   });
 });

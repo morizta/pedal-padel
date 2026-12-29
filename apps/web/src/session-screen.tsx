@@ -18,6 +18,7 @@ import {
   getEvent,
   getLeague,
   isConflict,
+  replacePlayerInSession,
   saveSession,
   sessionState,
   updateEvent,
@@ -62,7 +63,8 @@ import {
   RichText,
   StatusBadge,
 } from "./ui";
-import { subsOf } from "./replace";
+import { ReplacePlayer, type Swap } from "./replace-player";
+import { resultText, subsOf } from "./replace";
 import { useAsync } from "./useAsync";
 
 export function SessionScreen({
@@ -221,6 +223,7 @@ function SessionInner({
   );
 
   const [editing, setEditing] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const [save, setSave] = useState<{ status: SaveStatus; error?: unknown }>({
     status: "saved",
   });
@@ -404,6 +407,41 @@ function SessionInner({
     onExit(event);
   }
 
+  async function replacePlayer(leaving: Swap, coming: Swap) {
+    if (!(await autosave.flush()))
+      throw new Error("Your latest scores are not saved yet. Try again.");
+    if (conflicted.current) return; // sedang dimuat ulang + pesannya
+    try {
+      const { changed } = await replacePlayerInSession(
+        event.id,
+        server.current.version,
+        leaving.id,
+        coming.id
+      );
+      conflicted.current = true; // versi lama: jangan menyimpan lagi sebelum dimuat ulang
+      void alertDialog(
+        resultText(latest.current.rounds, changed, leaving.name, coming.name),
+        { title: "Player replaced" }
+      );
+    } catch (e) {
+      if (!isConflict(e)) throw e;
+      conflicted.current = true;
+      void alertDialog(
+        "This session changed on another device. Check it, then choose the players again.",
+        { title: "Player not replaced" }
+      );
+    }
+    onReload();
+  }
+
+  // Tim tetap tidak bisa diganti; sesi lama bisa belum punya ID pemain.
+  const canReplace =
+    canEdit &&
+    !isTeamFormat(event.format) &&
+    event.playerIds.length === event.players.length &&
+    event.playerIds.every(Boolean) &&
+    (!event.leagueId || !!leagueQ.data);
+
   // Jadwal dibuat perangkat pengelola; penonton jangan melihat acakan sendiri.
   const notReady = !canEdit && event.rounds.length === 0;
   if (notReady && leagueQ.loading)
@@ -417,9 +455,21 @@ function SessionInner({
         onBack={() => void exit()}
         onPatch={patchAndExit}
         onEdit={() => setEditing(true)}
+        onReplace={canReplace ? () => setReplacing(true) : undefined}
         onFinish={() => void finish()}
         canEdit={canManage && !event.locked}
       />
+      {replacing && (
+        <ReplacePlayer
+          event={event}
+          league={leagueQ.data}
+          session={session}
+          genders={genders}
+          onPeopleChanged={leagueQ.reload}
+          onClose={() => setReplacing(false)}
+          onSubmit={replacePlayer}
+        />
+      )}
       {editing && (
         <EditDetails
           event={event}
@@ -676,6 +726,7 @@ function MetaBar({
   onBack,
   onPatch,
   onEdit,
+  onReplace,
   onFinish,
   canEdit,
 }: {
@@ -684,6 +735,7 @@ function MetaBar({
   onBack: () => void;
   onPatch: (patch: Parameters<typeof updateEvent>[1]) => Promise<void>;
   onEdit: () => void;
+  onReplace?: () => void;
   onFinish: () => void;
   canEdit: boolean;
 }) {
@@ -724,15 +776,28 @@ function MetaBar({
             ))}
           </p>
           {canEdit && (
-            <button
-              onClick={onEdit}
-              className="mt-1 flex min-h-11 items-center gap-1 text-sm font-semibold text-white/80 hover:text-primary-fixed"
-            >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden>
-                edit
-              </span>
-              Edit details
-            </button>
+            <div className="mt-1 flex flex-wrap gap-x-5">
+              {(
+                [
+                  ["edit", "Edit details", onEdit],
+                  ["swap_horiz", "Replace a player", onReplace],
+                ] as const
+              ).map(
+                ([icon, label, run]) =>
+                  run && (
+                    <button
+                      key={label}
+                      onClick={run}
+                      className="flex min-h-11 items-center gap-1 text-sm font-semibold text-white/80 hover:text-primary-fixed"
+                    >
+                      <span className="material-symbols-outlined text-[18px]" aria-hidden>
+                        {icon}
+                      </span>
+                      {label}
+                    </button>
+                  )
+              )}
+            </div>
           )}
         </div>
         {canEdit &&

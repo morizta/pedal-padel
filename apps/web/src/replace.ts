@@ -1,6 +1,8 @@
 /** Ganti pemain di tengah sesi: pratinjau, riwayat, dan siapa yang main sebagian (teruji di replace.test.ts). */
 import type { Round } from "@pedal/engine";
 import type { DbEvent } from "./db";
+import type { Person } from "./people";
+import { norm } from "./players";
 import { isScored, roundDone } from "./scores";
 import type { Scores } from "./session";
 
@@ -70,6 +72,65 @@ export function roundList(numbers: readonly number[]): string {
   return `round${numbers.length === 1 ? "" : "s"} ${
     parts.length ? `${parts.join(", ")} and ${last}` : last
   }`;
+}
+
+/** Pratinjau sebelum disimpan. */
+export function previewLines(
+  rounds: readonly Round[],
+  scores: Scores,
+  leaving: string,
+  coming: string
+): string[] {
+  const { changes, keeps, unfinished } = roundsFor(rounds, scores, leaving);
+  const settled = keeps.filter((n) => !unfinished.includes(n));
+  const has = (n: readonly number[]) =>
+    n.length === 1 ? "already has a score" : "already have scores";
+  const lines = [
+    changes.length
+      ? `Changes ${roundList(changes)}.`
+      : `No open rounds to change. ${coming} joins from the next round you add.`,
+  ];
+  if (settled.length)
+    lines.push(`${leaving} stays in ${roundList(settled)}, which ${has(settled)}.`);
+  if (unfinished.length) {
+    const one = unfinished.length === 1;
+    lines.push(
+      `R${roundList(unfinished).slice(1)} ${has(unfinished)}, so ${leaving} stays in ${
+        one ? "it" : "them"
+      }. Clear ${one ? "that score" : "those scores"} first if ${coming} should play ${
+        one ? "it" : "them"
+      }.`
+    );
+  }
+  return lines;
+}
+
+/** changed = `index` ronde dari server. */
+export function resultText(
+  rounds: readonly Round[],
+  changed: readonly number[],
+  leaving: string,
+  coming: string
+): string {
+  const at = rounds.flatMap((r, i) => (changed.includes(r.index) ? [i + 1] : []));
+  return at.length
+    ? `${coming} replaced ${leaving} in ${roundList(at)}.`
+    : `${coming} replaces ${leaving} from the next round you add.`;
+}
+
+/** need = gender yang wajib di format Mix. */
+export function blockedReason(
+  p: Pick<Person, "playerId" | "name" | "gender">,
+  e: Pick<DbEvent, "players" | "playerIds">,
+  need?: "male" | "female"
+): string | null {
+  if (e.playerIds.includes(p.playerId)) return "Already played in this session";
+  if (e.players.some((n) => norm(n) === norm(p.name)))
+    return "Same name as another player";
+  if (need && !p.gender) return "Set their gender first";
+  if (need && p.gender !== need)
+    return `This format needs a ${need === "male" ? "man" : "woman"} here`;
+  return null;
 }
 
 /** Punya hasil, tetapi tidak ikut (main atau istirahat) di semua ronde berskor. */
