@@ -1,6 +1,6 @@
 # Tahap 4: sesi terencana
 
-Status: menunggu persetujuan. Arah produk: [PRODUCT.md](../../../PRODUCT.md).
+Status: disetujui 30 Desember 2026. Arah produk: [PRODUCT.md](../../../PRODUCT.md).
 Acuan tampilan: [mockup SICOPA](2026-12-29-sicopa-produk-mockup.html), skenario "Plan a session" dan "Join".
 
 ## Tujuan
