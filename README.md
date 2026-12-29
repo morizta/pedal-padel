@@ -118,9 +118,9 @@ Produksi: image di-push ke Docker Hub **`akhaza/pedalpadel-client:latest`** (mul
 - [x] Format Team (auto/manual pairing + preview tim)
 - [x] Integrasi Supabase (skema, auth, persistensi)
 - [x] Leaderboard ELO global + profil pemain & riwayat match
-- [x] Home dashboard: 2 kartu bertab (Terbaru global + Saya), rank-mu
+- [x] Home: jadwal main berikutnya bergambar lapangan, sesi terbaru, posisi ranking
 - [x] Sosial: liga Private/Public, gabung via kode/invite/approval ([DESIGN.md §14](DESIGN.md))
-- [x] Routing URL (back/forward + link share) + halaman Saya: `/liga-saya`, `/turnamen-saya`, `/pertandingan-saya` ([DESIGN.md §19](DESIGN.md))
+- [x] Routing URL (back/forward + link share) + halaman Saya: `/clubs`, `/sessions`, `/matches`; alamat lama berbahasa Indonesia tetap terbuka
 - [x] Divisi liga dengan promosi/degradasi per Matchday, halaman tiap divisi, dan sesi khusus divisi ([arsitektur](docs/architecture.md))
 - [x] Ganti pemain di tengah sesi; ronde yang sudah punya skor tidak berubah
 - [x] Visibilitas global: turnamen liga private ikut ranking (private = gating gabung) ([DESIGN.md §19.2](DESIGN.md))

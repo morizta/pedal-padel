@@ -28,8 +28,11 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 
 | File | Tanggung jawab |
 |---|---|
-| `apps/web/src/App.tsx` | Komponen UI utama: memilih layar menurut `View`, dashboard, jelajah, profil, admin, buat liga |
-| `apps/web/src/routes.ts` | `View` yang **tersinkron ke URL** via History API: `viewToPath`/`pathToView`, `useRoutedView` (`go`, `back`), dan `addLeaveGuard` untuk isian yang belum disimpan |
+| `apps/web/src/App.tsx` | Komponen UI utama: header dan menu, memilih layar menurut `View`, ranking, profil, admin, buat club |
+| `apps/web/src/home-screen.tsx`, `home.ts` | Home: jadwal main berikutnya (`homeSessions`, `homeTitle` murni dan teruji), sesi terbaru, posisi ranking |
+| `apps/web/src/court.tsx` | Kartu sesi bergambar lapangan (`CourtPreview`, `SessionCard`) |
+| `apps/web/src/clubs-screen.tsx`, `explore-screen.tsx` | Club saya + gabung lewat kode; sesi dan club publik |
+| `apps/web/src/routes.ts` | `View` yang **tersinkron ke URL** via History API: `viewToPath`/`pathToView`, `useRoutedView` (`go`, `back`), `addLeaveGuard` untuk isian atau skor yang belum disimpan, `activeTab` untuk menu, dan `withTransition` untuk perpindahan halus. Alamat berbahasa Indonesia yang lama tetap dibaca |
 | `apps/web/src/league-screen.tsx`, `division-screen.tsx`, `league-settings.tsx` | Halaman liga bertab, halaman satu divisi, dan League settings |
 | `apps/web/src/league-view.ts` | Logika murni yang teruji: jenis sesi, klasemen satu divisi, pengelompokan riwayat |
 | `apps/web/src/session.ts` | State sesi di sisi klien (ronde, draf skor); `addRound()` menambah satu ronde lewat `pickRound` (engine) |
@@ -46,6 +49,10 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 | `apps/web/src/auth.tsx` | Auth (login/daftar) + konteks user |
 | `apps/web/src/supabase.ts` | Inisialisasi client supabase-js dari env |
 | `apps/web/src/ratings.ts` | Glue antara hasil match dan `rateMatch` engine |
+
+## Istilah
+
+Di layar hanya dipakai **Club, Session, Ranking, Rating**. Di kode dan database namanya tetap `league` dan `event`. `terms.test.ts` gagal kalau istilah lama muncul lagi di teks layar atau pesan database.
 
 ## Alur data satu sesi Americano
 
