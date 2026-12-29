@@ -170,6 +170,14 @@ do $$ begin
   assert (select swap_down = 3 and created_by = u(1) from league_divisions where id = u(24)),
     'default & audit';
 end $$;
+-- Tukar urutan dua divisi dalam satu perintah (dipakai tombol geser)
+insert into league_divisions (id, league_id, name, level, swap_down)
+  values (u(24), u(10), 'Baru', 4, 1), (u(23), u(10), 'L', 9, 3)
+  on conflict (id) do update set level = excluded.level, swap_down = excluded.swap_down;
+do $$ begin
+  assert (select level from league_divisions where id = u(24)) = 4, 'urutan tertukar';
+  perform rejects('update league_divisions set level = 1 where id = u(24)', 'duplicate key');
+end $$;
 delete from league_divisions where id = u(24);
 reset role;
 

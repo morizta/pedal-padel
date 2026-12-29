@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { DivisionPlan } from "@pedal/engine";
 import type { DbEvent, League } from "./db";
-import { divisionResults, initialPicks, movesFrom, reviewProblem, stageKey, stageReady } from "./stage";
+import { divisionResults, initialPicks, movesFrom, reviewProblem, stageKey, stageReady, swapOrder, tierLabel } from "./stage";
 
 const league = {
   currentStage: 2,
@@ -99,5 +99,23 @@ describe("reviewProblem & movesFrom", () => {
   });
   it("menolak divisi yang pemainnya kurang", () => {
     expect(reviewProblem({ ...plan, shortDivisionIds: ["M"] }, picks)).toMatch(/Not enough/);
+  });
+});
+
+describe("urutan divisi", () => {
+  const ds = [
+    { id: "A", name: "A", level: 1, swapDown: 1, memberIds: ["x"] },
+    { id: "B", name: "B", level: 2, swapDown: 3, memberIds: [] },
+    { id: "C", name: "C", level: 5, swapDown: 2, memberIds: [] },
+  ];
+  it("label mengikuti posisi, bukan nama", () => {
+    expect(ds.map((_, i) => tierLabel(i, 3))).toEqual(["Upper", "Middle", "Lower"]);
+    expect(tierLabel(0, 1)).toBe("Upper");
+  });
+  it("menukar level; jumlah naik/turun tetap milik batasnya", () => {
+    expect(swapOrder(ds, 1)).toEqual([
+      { id: "B", name: "B", level: 5, swapDown: 2 },
+      { id: "C", name: "C", level: 2, swapDown: 3 },
+    ]);
   });
 });

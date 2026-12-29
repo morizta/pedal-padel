@@ -664,6 +664,25 @@ export async function updateDivision(
   if (error) throw error;
 }
 
+/** Simpan urutan baru dalam satu perintah (level unik dicek di akhir). */
+export async function reorderDivisions(
+  leagueId: string,
+  rows: Pick<Division, "id" | "name" | "level" | "swapDown">[]
+): Promise<void> {
+  const { error } = await db()
+    .from("league_divisions")
+    .upsert(
+      rows.map((d) => ({
+        id: d.id,
+        league_id: leagueId,
+        name: d.name,
+        level: d.level,
+        swap_down: d.swapDown,
+      }))
+    );
+  if (error) throw error;
+}
+
 export async function deleteDivision(id: string): Promise<void> {
   const { error } = await db().from("league_divisions").delete().eq("id", id);
   if (error) throw error;

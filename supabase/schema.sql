@@ -507,12 +507,18 @@ create table if not exists public.league_divisions (
   created_at  timestamptz not null default now(),
   created_by  uuid references auth.users on delete set null,
   updated_at  timestamptz not null default now(),
-  updated_by  uuid references auth.users on delete set null,
-  unique (league_id, level)
+  updated_by  uuid references auth.users on delete set null
 );
 drop trigger if exists stamp_audit on public.league_divisions;
 create trigger stamp_audit before insert or update on public.league_divisions
   for each row execute procedure public.stamp_audit();
+
+-- Deferrable: dua divisi bisa bertukar level dalam satu perintah (cek di akhir).
+alter table public.league_divisions
+  drop constraint if exists league_divisions_league_id_level_key;
+alter table public.league_divisions
+  add constraint league_divisions_league_id_level_key
+  unique (league_id, level) deferrable initially immediate;
 
 alter table public.league_members
   add column if not exists division_id uuid references public.league_divisions on delete set null;

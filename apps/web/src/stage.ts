@@ -1,10 +1,31 @@
 /** Logika murni satu putaran divisi (teruji di stage.test.ts). */
 import type { DivisionPlan, DivisionResult } from "@pedal/engine";
-import { eventResultsById, type DbEvent, type League } from "./db";
+import { eventResultsById, type DbEvent, type Division, type League } from "./db";
 import { isTeamFormat } from "./session";
 
 /** Pilihan admin per batas divisi (urut sama dengan plan.boundaries). */
 export type Picks = { down: string[]; up: string[] }[];
+
+/** Label posisi divisi ke-i (0 = teratas) dari total n. */
+export function tierLabel(i: number, n: number): "Upper" | "Middle" | "Lower" {
+  return i === 0 ? "Upper" : i === n - 1 ? "Lower" : "Middle";
+}
+
+/**
+ * Tukar divisi ke-i dengan yang tepat di bawahnya. swapDown ikut posisi:
+ * jumlah naik/turun adalah milik batasnya, bukan milik divisi.
+ */
+export function swapOrder(
+  divisions: readonly Division[],
+  i: number
+): Pick<Division, "id" | "name" | "level" | "swapDown">[] {
+  const upper = divisions[i]!;
+  const lower = divisions[i + 1]!;
+  return [
+    { id: upper.id, name: upper.name, level: lower.level, swapDown: lower.swapDown },
+    { id: lower.id, name: lower.name, level: upper.level, swapDown: upper.swapDown },
+  ];
+}
 
 /** Event sebuah divisi pada putaran berjalan. */
 export function stageEvent(

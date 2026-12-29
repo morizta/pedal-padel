@@ -1,5 +1,5 @@
 /** Divisi liga: panel putaran, pengaturan divisi, dan review promosi/degradasi. */
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { planDivisionMoves } from "@pedal/engine";
 import {
   confirmStage,
@@ -10,6 +10,7 @@ import {
   placeablePlayers,
   placePlayer,
   playersByIds,
+  reorderDivisions,
   updateDivision,
   type DbEvent,
   type Division,
@@ -25,6 +26,8 @@ import {
   stageEvent,
   stageKey,
   stageReady,
+  swapOrder,
+  tierLabel,
   type Picks,
 } from "./stage";
 import { errMsg, Stepper } from "./ui";
@@ -60,6 +63,9 @@ export function DivisionsPanel({
   const [modal, setModal] = useState<"manage" | "review" | null>(null);
   const { divisions } = league;
   const ready = stageReady(league, events);
+  const finished = (d: Division) =>
+    stageEvent(league, events, d.id)?.status === "finished";
+  const waiting = divisions.filter((d) => !finished(d)).map((d) => d.name);
 
   return (
     <div className="space-y-3">
@@ -74,7 +80,7 @@ export function DivisionsPanel({
             ROUND {league.currentStage}
           </p>
           <ul className="grid gap-2 md:grid-cols-2">
-            {divisions.map((d) => {
+            {divisions.map((d, i) => {
               const e = stageEvent(league, events, d.id);
               return (
                 <li
@@ -82,7 +88,10 @@ export function DivisionsPanel({
                   className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant/50 p-3"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-semibold">{d.name}</p>
+                    <p className="flex items-center gap-2">
+                      <span className="truncate font-semibold">{d.name}</span>
+                      <TierBadge index={i} total={divisions.length} />
+                    </p>
                     <p className="text-xs text-on-surface-variant">
                       {count(d.memberIds.length)} ·{" "}
                       {!e
@@ -129,7 +138,9 @@ export function DivisionsPanel({
           </button>
           {divisions.length >= 2 && !ready && (
             <p className="text-xs text-on-surface-variant">
-              Finish every division's event to review promotion.
+              Each division plays one event per round, in any order. Round{" "}
+              {league.currentStage + 1} opens after you confirm. Waiting for:{" "}
+              {waiting.join(", ")}.
             </p>
           )}
         </div>
@@ -195,6 +206,21 @@ function Modal({
   );
 }
 
+function TierBadge({ index, total }: { index: number; total: number }) {
+  const label = tierLabel(index, total);
+  return (
+    <span
+      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+        label === "Upper"
+          ? "bg-elo-gold/20 text-elo-bronze"
+          : "bg-surface-container text-on-surface-variant"
+      }`}
+    >
+      {label}
+    </span>
+  );
+}
+
 function ManageDivisions({
   league,
   locked,
@@ -210,17 +236,43 @@ function ManageDivisions({
   const { divisions } = league;
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<string | null>(null);
+  const active = divisions.find((d) => d.id === tab) ?? divisions[0];
   const playersQ = useAsync(() => placeablePlayers(league), [league]);
-  const players = playersQ.data ?? [];
 
+  // Ketukan langsung tampil; penyimpanan antre berurutan di belakang.
+  const [placed, setPlaced] = useState<Record<string, string | null>>({});
+  const [swaps, setSwaps] = useState<Record<string, number>>({});
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const pending = useRef(0);
+  const players = (playersQ.data ?? []).map((p) =>
+    p.id in placed ? { ...p, divisionId: placed[p.id]! } : p
+  );
+  const sizeOf = (id: string) =>
+    players.filter((p) => p.divisionId === id).length;
+  const unplaced = players.filter((p) => !p.divisionId).length;
+
+  function save(fn: () => Promise<void>): Promise<void> {
+    pending.current++;
+    queue.current = queue.current.then(async () => {
+      try {
+        await fn();
+      } catch (e) {
+        // Kembali ke data server; perubahan yang gagal tidak boleh tampak tersimpan.
+        setPlaced({});
+        setSwaps({});
+        void fail(e);
+      }
+      if (--pending.current === 0) onChanged();
+    });
+    return queue.current;
+  }
+
+  /** Perubahan susunan divisi: tombol dikunci sampai selesai. */
   async function act(fn: () => Promise<void>) {
     setBusy(true);
-    try {
-      await fn();
-    } catch (e) {
-      void fail(e);
-    }
-    onChanged();
+    await save(fn);
+    setSwaps({});
     setBusy(false);
   }
 
@@ -235,22 +287,29 @@ function ManageDivisions({
       `Delete division "${d.name}"? Its players stay in the league without a division.`,
       { title: "Delete division", confirmText: "Delete", tone: "danger" }
     );
-    if (ok) await act(() => deleteDivision(d.id));
+    if (!ok) return;
+    await act(() => deleteDivision(d.id));
+    setPlaced({});
   }
 
-  function place(playerId: string, divisionId: string | null) {
+  function toggle(playerId: string, target: string) {
+    const p = players.find((x) => x.id === playerId)!;
+    const divisionId = p.divisionId === target ? null : target;
     if (divisionId && placementClash(players, playerId)) {
-      const name = players.find((p) => p.id === playerId)!.name;
-      void alertDialog(duplicateNameMessage(name), { title: "Same name" });
+      void alertDialog(duplicateNameMessage(p.name), { title: "Same name" });
       return;
     }
-    void act(() => placePlayer(league.id, playerId, divisionId));
+    setPlaced((cur) => ({ ...cur, [playerId]: divisionId }));
+    void save(() => placePlayer(league.id, playerId, divisionId));
   }
+
+  const iconBtn =
+    "grid h-10 w-10 shrink-0 place-items-center rounded-xl text-on-surface-variant transition hover:bg-surface-container disabled:opacity-30";
 
   return (
     <Modal
-      title="Divisions"
-      subtitle="Top division first."
+      title="Manage divisions"
+      subtitle="The top one is the upper division."
       onClose={onClose}
     >
       {locked && (
@@ -260,12 +319,57 @@ function ManageDivisions({
         </p>
       )}
 
-      <section className="space-y-3">
+      <section className="space-y-2">
+        <h4 className="font-display font-bold">1. Order</h4>
         {divisions.map((d, i) => {
           const below = divisions[i + 1];
+          const swap = swaps[d.id] ?? d.swapDown;
           return (
-            <div key={d.id} className="space-y-3">
-              <div className="flex items-center gap-2">
+            <div key={d.id} className="space-y-2">
+              <div className="rounded-xl border border-outline-variant/50 p-2">
+                <div className="flex items-center justify-between">
+                  <TierBadge index={i} total={divisions.length} />
+                  <div className="flex">
+                    <button
+                      onClick={() =>
+                        void act(() =>
+                          reorderDivisions(league.id, swapOrder(divisions, i - 1))
+                        )
+                      }
+                      disabled={busy || locked || i === 0}
+                      aria-label={`Move ${d.name} up`}
+                      className={iconBtn}
+                    >
+                      <span className="material-symbols-outlined text-[20px]">
+                        arrow_upward
+                      </span>
+                    </button>
+                    <button
+                      onClick={() =>
+                        void act(() =>
+                          reorderDivisions(league.id, swapOrder(divisions, i))
+                        )
+                      }
+                      disabled={busy || locked || !below}
+                      aria-label={`Move ${d.name} down`}
+                      className={iconBtn}
+                    >
+                      <span className="material-symbols-outlined text-[20px]">
+                        arrow_downward
+                      </span>
+                    </button>
+                    <button
+                      onClick={() => void remove(d)}
+                      disabled={busy || locked}
+                      aria-label={`Delete ${d.name}`}
+                      className={`${iconBtn} hover:text-error`}
+                    >
+                      <span className="material-symbols-outlined text-[20px]">
+                        delete
+                      </span>
+                    </button>
+                  </div>
+                </div>
                 <input
                   defaultValue={d.name}
                   aria-label={`Name of division ${i + 1}`}
@@ -273,32 +377,25 @@ function ManageDivisions({
                     const name = e.target.value.trim();
                     if (!name) e.target.value = d.name;
                     else if (name !== d.name)
-                      void act(() => updateDivision(d.id, { name }));
+                      void save(() => updateDivision(d.id, { name }));
                   }}
-                  className={`${inputCls} flex-1 font-semibold`}
+                  className={`${inputCls} w-full font-semibold`}
                 />
-                <button
-                  onClick={() => void remove(d)}
-                  disabled={busy || locked}
-                  aria-label={`Delete ${d.name}`}
-                  className="grid h-10 w-10 place-items-center rounded-xl text-outline hover:bg-error-container hover:text-error disabled:opacity-40"
-                >
-                  <span className="material-symbols-outlined text-[20px]">
-                    delete
-                  </span>
-                </button>
               </div>
               {below && (
                 <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-container-low px-3 py-2">
                   <span className="min-w-0 text-xs text-on-surface-variant">
-                    Players swapped with {below.name} (same number up and down)
+                    <b className="text-loss-red">▼ {swap}</b> go down,{" "}
+                    <b className="text-win-green">▲ {swap}</b> come up each round
                   </span>
                   <Stepper
-                    value={d.swapDown}
+                    value={swap}
                     min={0}
-                    max={busy ? d.swapDown : 99}
-                    onChange={(swapDown) => {
-                      if (!busy) void act(() => updateDivision(d.id, { swapDown }));
+                    max={99}
+                    onChange={(n) => {
+                      if (busy) return;
+                      setSwaps((cur) => ({ ...cur, [d.id]: n }));
+                      void save(() => updateDivision(d.id, { swapDown: n }));
                     }}
                   />
                 </div>
@@ -316,7 +413,9 @@ function ManageDivisions({
           <input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder={`e.g. League ${divisions.length + 1}`}
+            placeholder={
+              divisions.length ? "Add a lower division" : "Upper division name"
+            }
             aria-label="New division name"
             disabled={locked}
             className={`${inputCls} flex-1`}
@@ -331,39 +430,64 @@ function ManageDivisions({
         </form>
       </section>
 
-      {divisions.length > 0 && (
-        <section>
-          <h4 className="mb-2 font-display font-bold">Players</h4>
+      {active && (
+        <section className="space-y-2">
+          <h4 className="font-display font-bold">2. Players</h4>
+          <p className="text-xs text-on-surface-variant">
+            Pick a division, then tap its players.{" "}
+            {unplaced > 0 && `${count(unplaced)} without a division.`}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {divisions.map((d) => (
+              <button
+                key={d.id}
+                onClick={() => setTab(d.id)}
+                aria-pressed={d.id === active.id}
+                className={`min-h-10 max-w-full truncate rounded-xl px-3 text-sm font-semibold transition ${
+                  d.id === active.id
+                    ? "bg-primary-fixed text-on-primary-fixed"
+                    : "border border-outline-variant text-on-surface-variant"
+                }`}
+              >
+                {d.name} · {sizeOf(d.id)}
+              </button>
+            ))}
+          </div>
           {playersQ.error && (
             <p className="text-sm text-error">{playersQ.error}</p>
           )}
-          {!playersQ.loading && players.length === 0 && (
+          {playersQ.data && players.length === 0 && (
             <p className="text-sm text-on-surface-variant">
               Add players or members to the league first.
             </p>
           )}
-          <ul className="space-y-2">
-            {players.map((p) => (
-              <li key={p.id} className="flex items-center gap-3">
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold">
-                  {p.name}
-                </span>
-                <select
-                  value={p.divisionId ?? ""}
-                  onChange={(e) => place(p.id, e.target.value || null)}
-                  disabled={busy || locked || playersQ.loading}
-                  aria-label={`Division of ${p.name}`}
-                  className={`${inputCls} w-40`}
-                >
-                  <option value="">No division</option>
-                  {divisions.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </li>
-            ))}
+          <ul>
+            {players.map((p) => {
+              const here = p.divisionId === active.id;
+              const other =
+                !here && divisions.find((d) => d.id === p.divisionId)?.name;
+              return (
+                <li key={p.id}>
+                  <label className="flex min-h-11 items-center gap-3 border-b border-outline-variant/20 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={here}
+                      onChange={() => toggle(p.id, active.id)}
+                      disabled={busy || locked}
+                      className="h-5 w-5 shrink-0"
+                    />
+                    <span className="min-w-0 flex-1 truncate font-semibold">
+                      {p.name}
+                    </span>
+                    {other && (
+                      <span className="max-w-[45%] truncate text-xs text-on-surface-variant">
+                        in {other}
+                      </span>
+                    )}
+                  </label>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
