@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { errMsg } from "./ui";
 
 /** Muat data async + status loading/error + reload manual. */
 export function useAsync<T>(
@@ -24,7 +25,7 @@ export function useAsync<T>(
       })
       .catch((e) => {
         if (!cancelled) {
-          setError(e instanceof Error ? e.message : String(e));
+          setError(errMsg(e));
           setLoading(false);
         }
       });

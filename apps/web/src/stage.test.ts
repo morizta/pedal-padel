@@ -1,0 +1,97 @@
+import { describe, it, expect } from "vitest";
+import type { DivisionPlan } from "@pedal/engine";
+import type { DbEvent, League } from "./db";
+import { divisionResults, movesFrom, reviewProblem, stageKey, stageReady } from "./stage";
+
+const league = {
+  currentStage: 2,
+  divisions: [
+    { id: "U", name: "Liga 1", level: 1, swapDown: 1, memberIds: ["a", "b"] },
+    { id: "L", name: "Liga 2", level: 2, swapDown: 3, memberIds: ["c", "d"] },
+  ],
+} as League;
+
+const event = (divisionId: string, patch: Partial<DbEvent> = {}) =>
+  ({
+    id: "e" + divisionId,
+    divisionId,
+    stage: 2,
+    status: "finished",
+    format: "americano",
+    standingsSort: "wins",
+    compensate: true,
+    players: ["A", "B", "X", "Y"],
+    playerIds: ["a", "b", "x", "y"],
+    rounds: [
+      { index: 0, resting: [], matches: [{ court: 1, teamA: ["A", "X"], teamB: ["B", "Y"] }] },
+    ],
+    scores: { "0-1": { a: 10, b: 4 } },
+    ...patch,
+  }) as DbEvent;
+const events = [event("U"), event("L"), event("U", { id: "lama", stage: 1 })];
+
+describe("stageReady", () => {
+  it("butuh dua divisi dan semua event putaran ini selesai", () => {
+    expect(stageReady(league, events)).toBe(true);
+    expect(stageReady(league, [events[0]!, event("L", { status: "live" })])).toBe(false);
+    expect(stageReady(league, [events[0]!, event("L", { stage: 1 })])).toBe(false);
+    expect(stageReady({ ...league, divisions: league.divisions.slice(0, 1) }, events)).toBe(false);
+  });
+});
+
+describe("divisionResults", () => {
+  it("memakai hasil ber-ID dan pengaturan event putaran ini", () => {
+    const [u] = divisionResults(league, events);
+    expect(u).toMatchObject({ id: "U", swapDown: 1, members: ["a", "b"], sortBy: "wins", compensate: true });
+    expect(u!.results).toHaveLength(1);
+    expect(u!.results[0]!.match.teamA).toEqual(["a", "x"]);
+  });
+  it("format tim tanpa kompensasi, seperti klasemen yang tampil", () => {
+    const [u] = divisionResults(league, [event("U", { format: "team_americano" }), events[1]!]);
+    expect(u!.compensate).toBe(false);
+  });
+});
+
+describe("stageKey", () => {
+  it("berubah bila skor, anggota, atau jumlah naik/turun berubah", () => {
+    const key = stageKey(league, events);
+    expect(stageKey(league, [...events].reverse())).toBe(key);
+    expect(stageKey(league, [event("U", { scores: { "0-1": { a: 4, b: 10 } } }), events[1]!])).not.toBe(key);
+    const [u, l] = league.divisions;
+    expect(stageKey({ ...league, divisions: [{ ...u!, swapDown: 2 }, l!] }, events)).not.toBe(key);
+    expect(stageKey({ ...league, divisions: [{ ...u!, memberIds: ["a"] }, l!] }, events)).not.toBe(key);
+  });
+  it("tidak terpengaruh event putaran lain", () => {
+    expect(stageKey(league, events.slice(0, 2))).toBe(stageKey(league, events));
+  });
+});
+
+describe("reviewProblem & movesFrom", () => {
+  const plan: DivisionPlan = {
+    boundaries: [
+      { upperId: "U", lowerId: "M", swap: 1, down: ["a"], up: ["c"], tiedDown: [], tiedUp: ["c", "d"] },
+      { upperId: "M", lowerId: "L", swap: 1, down: ["d"], up: ["e"], tiedDown: ["c", "d"], tiedUp: [] },
+    ],
+    shortDivisionIds: [],
+  };
+  const picks = plan.boundaries.map((b) => ({ down: b.down, up: b.up }));
+
+  it("usulan lengkap bisa dikonfirmasi", () => {
+    expect(reviewProblem(plan, picks)).toBeNull();
+    expect(movesFrom(plan, picks)).toEqual([
+      { playerId: "a", toDivisionId: "M" },
+      { playerId: "c", toDivisionId: "U" },
+      { playerId: "d", toDivisionId: "L" },
+      { playerId: "e", toDivisionId: "M" },
+    ]);
+  });
+  it("menolak jumlah kurang", () => {
+    expect(reviewProblem(plan, [{ down: ["a"], up: [] }, picks[1]!])).toMatch(/Pick 1/);
+  });
+  it("menolak pemain yang naik sekaligus turun", () => {
+    expect(reviewProblem(plan, [picks[0]!, { down: ["c"], up: ["e"] }])).toMatch(/both up and down/);
+  });
+  it("menolak divisi yang pemainnya kurang", () => {
+    expect(reviewProblem({ ...plan, shortDivisionIds: ["M"] }, picks)).toMatch(/Not enough/);
+  });
+});
