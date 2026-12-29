@@ -31,6 +31,8 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 | `apps/web/src/App.tsx` | Komponen UI utama: header dan menu, memilih layar menurut `View`, ranking, profil, admin, buat club |
 | `apps/web/src/home-screen.tsx`, `home.ts` | Home: jadwal main berikutnya (`homeSessions`, `homeTitle` murni dan teruji), sesi terbaru, posisi ranking |
 | `apps/web/src/court.tsx` | Kartu sesi bergambar lapangan (`CourtPreview`, `SessionCard`) |
+| `apps/web/src/club-header.tsx`, `club-table.tsx`, `ranking-screen.tsx` | Kepala halaman club, ranking satu club, dan halaman Ranking (global atau club) |
+| `apps/web/src/invite-sheet.tsx`, `join-screen.tsx` | Undangan club: lembar untuk admin dan halaman `/join/<kode>` |
 | `apps/web/src/clubs-screen.tsx`, `explore-screen.tsx` | Club saya + gabung lewat kode; sesi dan club publik |
 | `apps/web/src/routes.ts` | `View` yang **tersinkron ke URL** via History API: `viewToPath`/`pathToView`, `useRoutedView` (`go`, `back`), `addLeaveGuard` untuk isian atau skor yang belum disimpan, `activeTab` untuk menu, dan `withTransition` untuk perpindahan halus. Alamat berbahasa Indonesia yang lama tetap dibaca |
 | `apps/web/src/league-screen.tsx`, `division-screen.tsx`, `league-settings.tsx` | Halaman liga bertab, halaman satu divisi, dan League settings |
@@ -45,7 +47,7 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 | `apps/web/src/match-rules.ts`, `match-fields.tsx` | Aturan pertandingan: bawaan, syarat mulai, dan isiannya |
 | `apps/web/src/replace.ts`, `replace-player.tsx` | Ganti pemain di tengah sesi: pratinjau, giliran istirahat, siapa yang main sebagian |
 | `apps/web/src/divisions.tsx` | Status Matchday tiap divisi, pengaturan divisi, review promosi/degradasi |
-| `apps/web/src/stage.ts`, `standings.ts`, `players.ts` | Logika murni yang teruji: satu putaran divisi, klasemen total per divisi, roster pemain |
+| `apps/web/src/stage.ts`, `standings.ts`, `players.ts` | Logika murni yang teruji: satu putaran divisi, roster pemain |
 | `apps/web/src/auth.tsx` | Auth (login/daftar) + konteks user |
 | `apps/web/src/supabase.ts` | Inisialisasi client supabase-js dari env |
 | `apps/web/src/ranking.ts`, `player-stats.tsx` | Bentuk data ranking dan riwayat match (murni, teruji), dan kartu Rating/Stats yang dipakai Profile dan halaman pemain |
@@ -67,7 +69,7 @@ Detail algoritma di [engine.md](engine.md). Model data lengkap di [../DESIGN.md 
 
 Skema didefinisikan di [`supabase/schema.sql`](../supabase/schema.sql). Tabel inti: `profiles`, `players` (akun atau tamu), `leagues`, `league_members` (roster pemain), `league_users` (keanggotaan user + status/role), `events`. Ronde/skor/tim disimpan sebagai **jsonb** di dalam `events` (`rounds`/`scores`/`teams`) + `player_ids`/`player_names` — bukan tabel `matches`/`event_players` terpisah.
 
-Akses diatur per-baris lewat **Row Level Security**: baca **publik** (semua tabel `using (true)`) sehingga ranking/turnamen global ikut menghitung liga private — "private" hanya membatasi *gabung* (kode/undangan), bukan menyembunyikan; tulis hanya owner (`owner_id = auth.uid()`). Insert keanggotaan sensitif lewat RPC `security definer` (`request_join`/`join_with_code`/`invite_user`). Semua tabel punya kolom audit `created_at/by` + `updated_at/by` (trigger `stamp_audit`).
+Akses diatur per-baris lewat **Row Level Security**: baca **publik** (hampir semua tabel `using (true)`; pengecualian penting: `club_codes`) sehingga ranking/turnamen global ikut menghitung liga private — "private" hanya membatasi *gabung* (kode/undangan), bukan menyembunyikan; tulis hanya owner (`owner_id = auth.uid()`). Insert keanggotaan sensitif lewat RPC `security definer` (`request_join`/`join_with_code`/`invite_user`). Semua tabel punya kolom audit `created_at/by` + `updated_at/by` (trigger `stamp_audit`).
 
 ### Menyimpan skor
 
@@ -81,7 +83,7 @@ Pemain **main sebagian** bila punya hasil tetapi tidak ikut (main atau istirahat
 
 `match_results` = satu baris per match yang punya skor, dengan **ID pemain**. Isinya **salinan** dari `events`; sumbernya tetap sesi. Trigger `events_to_results` menulis ulang baris satu sesi setiap skor, jadwal, atau pemainnya berubah, dalam transaksi yang sama. Aplikasi hanya bisa membaca. Kolom pemain null = tidak dikenal atau sudah dihapus.
 
-`global_ranking()` menghitung rating saat dibaca, dari match pertama ke terakhir, dengan rumus yang sama dengan `packages/engine/src/elo.ts`. Keduanya diuji dengan `supabase/tests/ranking-fixture.json`: kalau rumusnya diubah, ubah keduanya. Tamu ikut dihitung sebagai lawan dan pasangan, tetapi tidak tampil. Ranking club masih dihitung di aplikasi dari sesi club itu.
+`global_ranking()` menghitung rating saat dibaca, dari match pertama ke terakhir, dengan rumus yang sama dengan `packages/engine/src/elo.ts`. Keduanya diuji dengan `supabase/tests/ranking-fixture.json`: kalau rumusnya diubah, ubah keduanya. Tamu ikut dihitung sebagai lawan dan pasangan, tetapi tidak tampil.
 
 **Mengisi ulang:** jalankan `schema.sql` lagi. Sesi yang datanya rusak dilewati dan disebut di peringatan. Pemeriksaan setelah rilis:
 
@@ -94,9 +96,32 @@ select count(*) from match_results
 where a1 is null or a2 is null or b1 is null or b2 is null;
 ```
 
+### Ranking club
+
+`club_ranking(club, since)` menjumlahkan poin tiap pemain dari `match_results`; `since` kosong berarti sepanjang waktu. Tamu ikut. Seri total bernomor sama. Club berdivisi mendapat satu urutan per divisi sekarang, dan anggota yang belum main bernilai 0. `prev_rank` adalah urutan tanpa sesi terakhir. Aturannya sama dengan `computeStandings` tanpa kompensasi; keduanya diuji dengan `supabase/tests/club-ranking-fixture.json`.
+
+Hanya pemain yang punya ID yang dihitung. Sebelum rilis, hitung sesi club lama yang belum lengkap ID-nya. Hasilnya harus 0; kalau tidak, putuskan dulu cara menanganinya:
+
+```sql
+select count(*) from events e where league_id is not null
+  and exists (select 1 from generate_subscripts(player_names, 1) i where e.player_ids[i] is null);
+```
+
+### Kode undangan club
+
+Kode ada di `club_codes`, yang hanya terbaca admin club. Database membuatnya sendiri saat club menjadi Private dan menghapusnya saat menjadi Public. `leagues.join_code` tetap ada tetapi selalu null, supaya tab lama tidak rusak.
+
+| Aksi | Lewat | Siapa |
+|---|---|---|
+| Lihat undangan `/join/<kode>` | `club_invite(kode)` | Siapa pun yang punya kodenya |
+| Bergabung | `join_with_code(kode)` | Yang sudah login |
+| Reset link | `reset_club_code(club)` | Admin club |
+
+Sampai schema bagian 15 dijalankan, kode terbaca siapa pun. Setelah rilis, admin club Private sebaiknya menekan **Reset link** sekali.
+
 ### Orang di liga
 
-`leaguePeople` menggabungkan akun aktif (`league_users`) dan roster (`league_members`) lewat ID pemain, jadi semua admin melihat isi yang sama. RLS `players` hanya mengizinkan pembuat tamu, karena itu admin lain memakai RPC `update_league_player` (nama tamu, gender) dan `remove_from_league`. Tamu yang ada di beberapa liga hanya bisa diubah pembuatnya atau admin semua liga itu. Trigger `guard_roster_insert` hanya menerima tamu milik sendiri atau akun yang sudah bergabung, supaya hak ini tidak bisa dicaplok. Klasemen liga dihitung lewat ID dengan nama terbaru; sesi lama tanpa ID dicocokkan lewat nama (`resolveNames`).
+`leaguePeople` menggabungkan akun aktif (`league_users`) dan roster (`league_members`) lewat ID pemain, jadi semua admin melihat isi yang sama. RLS `players` hanya mengizinkan pembuat tamu, karena itu admin lain memakai RPC `update_league_player` (nama tamu, gender) dan `remove_from_league`. Tamu yang ada di beberapa liga hanya bisa diubah pembuatnya atau admin semua liga itu. Trigger `guard_roster_insert` hanya menerima tamu milik sendiri atau akun yang sudah bergabung, supaya hak ini tidak bisa dicaplok. Ranking club dihitung lewat ID dengan nama terbaru.
 
 ### Tamu dan merge
 

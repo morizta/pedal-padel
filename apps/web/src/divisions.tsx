@@ -88,7 +88,12 @@ export function MatchdayPanel({
             >
               <div className="min-w-0 max-w-full">
                 <p className="flex items-center gap-2">
-                  <span className="truncate font-semibold">{d.name}</span>
+                  <button
+                    onClick={() => onNavigate({ t: "division", id: league.id, divisionId: d.id })}
+                    className="-my-2 min-h-11 min-w-11 truncate text-left font-semibold underline decoration-outline-variant underline-offset-4 hover:decoration-current"
+                  >
+                    {d.name}
+                  </button>
                   <TierBadge index={i} total={divisions.length} />
                 </p>
                 <p className="text-sm text-on-surface-variant">

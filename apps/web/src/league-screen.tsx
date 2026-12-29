@@ -12,7 +12,7 @@ import {
 } from "./db";
 import { ClubHeader } from "./club-header";
 import { ClubRanking } from "./club-table";
-import { countPlayers, MatchdayPanel, matchdayStatus, TierBadge } from "./divisions";
+import { MatchdayPanel, matchdayStatus } from "./divisions";
 import { groupMoves, sessionLabel } from "./league-view";
 import { Chip } from "./match-fields";
 import { MoveList } from "./move-list";
@@ -141,42 +141,6 @@ export function LeagueScreen({
               onNavigate={onNavigate}
               onChanged={reload}
             />
-          </Card>
-        )}
-        {tab === "divisions" && (
-          <Card title="Divisions">
-            <ul className="divide-y divide-outline-variant/30">
-              {league.divisions.map((d, i) => (
-                <li key={d.id}>
-                  <button
-                    onClick={() =>
-                      onNavigate({ t: "division", id: league.id, divisionId: d.id })
-                    }
-                    className="flex min-h-16 w-full items-center gap-3 rounded-xl py-3 text-left transition hover:bg-surface-container-low"
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2">
-                        <span className="truncate font-semibold">{d.name}</span>
-                        <TierBadge index={i} total={league.divisions.length} />
-                      </span>
-                      <span className="block text-sm text-on-surface-variant">
-                        {countPlayers(d.memberIds.length)}
-                        {events &&
-                          `, Matchday ${league.currentStage} ${matchdayStatus(
-                            stageEvent(league, events, d.id)
-                          ).toLowerCase()}`}
-                      </span>
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="material-symbols-outlined text-on-surface-variant"
-                    >
-                      chevron_right
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
           </Card>
         )}
         {tab === "divisions" && last && (

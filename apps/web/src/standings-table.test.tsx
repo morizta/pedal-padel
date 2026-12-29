@@ -37,3 +37,8 @@ it("nomor dan pergerakan dari database: seri bernomor sama, arahnya terbaca", ()
   expect(t).toMatch(/up\s+2/);
   expect(t).toMatch(/down\s+3/);
 });
+
+it("nomor 0 = belum main: tanpa nomor, bukan juara", () => {
+  const t = text(<StandingsTable standings={[zeroStanding("z")]} placeOf={() => ({ rank: 0, move: 0 })} />);
+  expect(t).toMatch(/–\s+z/);
+});

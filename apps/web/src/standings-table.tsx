@@ -32,7 +32,7 @@ export function StandingsTable({
   compensated?: boolean;
   /** Buka halaman pemain. Hanya untuk baris yang ID-nya ada di `names`. */
   onOpen?: (playerId: string) => void;
-  /** Nomor dari database (seri bernomor sama) dan pergerakannya; kosong = urutan baris. */
+  /** Nomor dari database (seri bernomor sama; 0 = belum main) dan pergerakannya; kosong = urutan baris. */
   placeOf?: (playerId: string) => { rank: number; move: number };
   /** Baris milikku ditandai. */
   me?: string | null;
@@ -45,7 +45,7 @@ export function StandingsTable({
         <tr className="border-b border-outline-variant/30 text-left font-label-caps text-label-caps text-on-surface-variant">
           <th className="pb-2 pr-2">#</th>
           <th className="pb-2">PLAYER</th>
-          <th className="pb-2 text-right">P</th>
+          <th className="pb-2 pl-2 text-right">P</th>
           <th className="pb-2 pl-1.5 text-right" title="Wins-Losses-Ties">
             W-L-T
           </th>
@@ -83,13 +83,13 @@ export function StandingsTable({
                         : "text-on-surface-variant"
                 }`}
               >
-                {rank}
+                {rank || "–"}
               </span>
               {move !== 0 && (
                 <span
-                  className={`flex w-6 items-center justify-center text-xs font-bold ${move > 0 ? "text-win-green" : "text-loss-red"}`}
+                  className="flex w-6 items-center justify-center text-xs font-bold text-on-surface"
                 >
-                  <span aria-hidden="true" className="material-symbols-outlined -mx-1 text-[16px]">
+                  <span aria-hidden="true" className={`material-symbols-outlined -mx-1 text-[16px] ${move > 0 ? "text-primary" : "text-error"}`}>
                     {move > 0 ? "arrow_drop_up" : "arrow_drop_down"}
                   </span>
                   <span className="sr-only">{move > 0 ? "up " : "down "}</span>
@@ -111,7 +111,7 @@ export function StandingsTable({
                 </span>
               )}
             </td>
-            <td className="py-2 text-right font-data-mono font-bold tabular-nums">
+            <td className="py-2 pl-2 text-right font-data-mono font-bold tabular-nums">
               {compensated ? s.adjustedPoints : s.points}
               {compensated && s.compensation > 0 && (
                 <span className="block whitespace-nowrap text-xs font-normal text-on-surface-variant">

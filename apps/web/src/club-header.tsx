@@ -75,19 +75,19 @@ export function ClubHeader({
 
       {action === "admin" && (
         <div className="mt-4 flex gap-2">
-          <button onClick={() => setOpen("new")} className={`${primaryBtn} min-h-12 flex-1`}>
+          <button onClick={() => setOpen("new")} className={`${primaryBtn} min-h-12 flex-1 md:flex-none md:px-10`}>
             New session
           </button>
           <button
             onClick={() => setOpen("invite")}
-            className="min-h-12 rounded-xl border border-white/30 px-5 font-semibold transition hover:bg-white/10 active:scale-[.98]"
+            className="min-h-12 rounded-xl border border-white/30 px-5 text-sm font-semibold transition hover:bg-white/10 active:scale-[.98]"
           >
             Invite
           </button>
         </div>
       )}
       {action === "ask" && (
-        <button disabled={busy} onClick={() => void ask()} className={`${primaryBtn} mt-4 min-h-12 w-full`}>
+        <button disabled={busy} onClick={() => void ask()} className={`${primaryBtn} mt-4 min-h-12 w-full md:w-auto md:px-10`}>
           {busy ? "Sending…" : "Ask to join"}
         </button>
       )}

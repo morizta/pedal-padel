@@ -103,7 +103,7 @@ export function ClubRanking({
                 names={names}
                 me={me}
                 placeOf={(id) => ({
-                  rank: byId.get(id)!.rank,
+                  rank: byId.get(id)!.played && byId.get(id)!.rank,
                   move: period === "all" ? movement(byId.get(id)!) : 0,
                 })}
                 onOpen={onOpenPlayer}
