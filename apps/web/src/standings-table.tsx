@@ -42,7 +42,7 @@ export function StandingsTable({
           <Fragment key={s.playerId}>
           {lines && down > 0 && i === standings.length - down && (
             <Line icon="arrow_downward" className="text-loss-red">
-              Bottom {down} go down
+              Bottom {down} {down === 1 ? "goes" : "go"} down
             </Line>
           )}
           <tr className="border-b border-outline-variant/15 last:border-0">
@@ -84,7 +84,7 @@ export function StandingsTable({
           </tr>
           {lines && up > 0 && i === up - 1 && (
             <Line icon="arrow_upward" className="text-win-green">
-              Top {up} go up
+              Top {up} {up === 1 ? "goes" : "go"} up
             </Line>
           )}
           </Fragment>

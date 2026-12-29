@@ -290,7 +290,7 @@ function LeaveOrDelete({ league, onGone }: { league: League; onGone: () => void 
           ? "Sessions are kept, but divisions, standings and members are gone for good."
           : "Your past results stay in the league."}
       </p>
-      <button onClick={() => void run()} className={`${outlineBtn} text-error`}>
+      <button onClick={() => void run()} className={`${outlineBtn} !text-error`}>
         {label}
       </button>
     </Card>

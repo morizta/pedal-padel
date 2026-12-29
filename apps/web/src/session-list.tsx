@@ -26,12 +26,12 @@ function EventList({
       <p className="text-sm text-on-surface-variant">No sessions yet.</p>
     );
   return (
-    <ul className="space-y-2">
+    <ul className="divide-y divide-outline-variant/30">
       {events.map((e) => {
         return (
           <li
             key={e.id}
-            className="group flex items-center gap-2 rounded-xl border border-outline-variant/50 p-2.5 transition hover:border-primary-fixed-dim hover:bg-surface-container-low"
+            className="flex items-center gap-2 py-3"
           >
             {e.photoUrl ? (
               <img
@@ -48,15 +48,13 @@ function EventList({
             )}
             <button
               onClick={() => onOpen(e.id)}
-              className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left"
+              className="min-h-11 min-w-0 flex-1 rounded-lg text-left transition hover:bg-surface-container-low"
             >
-              <span className="min-w-0">
-                <span className="block truncate font-semibold">{e.name}</span>
-                {label?.(e) && (
-                  <span className="block truncate text-xs font-semibold text-on-surface-variant">
-                    {label(e)}
-                  </span>
-                )}
+                <span className="block break-words font-semibold">{e.name}</span>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold text-on-surface-variant">
+                  <StatusBadge event={e} />
+                  {label?.(e)}
+                </span>
                 {e.description && (
                   <span className="block truncate text-xs text-on-surface-variant">
                     {e.description}
@@ -66,8 +64,6 @@ function EventList({
                   {FORMAT_LABEL[e.format]} · {e.players.length} players ·{" "}
                   {fmtDate(e.startAt ?? e.createdAt)}
                 </span>
-              </span>
-              <StatusBadge event={e} />
             </button>
             {!e.locked && (canManage || (meId && e.ownerId === meId)) && (
               <button

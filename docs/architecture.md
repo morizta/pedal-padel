@@ -28,16 +28,19 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 
 | File | Tanggung jawab |
 |---|---|
-| `apps/web/src/App.tsx` | Komponen UI utama + routing. Navigasi = state machine `View` yang **tersinkron ke URL** via History API (`useRoutedView`: `pushState` + `popstate`); `viewToPath`/`pathToView` memetakan View ↔ path. |
+| `apps/web/src/App.tsx` | Komponen UI utama: memilih layar menurut `View`, dashboard, jelajah, profil, admin, buat liga |
+| `apps/web/src/routes.ts` | `View` yang **tersinkron ke URL** via History API: `viewToPath`/`pathToView`, `useRoutedView` (`go`, `back`), dan `setLeaveGuard` untuk isian yang belum disimpan |
+| `apps/web/src/league-screen.tsx`, `division-screen.tsx`, `league-settings.tsx` | Halaman liga bertab, halaman satu divisi, dan League settings |
+| `apps/web/src/league-view.ts` | Logika murni yang teruji: jenis sesi, klasemen satu divisi, pengelompokan riwayat |
 | `apps/web/src/session.ts` | State sesi di sisi klien (ronde, draf skor); `addRound()` menambah satu ronde lewat `pickRound` (engine) |
 | `apps/web/src/session-screen.tsx` | Layar satu sesi: ronde, pemilih skor, klasemen, Finish, ubah detail |
 | `apps/web/src/scores.ts`, `autosave.ts` | Logika murni yang teruji: skor sah, draf skor yang belum tersimpan, antrean simpan |
 | `apps/web/src/ui.tsx` | Komponen kecil yang dipakai lintas layar |
 | `apps/web/src/db.ts` | Layer data — baca/tulis ke Supabase. Termasuk `listVisibleEvents`/`globalStats` (global), `latestLeagues`, `myInvolvedEvents` (turnamen yang dibuat/diikuti) |
 | `apps/web/src/people-panel.tsx`, `people.ts` | People: akun + tamu dalam satu daftar, penempatan divisi, ganti nama, gender |
-| `apps/web/src/new-session.tsx` | Memulai sesi: siapa yang main, lalu aturan pertandingan |
+| `apps/web/src/new-session.tsx` | Memulai sesi: jenis sesi (liga berdivisi), siapa yang main, lalu aturan pertandingan |
 | `apps/web/src/match-rules.ts`, `match-fields.tsx` | Aturan pertandingan: bawaan, syarat mulai, dan isiannya |
-| `apps/web/src/divisions.tsx` | Panel divisi: atur divisi, event per putaran, review promosi/degradasi |
+| `apps/web/src/divisions.tsx` | Status Matchday tiap divisi, pengaturan divisi, review promosi/degradasi |
 | `apps/web/src/stage.ts`, `standings.ts`, `players.ts` | Logika murni yang teruji: satu putaran divisi, klasemen total per divisi, roster/merge pemain |
 | `apps/web/src/auth.tsx` | Auth (login/daftar) + konteks user |
 | `apps/web/src/supabase.ts` | Inisialisasi client supabase-js dari env |
@@ -68,6 +71,16 @@ Skor dan ronde disimpan lewat RPC `save_session`: hanya match yang disentuh yang
 
 ### Divisi & promosi/degradasi
 
-`league_divisions` = divisi dalam satu liga (`level` 1 = teratas, `swap_down` = jumlah yang ditukar dengan divisi di bawahnya). Divisi pemain disimpan di `league_members.division_id`; event divisi ditandai `events.division_id` + `events.stage`, dan putaran berjalan ada di `leagues.current_stage`. Klien menghitung usulan lewat `planDivisionMoves` (engine), lalu RPC `confirm_stage` menolak bila sesi berubah sejak direview (`seen` = `updated_at`), memvalidasi dan menerapkannya dalam satu transaksi. Trigger `guard_stage_event` mengunci hasil putaran yang sudah dikonfirmasi. Aturan Matchday ada di `leagues.match_rules` (null = bawaan) dan dibekukan trigger `guard_match_rules` selama Matchday berjalan sudah punya sesi. Liga tanpa divisi tidak terpengaruh.
+`league_divisions` = divisi dalam satu liga (`level` 1 = teratas, `swap_down` = jumlah yang ditukar dengan divisi di bawahnya). Divisi pemain disimpan di `league_members.division_id`; putaran berjalan ada di `leagues.current_stage`. Klien menghitung usulan lewat `planDivisionMoves` (engine), lalu RPC `confirm_stage` menolak bila sesi berubah sejak direview (`seen` = `updated_at`), memvalidasi dan menerapkannya dalam satu transaksi. Trigger `guard_stage_event` mengunci hasil putaran yang sudah dikonfirmasi. Aturan Matchday ada di `leagues.match_rules` (null = bawaan) dan dibekukan trigger `guard_match_rules` selama Matchday berjalan sudah punya sesi. Liga tanpa divisi tidak terpengaruh.
+
+Jenis sesi dibedakan dari `events.division_id` dan `events.stage`:
+
+| Jenis | `division_id` | `stage` | Naik/turun | Poin masuk ke |
+|---|---|---|---|---|
+| Matchday | ada | ada | Ya | Divisi dan total liga |
+| Sesi divisi | ada | null | Tidak | Divisi dan total liga |
+| Sesi campuran | null | null | Tidak | Total liga |
+
+`confirm_stage` juga mencatat tiap perpindahan ke `league_moves`, lengkap dengan salinan nama pemain dan divisi supaya tetap terbaca setelah dihapus. Matchday yang dikonfirmasi sebelum tabel ini ada tidak punya riwayat.
 
 Uji SQL (Postgres sementara, tidak menyentuh Supabase; butuh `initdb`/`psql` lokal): `bash supabase/tests/run.sh`.
