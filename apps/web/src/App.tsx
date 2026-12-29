@@ -5686,7 +5686,7 @@ function CreateScreen({
   const [nameInput, setName] = useState<string | null>(null);
   const name =
     nameInput ??
-    (division ? `Round ${inLeague!.currentStage} – ${division.name}` : "");
+    (division ? `Matchday ${inLeague!.currentStage} – ${division.name}` : "");
   const [description, setDescription] = useState("");
   const [notes, setNotes] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
@@ -5814,7 +5814,7 @@ function CreateScreen({
         : !manualComplete
           ? "Pair all players into teams first"
           : division
-            ? `Start Round ${inLeague!.currentStage}`
+            ? `Start Matchday ${inLeague!.currentStage}`
             : "Start Session";
 
   async function addGuest(rawName: string) {
@@ -5896,7 +5896,7 @@ function CreateScreen({
         <Card
           title={
             division
-              ? `Start Round ${inLeague!.currentStage} · ${division.name}`
+              ? `Start Matchday ${inLeague!.currentStage} · ${division.name}`
               : inLeague?.divisions.length
                 ? "Add extra session"
                 : inLeague
@@ -6665,7 +6665,7 @@ function SessionInner({
         <div className="flex items-center gap-2 rounded-xl border border-outline-variant/50 bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
           <span className="material-symbols-outlined text-[20px]">lock</span>
           {event.locked
-            ? "Round confirmed — results are locked."
+            ? "Matchday confirmed — results are locked."
             : "Tournament finished — results are locked."}
           {canManage && !event.locked && " Use Reopen (top right) to edit again."}
         </div>

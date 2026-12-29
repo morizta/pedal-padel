@@ -556,7 +556,7 @@ begin
     select 1 from leagues where id = old.league_id and old.stage < current_stage
   ) then
     if tg_op = 'DELETE' then
-      raise exception 'This round is confirmed; its results are locked.';
+      raise exception 'This matchday is confirmed; its results are locked.';
     end if;
     if (new.scores, new.status, new.stage, new.division_id, new.league_id,
         new.standings_sort, new.compensate)
@@ -568,7 +568,7 @@ begin
            and (new.rounds, new.teams, new.player_names)
                is distinct from (old.rounds, old.teams, old.player_names))
     then
-      raise exception 'This round is confirmed; its results are locked.';
+      raise exception 'This matchday is confirmed; its results are locked.';
     end if;
     return new;
   end if;
@@ -591,7 +591,7 @@ begin
         and l.current_stage = new.stage
       for share of l;
     if not found then
-      raise exception 'This division is no longer on that round. Reload and try again.';
+      raise exception 'This division is no longer on that matchday. Reload and try again.';
     end if;
   end if;
   return new;
@@ -615,7 +615,7 @@ begin
        select 1 from leagues l join events e on e.league_id = l.id
        where l.id = lid and e.division_id is not null and e.stage = l.current_stage)
   then
-    raise exception 'This round has started, so division players cannot change until promotion is confirmed.';
+    raise exception 'This matchday has started, so division players cannot change until promotion is confirmed.';
   end if;
   if tg_op = 'DELETE' then return old; end if;
   return new;
@@ -631,12 +631,12 @@ returns int language plpgsql security definer set search_path = public as $$
 declare cur int;
 begin
   if not (public.is_league_admin(lid, auth.uid()) or public.is_superadmin(auth.uid())) then
-    raise exception 'Only league admins can confirm a round.';
+    raise exception 'Only league admins can confirm a matchday.';
   end if;
 
   select current_stage into cur from leagues where id = lid for update;
   if cur is distinct from expected_stage then
-    raise exception 'This round was already confirmed.';
+    raise exception 'This matchday was already confirmed.';
   end if;
   perform 1 from events where league_id = lid and stage = cur for update;
 
@@ -653,7 +653,7 @@ begin
 
   if (select count(*) <> count(distinct player_id)
       from jsonb_to_recordset(moves) as m(player_id uuid)) then
-    raise exception 'A player cannot move twice in one round.';
+    raise exception 'A player cannot move twice in one matchday.';
   end if;
 
   -- Tiap pemain: anggota divisi asal, ikut event-nya, pindah tepat satu tingkat.

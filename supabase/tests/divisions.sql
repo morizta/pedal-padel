@@ -54,8 +54,8 @@ declare ok jsonb := mv(103,22, 104,21, 106,23, 107,22);
         call text := 'select confirm_stage(u(10), 1, %L)';
 begin
   -- Insert event tidak sah
-  perform rejects('select add_event(39, 21, 2, array[101])', 'round');
-  perform rejects('select add_event(39, 29, 1, array[101])', 'round');
+  perform rejects('select add_event(39, 21, 2, array[101])', 'matchday');
+  perform rejects('select add_event(39, 29, 1, array[101])', 'matchday');
 
   perform add_event(31, 21, 1, array[101, 102, 103]);
   perform add_event(32, 22, 1, array[104, 105, 106]);

@@ -72,20 +72,20 @@ export function DivisionsPanel({
       {divisions.length === 0 ? (
         <p className="text-sm text-on-surface-variant">
           Split this league into divisions with promotion and relegation after
-          every round.
+          every matchday.
         </p>
       ) : (
         <>
           <p className="font-label-caps text-label-caps text-on-surface-variant">
-            ROUND {league.currentStage}
+            MATCHDAY {league.currentStage}
           </p>
-          <ul className="grid gap-2 md:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
             {divisions.map((d, i) => {
               const e = stageEvent(league, events, d.id);
               return (
                 <li
                   key={d.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-outline-variant/50 p-3"
+                  className="flex flex-col gap-3 rounded-xl border border-outline-variant/50 p-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0">
                     <p className="flex items-center gap-2">
@@ -109,10 +109,10 @@ export function DivisionsPanel({
                     isAdmin && (
                       <button
                         onClick={() => onCreateEvent(d.id)}
-                        aria-label={`Start Round ${league.currentStage} for ${d.name}`}
+                        aria-label={`Start Matchday ${league.currentStage} for ${d.name}`}
                         className={`${outlineBtn} shrink-0`}
                       >
-                        Start Round {league.currentStage}
+                        Start Matchday {league.currentStage}
                       </button>
                     )
                   )}
@@ -139,8 +139,8 @@ export function DivisionsPanel({
           </button>
           {divisions.length >= 2 && !ready && (
             <p className="text-xs text-on-surface-variant">
-              Divisions can play Round {league.currentStage} on different days.
-              Round {league.currentStage + 1} opens after you confirm promotion.
+              Divisions can play Matchday {league.currentStage} on different days.
+              Matchday {league.currentStage + 1} opens after you confirm promotion.
               Still to finish: {waiting.join(", ")}.
             </p>
           )}
@@ -315,7 +315,7 @@ function ManageDivisions({
     >
       {locked && (
         <p className="rounded-xl bg-surface-container-low px-3 py-2 text-xs text-on-surface-variant">
-          Round {league.currentStage} has started, so division order and players
+          Matchday {league.currentStage} has started, so division order and players
           can't change until you confirm promotion.
         </p>
       )}
@@ -387,7 +387,7 @@ function ManageDivisions({
                 <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-container-low px-3 py-2">
                   <span className="min-w-0 text-xs text-on-surface-variant">
                     <b className="text-loss-red">▼ {swap}</b> go down,{" "}
-                    <b className="text-win-green">▲ {swap}</b> come up each round
+                    <b className="text-win-green">▲ {swap}</b> come up each matchday
                   </span>
                   <Stepper
                     value={swap}
@@ -542,8 +542,8 @@ function ReviewStage({
 
   async function confirm() {
     const ok = await confirmDialog(
-      `Confirm round ${league.currentStage}? Players move to their new divisions and this round's results are locked. This can't be undone.`,
-      { title: "Confirm round", confirmText: "Confirm" }
+      `Confirm Matchday ${league.currentStage}? Players move to their new divisions and this matchday's results are locked. This can't be undone.`,
+      { title: "Confirm matchday", confirmText: "Confirm" }
     );
     if (!ok) return;
     setBusy(true);
@@ -622,7 +622,7 @@ function ReviewStage({
 
   return (
     <Modal
-      title={`Review round ${league.currentStage}`}
+      title={`Review Matchday ${league.currentStage}`}
       subtitle="Nothing moves until you confirm."
       onClose={onClose}
     >
