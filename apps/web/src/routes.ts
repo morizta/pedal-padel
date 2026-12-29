@@ -44,6 +44,33 @@ export type View =
   | { t: "player"; id: string }
   | { t: "profile" };
 
+export type NavTab = "home" | "explore" | "create" | "clubs" | "profile";
+
+/** Menu yang menyala untuk sebuah halaman. */
+export function activeTab(v: View): NavTab {
+  switch (v.t) {
+    case "leagues":
+      return "explore";
+    case "create":
+      return "create";
+    case "league":
+    case "division":
+    case "leagueSettings":
+    case "createLeague":
+    case "myLeagues":
+      return "clubs";
+    case "leaderboard":
+    case "player":
+    case "myEvents":
+    case "myMatches":
+    case "admin":
+    case "profile":
+      return "profile";
+    default:
+      return "home";
+  }
+}
+
 /* ---------- Routing: petakan View ↔ URL path (back/forward + link share) ---------- */
 
 export function viewToPath(v: View): string {

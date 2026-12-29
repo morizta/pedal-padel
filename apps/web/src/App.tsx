@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import {
+import { openSignIn,
   useAuth,
   AuthBar,
   signOut,
@@ -36,11 +36,12 @@ import {
   avatarColor,
   TeamAvatar,
   initialsOf,
+  outlineBtn,
+  primaryBtn,
 } from "./ui";
 import { NewSessionScreen } from "./new-session";
 import { checkGuest } from "./people-panel";
 import {
-  listLeagues,
   listPlayers,
   adminListPlayers,
   mergeGuestIntoAccount,
@@ -56,16 +57,12 @@ import {
   setLeagueMembers,
   playersByIds,
   deleteLeague,
-  discoverLeagues,
   latestLeagues,
   listVisibleEvents,
   myInvolvedEvents,
   amISuperadmin,
   countProfiles,
   myPlayerId,
-  discoverEvents,
-  requestJoin,
-  joinWithCode,
   inviteUser,
   searchAccounts,
   deleteEvent,
@@ -80,43 +77,18 @@ import {
 } from "./db";
 import { useAsync } from "./useAsync";
 import { HomeScreen } from "./home-screen";
-import { useRoutedView, type View } from "./routes";
+import { ClubsScreen } from "./clubs-screen";
+import { ExploreScreen } from "./explore-screen";
+import { activeTab, useRoutedView, type NavTab, type View } from "./routes";
 import { confirmDialog, alertDialog, DialogHost } from "./dialog";
 
-type TabKey = "home" | "leagues" | "main" | "rank" | "profile";
-
-const NAV_TABS: { key: TabKey; label: string; icon: string; view: View }[] = [
-  { key: "home", label: "Home", icon: "dashboard", view: { t: "home" } },
-  { key: "leagues", label: "Explore", icon: "explore", view: { t: "leagues" } },
-  { key: "main", label: "Play", icon: "sports_tennis", view: { t: "create", leagueId: null } },
-  { key: "rank", label: "Ranking", icon: "leaderboard", view: { t: "leaderboard" } },
+const NAV_TABS: { key: NavTab; label: string; icon: string; view: View }[] = [
+  { key: "home", label: "Home", icon: "home", view: { t: "home" } },
+  { key: "explore", label: "Explore", icon: "search", view: { t: "leagues" } },
+  { key: "create", label: "New session", icon: "add", view: { t: "create", leagueId: null } },
+  { key: "clubs", label: "Clubs", icon: "groups", view: { t: "myLeagues" } },
   { key: "profile", label: "Profile", icon: "person", view: { t: "profile" } },
 ];
-
-function activeTab(v: View): TabKey {
-  switch (v.t) {
-    case "leagues":
-    case "league":
-    case "division":
-    case "leagueSettings":
-    case "createLeague":
-    case "myLeagues":
-      return "leagues";
-    case "create":
-    case "myEvents":
-    case "session":
-      return "main";
-    case "leaderboard":
-    case "player":
-      return "rank";
-    case "profile":
-    case "myMatches":
-    case "admin":
-      return "profile";
-    default:
-      return "home";
-  }
-}
 
 export function App() {
   const { view, go, back } = useRoutedView();
@@ -134,7 +106,11 @@ export function App() {
         <HomeScreen onNavigate={go} />
       )}
       {view.t === "leagues" && (
-        <ExploreScreen user={user} onNavigate={go} />
+        <ExploreScreen
+          tab={view.tab}
+          onTab={(tab) => go({ t: "leagues", tab }, { replace: true })}
+          onNavigate={go}
+        />
       )}
       {view.t === "createLeague" && (
         <CreateLeagueScreen
@@ -142,7 +118,7 @@ export function App() {
             await go({ t: "league", id }, { replace: true });
             if (divided) void go({ t: "leagueSettings", id });
           }}
-          onCancel={() => back({ t: "leagues" })}
+          onCancel={() => back({ t: "myLeagues" })}
         />
       )}
       {view.t === "league" && (
@@ -195,7 +171,7 @@ export function App() {
         <MyEventsScreen
           user={user}
           onNavigate={go}
-          onBack={() => back({ t: "home" })}
+          onBack={() => back({ t: "profile" })}
         />
       )}
       {view.t === "myMatches" && (
@@ -204,12 +180,7 @@ export function App() {
           onBack={() => back({ t: "profile" })}
         />
       )}
-      {view.t === "myLeagues" && (
-        <MyLeaguesScreen
-          onNavigate={go}
-          onBack={() => back({ t: "home" })}
-        />
-      )}
+      {view.t === "myLeagues" && <ClubsScreen onNavigate={go} />}
       {view.t === "session" && (
         <SessionScreen
           key={view.id}
@@ -264,6 +235,8 @@ function AppShell({
   children: React.ReactNode;
 }) {
   const active = activeTab(view);
+  const open = (t: (typeof NAV_TABS)[number]) =>
+    t.key === "create" && !user ? openSignIn() : onNavigate(t.view);
   return (
     <div className="min-h-screen bg-surface text-on-surface">
       <header className="sticky top-0 z-40 bg-navy text-white">
@@ -282,15 +255,14 @@ function AppShell({
             </span>
           </button>
 
-          <nav className="hidden items-center gap-1 md:flex">
+          <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
             {NAV_TABS.map((t) => (
               <button
                 key={t.key}
-                onClick={() => onNavigate(t.view)}
-                className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                  active === t.key
-                    ? "text-primary-fixed"
-                    : "text-white/55 hover:text-white"
+                onClick={() => open(t)}
+                aria-current={active === t.key ? "page" : undefined}
+                className={`min-h-11 rounded-lg px-3 text-sm font-semibold transition ${
+                  active === t.key ? "text-primary-fixed" : "text-white/70 hover:text-white"
                 }`}
               >
                 {t.label}
@@ -306,67 +278,35 @@ function AppShell({
         {children}
       </main>
 
-      <nav className="fixed bottom-0 left-0 z-40 flex w-full items-stretch justify-around border-t border-outline-variant bg-surface-container-lowest pb-safe shadow-lg md:hidden">
+      <nav
+        aria-label="Main"
+        className="fixed bottom-0 left-0 z-40 grid w-full grid-cols-5 border-t border-outline-variant/60 bg-surface-container-lowest pb-safe md:hidden"
+      >
         {NAV_TABS.map((t) => {
           const on = active === t.key;
-
-          // Tab "Main" = aksi utama → tombol bulat menonjol (FAB) di tengah.
-          if (t.key === "main") {
-            return (
-              <button
-                key={t.key}
-                onClick={() => onNavigate(t.view)}
-                className="flex flex-1 flex-col items-center justify-end gap-0.5 py-1.5"
-                aria-label={t.label}
-              >
-                <span
-                  className={`-mt-9 grid h-16 w-16 place-items-center rounded-full border-4 border-surface-container-lowest shadow-lg transition active:scale-95 ${
-                    on ? "bg-primary-fixed-dim" : "bg-primary-fixed"
-                  } text-on-primary-fixed`}
-                >
-                  <span className="material-symbols-outlined fill text-[30px]">
-                    {t.icon}
-                  </span>
-                </span>
-                <span
-                  className={`text-[11px] font-bold ${
-                    on ? "text-on-surface" : "text-on-surface-variant"
-                  }`}
-                >
-                  {t.label}
-                </span>
-              </button>
-            );
-          }
-
+          const plus = t.key === "create";
           return (
             <button
               key={t.key}
-              onClick={() => onNavigate(t.view)}
-              className="flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5"
+              onClick={() => open(t)}
+              aria-label={plus ? t.label : undefined}
+              aria-current={on ? "page" : undefined}
+              className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-semibold ${
+                on ? "text-on-surface" : "text-on-surface-variant"
+              }`}
             >
-              <span
-                className={`grid h-8 w-14 place-items-center rounded-full transition ${
-                  on ? "bg-primary-container" : ""
-                }`}
-              >
-                <span
-                  className={`material-symbols-outlined text-[22px] ${
-                    on
-                      ? "fill text-on-primary-container"
-                      : "text-on-surface-variant"
-                  }`}
-                >
-                  {t.icon}
+              {plus ? (
+                <span className="-mt-7 grid h-14 w-14 place-items-center rounded-full bg-primary-fixed text-on-primary-fixed shadow-md transition active:scale-95">
+                  <span aria-hidden className="material-symbols-outlined text-[30px]">{t.icon}</span>
                 </span>
-              </span>
-              <span
-                className={`text-[11px] font-semibold ${
-                  on ? "text-on-surface" : "text-on-surface-variant"
-                }`}
-              >
-                {t.label}
-              </span>
+              ) : (
+                <>
+                  <span aria-hidden className={`material-symbols-outlined text-[24px] ${on ? "fill" : ""}`}>
+                    {t.icon}
+                  </span>
+                  {t.label}
+                </>
+              )}
             </button>
           );
         })}
@@ -488,104 +428,6 @@ function MyEventsScreen({
             FINISHED ({finished.length})
           </div>
           <ul className="space-y-2">{finished.map(row)}</ul>
-        </section>
-      )}
-    </div>
-  );
-}
-
-/* ---------- Liga Saya (kelola: dikelola owner/admin + diikuti) ---------- */
-
-function MyLeaguesScreen({
-  onNavigate,
-  onBack,
-}: {
-  onNavigate: (v: View) => void;
-  onBack: () => void;
-}) {
-  const q = useAsync(() => listLeagues(), []);
-  const all = q.data ?? [];
-  const managed = all.filter(
-    (l) => l.myRole === "owner" || l.myRole === "admin"
-  );
-  const joined = all.filter((l) => l.myRole === "member");
-
-  const row = (l: (typeof all)[number]) => (
-    <li key={l.id}>
-      <button
-        onClick={() => onNavigate({ t: "league", id: l.id })}
-        className="flex w-full items-center gap-3 rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-3 text-left shadow-sm transition hover:border-primary-fixed-dim"
-      >
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-surface-container">
-          <span className="material-symbols-outlined text-on-surface-variant">
-            {l.visibility === "private" ? "lock" : "public"}
-          </span>
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-semibold">{l.name}</span>
-          <span className="text-xs text-on-surface-variant">
-            {l.visibility === "private" ? "Private" : "Public"} ·{" "}
-            {l.memberIds.length} players · {fmtDate(l.createdAt)}
-          </span>
-        </span>
-        <span className="shrink-0 rounded-full bg-surface-container px-2 py-0.5 text-[10px] font-semibold uppercase text-on-surface-variant">
-          {l.myRole === "owner"
-            ? "Owner"
-            : l.myRole === "admin"
-              ? "Admin"
-              : "Member"}
-        </span>
-      </button>
-    </li>
-  );
-
-  return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <button
-        onClick={onBack}
-        className="flex items-center gap-1 text-sm font-medium text-on-surface-variant hover:text-on-surface"
-      >
-        <span className="material-symbols-outlined text-[18px]">arrow_back</span>
-        Back
-      </button>
-
-      <div>
-        <div className="flex items-center gap-1.5">
-          <span className="material-symbols-outlined fill text-[18px] text-primary">
-            emoji_events
-          </span>
-          <span className="font-label-caps text-label-caps text-on-surface-variant">
-            MY CLUBS
-          </span>
-        </div>
-        <h2 className="mt-1 font-display text-2xl font-bold">Manage Clubs</h2>
-        <p className="mt-1 text-sm text-on-surface-variant">
-          Clubs you manage or have joined.
-        </p>
-      </div>
-
-      <StateText
-        loading={q.loading}
-        error={q.error}
-        empty={!q.loading && all.length === 0}
-        emptyText="No clubs joined yet. Create or explore a club first."
-      />
-
-      {managed.length > 0 && (
-        <section className="space-y-2">
-          <div className="font-label-caps text-label-caps text-on-surface-variant">
-            MANAGED ({managed.length})
-          </div>
-          <ul className="space-y-2">{managed.map(row)}</ul>
-        </section>
-      )}
-
-      {joined.length > 0 && (
-        <section className="space-y-2">
-          <div className="font-label-caps text-label-caps text-on-surface-variant">
-            JOINED ({joined.length})
-          </div>
-          <ul className="space-y-2">{joined.map(row)}</ul>
         </section>
       )}
     </div>
@@ -1195,11 +1037,18 @@ function ProfileScreen({
 
   if (!user) {
     return (
-      <Card title="Profile">
-        <p className="text-sm text-slate-500">
-          You are not signed in. Click <b>Sign in / Sign up</b> at the top right.
+      <div className="mx-auto max-w-xl space-y-4">
+        <h1 className="font-display text-[1.75rem] font-extrabold leading-tight tracking-tight">Profile</h1>
+        <p className="text-on-surface-variant">
+          Sign in to keep your results and see your ranking.
         </p>
-      </Card>
+        <button onClick={openSignIn} className={`${primaryBtn} w-full`}>
+          Sign in
+        </button>
+        <button onClick={() => onNavigate({ t: "leaderboard" })} className={`${outlineBtn} w-full`}>
+          See the global ranking
+        </button>
+      </div>
     );
   }
 
@@ -1459,6 +1308,9 @@ function ProfileScreen({
               sub={me && me.played > 0 ? `${me.played}/20 matches` : "—"}
             />
           </div>
+          <button onClick={() => onNavigate({ t: "leaderboard" })} className={`${outlineBtn} mt-3 w-full`}>
+            See the global ranking
+          </button>
           <p className="mt-3 text-xs text-on-surface-variant">
             <b>Reliability</b> = how stable your rating is; 100% (stable) after 20
             matches.
@@ -1720,396 +1572,6 @@ function MatchRow({ m }: { m: PlayerMatch }) {
         {badge[0]}
       </span>
     </li>
-  );
-}
-
-function ExploreScreen({
-  user,
-  onNavigate,
-}: {
-  user: User | null;
-  onNavigate: (v: View) => void;
-}) {
-  const [tab, setTab] = useState<"liga" | "turnamen" | "pemain">("turnamen");
-  const [q, setQ] = useState("");
-  const [busy, setBusy] = useState(false);
-  const leaguesQ = useAsync(() => discoverLeagues(), []);
-  const eventsQ = useAsync(() => discoverEvents(), []);
-  const rosterQ = useAsync(() => listPlayers(), []);
-  const statsQ = useAsync(() => globalStats(), []);
-  const avatarsQ = useAsync(() => globalAvatars(), []);
-  const avatars = avatarsQ.data ?? {};
-
-  const [code, setCode] = useState("");
-
-  const term = q.trim().toLowerCase();
-  const ligaShown = (leaguesQ.data ?? []).filter(
-    (l) => !term || l.name.toLowerCase().includes(term)
-  );
-  const turnamenShown = (eventsQ.data ?? []).filter(
-    (e) => !term || e.name.toLowerCase().includes(term)
-  );
-
-  // Pemain GLOBAL: semua ID pemain yang muncul di event (identitas per ID).
-  // Roster-ku dipakai untuk flag "tamu" + pemainku yang belum main.
-  const rankedPlayers = (() => {
-    const players = rosterQ.data ?? [];
-    const data = statsQ.data;
-    const ratings = data ? computeRatings(data.ids, data.results) : [];
-    const nameById = data?.nameById ?? {};
-    const mine = new Map(players.map((p) => [p.id, p]));
-    const nameOf = (id: string) => nameById[id] ?? mine.get(id)?.name ?? id;
-    const out: {
-      id: string;
-      name: string;
-      isGuest: boolean;
-      rating: number | null;
-      played: number;
-    }[] = [];
-    const seen = new Set<string>();
-    for (const r of ratings) {
-      if (r.matchesPlayed === 0) continue;
-      const p = mine.get(r.id);
-      seen.add(r.id);
-      out.push({
-        id: r.id,
-        name: nameOf(r.id),
-        isGuest: p?.isGuest ?? false,
-        rating: r.rating,
-        played: r.matchesPlayed,
-      });
-    }
-    for (const p of players) {
-      if (seen.has(p.id)) continue;
-      out.push({
-        id: p.id,
-        name: p.name,
-        isGuest: p.isGuest,
-        rating: null,
-        played: 0,
-      });
-    }
-    return out.sort((a, b) =>
-      a.played > 0 && b.played > 0
-        ? b.rating! - a.rating! || a.name.localeCompare(b.name)
-        : (b.played > 0 ? 1 : 0) - (a.played > 0 ? 1 : 0) ||
-          a.name.localeCompare(b.name)
-    );
-  })();
-  const pemainShown = term
-    ? rankedPlayers.filter((p) => p.name.toLowerCase().includes(term))
-    : rankedPlayers;
-
-  const needLogin = () =>
-    void alertDialog(
-      "Sign in / Sign up first (button at the top right) to use this feature.",
-      { title: "Login required" }
-    );
-
-  async function joinByCode() {
-    if (!code.trim()) return;
-    if (!user) return needLogin();
-    setBusy(true);
-    try {
-      const id = await joinWithCode(code);
-      onNavigate({ t: "league", id });
-    } catch (e) {
-      void alertDialog("Failed: " + errMsg(e), { title: "Failed", tone: "danger" });
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function requestJoinLiga(id: string) {
-    if (!user) return needLogin();
-    setBusy(true);
-    try {
-      await requestJoin(id);
-      leaguesQ.reload();
-      void alertDialog("Request sent. Waiting for owner approval.", {
-        title: "Sent",
-      });
-    } catch (e) {
-      void alertDialog("Failed: " + errMsg(e), { title: "Failed", tone: "danger" });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="space-y-5">
-      <div>
-        <h2 className="flex items-center gap-2 font-display text-2xl font-bold">
-          <span className="material-symbols-outlined text-primary">explore</span>
-          Explore
-        </h2>
-        <p className="text-sm text-on-surface-variant">
-          Discover clubs, sessions, and players.
-        </p>
-      </div>
-
-      {/* Tab full-width (segmented) */}
-      <div className="flex rounded-2xl border border-outline-variant/40 bg-surface-container p-1 shadow-sm">
-        {(
-          [
-            ["turnamen", "Session", "sports_tennis"],
-            ["liga", "Club", "emoji_events"],
-            ["pemain", "Player", "group"],
-          ] as const
-        ).map(([k, l, icon]) => (
-          <button
-            key={k}
-            onClick={() => setTab(k)}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-semibold transition ${
-              tab === k
-                ? "bg-surface-container-lowest text-on-surface shadow-sm"
-                : "text-on-surface-variant hover:text-on-surface"
-            }`}
-          >
-            <span
-              className={`material-symbols-outlined text-[18px] ${
-                tab === k ? "fill text-primary" : ""
-              }`}
-            >
-              {icon}
-            </span>
-            {l}
-          </button>
-        ))}
-      </div>
-
-      <div className="relative">
-        <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-outline">
-          search
-        </span>
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={
-            tab === "pemain"
-              ? "Search players / @username…"
-              : tab === "turnamen"
-                ? "Search sessions…"
-                : "Search clubs…"
-          }
-          className="input h-12 pl-10"
-        />
-      </div>
-
-      {tab === "liga" && (
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() =>
-              user ? onNavigate({ t: "createLeague" }) : needLogin()
-            }
-            className="flex items-center gap-1.5 rounded-xl bg-primary-fixed px-4 py-2.5 font-semibold text-on-primary-fixed transition hover:bg-primary-fixed-dim"
-          >
-            <span className="material-symbols-outlined text-[20px]">add</span>
-            Create club
-          </button>
-        </div>
-      )}
-      {tab === "turnamen" && (
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() =>
-              user ? onNavigate({ t: "create", leagueId: null }) : needLogin()
-            }
-            className="flex items-center gap-1.5 rounded-xl bg-primary-fixed px-4 py-2.5 font-semibold text-on-primary-fixed transition hover:bg-primary-fixed-dim"
-          >
-            <span className="material-symbols-outlined text-[20px]">add</span>
-            Create session
-          </button>
-        </div>
-      )}
-
-      {tab === "liga" && (
-        <div className="space-y-3">
-          <div className="flex gap-2">
-            <input
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="Have a club code? Enter it…"
-              className="input flex-1 font-data-mono tracking-wider"
-            />
-            <button
-              onClick={joinByCode}
-              disabled={busy || !code.trim()}
-              className="rounded-lg bg-navy px-4 text-sm font-semibold text-white disabled:opacity-50"
-            >
-              Join
-            </button>
-          </div>
-          <StateText
-            loading={leaguesQ.loading}
-            error={leaguesQ.error}
-            empty={!leaguesQ.loading && ligaShown.length === 0}
-            emptyText="No public clubs."
-          />
-          <ul className="space-y-2">
-            {ligaShown.map((l) => (
-              <li
-                key={l.id}
-                className="flex items-center gap-3 rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-3 shadow-sm"
-              >
-                {l.photoUrl ? (
-                  <img
-                    src={l.photoUrl}
-                    alt=""
-                    className="h-11 w-11 shrink-0 rounded-xl object-cover"
-                  />
-                ) : (
-                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-surface-container">
-                    <span className="material-symbols-outlined text-on-surface-variant">
-                      emoji_events
-                    </span>
-                  </span>
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-semibold">{l.name}</div>
-                  <div className="text-xs text-on-surface-variant">
-                    {l.memberCount} members · {fmtDate(l.createdAt)}
-                  </div>
-                </div>
-                {l.myStatus === "member" ? (
-                  <button
-                    onClick={() => onNavigate({ t: "league", id: l.id })}
-                    className="shrink-0 rounded-lg bg-primary-container px-3 py-1.5 text-sm font-semibold text-on-primary-container hover:brightness-95"
-                  >
-                    Open
-                  </button>
-                ) : l.myStatus === "pending" ? (
-                  <span className="shrink-0 rounded-lg bg-elo-gold/15 px-3 py-1.5 text-sm font-semibold text-elo-bronze">
-                    Pending
-                  </span>
-                ) : (
-                  <button
-                    onClick={() => requestJoinLiga(l.id)}
-                    disabled={busy}
-                    className="shrink-0 rounded-lg bg-navy px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
-                  >
-                    Join
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {tab === "turnamen" && (
-        <div>
-          <StateText
-            loading={eventsQ.loading}
-            error={eventsQ.error}
-            empty={!eventsQ.loading && turnamenShown.length === 0}
-            emptyText="No public sessions."
-          />
-          <ul className="space-y-2">
-            {turnamenShown.map((e) => (
-              <li key={e.id}>
-                <button
-                  onClick={() => onNavigate({ t: "session", id: e.id })}
-                  className="flex w-full items-center gap-3 rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-3 text-left shadow-sm transition hover:border-primary-fixed-dim"
-                >
-                  {e.photoUrl ? (
-                    <img
-                      src={e.photoUrl}
-                      alt=""
-                      className="h-11 w-11 shrink-0 rounded-xl object-cover"
-                    />
-                  ) : (
-                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-surface-container">
-                      <span className="material-symbols-outlined text-on-surface-variant">
-                        sports_tennis
-                      </span>
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">
-                      {e.name}
-                    </span>
-                    <span className="text-xs text-on-surface-variant">
-                      {FORMAT_LABEL[e.format]} · {e.players.length - e.inactiveIds.length} players ·{" "}
-                      {fmtDate(e.startAt ?? e.createdAt)}
-                    </span>
-                  </span>
-                  <StatusBadge event={e} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {tab === "pemain" && (
-        <div>
-          <StateText
-            loading={rosterQ.loading || statsQ.loading}
-            error={rosterQ.error || statsQ.error}
-            empty={
-              !rosterQ.loading && !statsQ.loading && pemainShown.length === 0
-            }
-            emptyText="No players yet."
-          />
-          <ul className="space-y-2">
-            {pemainShown.map((p, i) => {
-              const played = p.played > 0;
-              return (
-                <li key={p.id}>
-                  <button
-                    onClick={() => onNavigate({ t: "player", id: p.id })}
-                    className="flex w-full items-center gap-3 rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-3 text-left shadow-sm transition hover:border-primary-fixed-dim"
-                  >
-                    {played ? (
-                      <RankBadge rank={i + 1} />
-                    ) : (
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface-container text-sm text-on-surface-variant">
-                        –
-                      </span>
-                    )}
-                    <TeamAvatar name={p.name} src={avatars[p.id]} />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1.5">
-                        <span className="truncate font-semibold">{p.name}</span>
-                        {p.isGuest && (
-                          <span className="rounded bg-elo-bronze/15 px-1 text-[10px] font-semibold uppercase text-elo-bronze">
-                            guest
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-xs text-on-surface-variant">
-                        {played ? `${p.played} matches` : "not played"}
-                      </span>
-                    </span>
-                    <span className="font-data-mono text-sm font-bold text-on-surface-variant">
-                      {Math.round(p.rating ?? 1000)}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function RankBadge({ rank }: { rank: number }) {
-  const style =
-    rank === 1
-      ? "bg-amber-300 text-amber-900"
-      : rank === 2
-        ? "bg-slate-300 text-slate-700"
-        : rank === 3
-          ? "bg-orange-300 text-orange-900"
-          : "bg-slate-100 text-slate-500";
-  return (
-    <span
-      className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums ${style}`}
-    >
-      {rank}
-    </span>
   );
 }
 

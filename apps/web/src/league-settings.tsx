@@ -81,7 +81,7 @@ export function LeagueSettingsScreen({
               />
             </>
           )}
-          <LeaveOrDelete league={league} onGone={() => onNavigate({ t: "leagues" })} />
+          <LeaveOrDelete league={league} onGone={() => onNavigate({ t: "myLeagues" })} />
         </>
       )}
     </div>
