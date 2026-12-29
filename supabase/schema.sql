@@ -1938,10 +1938,12 @@ begin
     raise exception 'This is a mixed session. Choose your gender first.';
   end if;
   if cardinality(ev.player_ids) < ev.capacity then
+    insert into session_joins values (eid, me) on conflict do nothing;
     perform plan_save(plan_add(ev, self));
     return '{"state":"in"}';
   end if;
   if not waitlist then return '{"state":"full"}'; end if;
+  insert into session_joins values (eid, me) on conflict do nothing;
   ev.wait_ids := ev.wait_ids || self;
   perform plan_save(ev);
   return '{"state":"waiting"}';
@@ -2286,7 +2288,7 @@ begin
     up := array(select x from unnest(new.player_ids) x where x = any(old.wait_ids));
     gone := users_of(array(select x from unnest(was) x where x <> all(still)));
     delete from notifications where ref = about and read_at is null
-      and ((user_id = any(gone) and kind in ('spot', 'changed'))
+      and ((user_id = any(gone) and kind in ('spot', 'changed', 'reminder'))
            or (user_id = any(users_of(up)) and kind = 'changed')
            -- Kembali ikut, lewat cara apa pun.
            or (user_id = any(users_of(array(select x from unnest(still) x where x <> all(was)) || up))
@@ -2296,7 +2298,13 @@ begin
     if (old.start_at, old.place) is distinct from (new.start_at, new.place) then
       -- Yang belum dibaca memuat jadwal lama; "You're in" yang sudah benar tidak perlu kabar kedua.
       update notifications set data = info
-        where ref = about and read_at is null and kind in ('new_session', 'spot');
+        where ref = about and read_at is null and kind in ('new_session', 'reminder');
+      -- created_at: HP yang sudah menampilkan jam lama mendapat gantinya.
+      update notifications set data = info, created_at = now()
+        where ref = about and read_at is null and kind = 'spot';
+      if old.start_at is distinct from new.start_at then
+        delete from notifications where ref = about and read_at is null and kind = 'reminder';
+      end if;
       perform notify_users(
         array(select unnest(users_of(array(select x from unnest(still) x where x = any(was) and x <> all(up))))
               except select user_id from notifications where ref = about and read_at is null and kind = 'spot'),
@@ -2305,11 +2313,20 @@ begin
     end if;
   elsif old.status = 'planned' and new.status = 'cancelled' then
     delete from notifications where ref = about and read_at is null
-      and kind in ('new_session', 'spot', 'changed');
+      and kind in ('new_session', 'spot', 'changed', 'reminder');
     perform notify_users(users_of(old.player_ids || old.wait_ids),
       'cancelled', about, new.id, new.league_id, info);
   elsif old.status = 'live' and new.status = 'finished' then
-    perform notify_users(users_of(new.player_ids), 'finished', about, new.id, new.league_id, info);
+    -- Hanya yang satu club dengan pembuatnya atau Join sendiri: siapa pun bisa
+    -- memasukkan akun orang lain ke sesinya, dan nama sesinya bisa berisi apa saja.
+    perform notify_users(array(
+      select p.user_id from players p
+      where p.id = any(new.player_ids) and (p.user_id = new.owner_id
+        or exists (select 1 from session_joins j where j.event_id = new.id and j.user_id = p.user_id)
+        or exists (select 1 from league_users a join league_users b using (league_id)
+                   where a.user_id = new.owner_id and b.user_id = p.user_id
+                     and a.status = 'member' and b.status = 'member'))),
+      'finished', about, new.id, new.league_id, info);
   end if;
   return null;
 exception when others then
@@ -2342,8 +2359,9 @@ begin
   delete from notifications where ref = about and kind = 'join_request' and read_at is null;
   if tg_op <> 'DELETE' and r.status = 'member' and r.role <> 'owner'
      and (tg_op = 'INSERT' or old.status <> 'member') then
+    -- asked: ia sendiri yang meminta masuk; selain itu cukup di lonceng, tidak ke HP.
     perform notify_users(array[r.user_id], 'accepted', r.league_id::text, null, r.league_id,
-      jsonb_build_object('club', club));
+      jsonb_build_object('club', club, 'asked', tg_op = 'UPDATE'));
   end if;
   return null;
 exception when others then
@@ -2426,3 +2444,242 @@ revoke execute on function public.ping_event() from public, anon, authenticated;
 drop trigger if exists ping_event on public.events;
 create trigger ping_event after update on public.events
   for each row when (old.* is distinct from new.*) execute procedure public.ping_event();
+
+-- ────────────────────────────────────────────────────────────────────
+-- 17. Notifikasi ke HP dan pengingat. Kabar baru membuat satu antrean per HP,
+--     lalu fungsi server `push` (supabase/functions/push) dibangunkan untuk
+--     mengirimnya. Tanpa pg_net, pg_cron, atau fungsi itu, aplikasi tetap jalan
+--     dan tidak menawarkan notifikasi HP.
+-- ────────────────────────────────────────────────────────────────────
+do $$ begin
+  create extension if not exists pg_net with schema extensions;
+exception when others then raise warning 'pg_net: %', sqlerrm;
+end $$;
+do $$ begin
+  create extension if not exists pg_cron;
+exception when others then raise warning 'pg_cron: %', sqlerrm;
+end $$;
+
+-- Siapa yang menekan Join sendiri; penerima kabar "sesi selesai".
+create table if not exists public.session_joins (
+  event_id uuid references public.events on delete cascade,
+  user_id  uuid references auth.users on delete cascade,
+  primary key (event_id, user_id)
+);
+create table if not exists public.push_devices (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users on delete cascade,
+  endpoint   text not null unique,
+  p256dh     text not null,
+  auth       text not null,
+  off        text[] not null default '{}', -- kelompok yang dimatikan: sessions, clubs, admin
+  created_at timestamptz not null default now()
+);
+create index if not exists push_devices_user_idx on public.push_devices (user_id);
+create table if not exists public.push_jobs (
+  notification_id uuid references public.notifications on delete cascade,
+  device_id       uuid references public.push_devices on delete cascade,
+  tries           int not null default 0,
+  next_at         timestamptz not null default now(),
+  primary key (notification_id, device_id)
+);
+create index if not exists push_jobs_device_idx on public.push_jobs (device_id);
+create table if not exists public.push_config (
+  one         boolean primary key default true check (one),
+  url         text,
+  anon_key    text,
+  public_key  text,
+  private_key text
+);
+do $$
+declare t text;
+begin
+  foreach t in array array['session_joins', 'push_devices', 'push_jobs', 'push_config'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
+  end loop;
+end $$;
+
+-- Bangunkan fungsi server. Ia tidak menerima apa pun: antreannya dibaca sendiri.
+create or replace function public.kick_push()
+returns void language plpgsql security definer set search_path = public as $$
+declare c push_config;
+begin
+  select * into c from push_config;
+  if c.url is null or to_regnamespace('net') is null then return; end if;
+  perform net.http_post(
+    url := c.url || '/functions/v1/push', body := '{}'::jsonb,
+    headers := jsonb_build_object('Content-Type', 'application/json',
+      'apikey', c.anon_key, 'Authorization', 'Bearer ' || c.anon_key),
+    timeout_milliseconds := 60000);
+end; $$;
+
+create or replace function public.queue_push()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.kind = 'accepted' and (new.data ->> 'asked')::boolean is not true then return null; end if;
+  insert into push_jobs (notification_id, device_id)
+    select new.id, d.id from push_devices d
+    where d.user_id = new.user_id and case new.kind
+        when 'test' then 'test' when 'new_session' then 'clubs' when 'join_request' then 'admin'
+        else 'sessions' end <> all(d.off)
+    on conflict (notification_id, device_id) do update set tries = 0, next_at = now();
+  if found and current_setting('sicopa.kicked', true) is distinct from 'on' then
+    perform set_config('sicopa.kicked', 'on', true); -- sekali per transaksi
+    begin
+      perform kick_push();
+    exception when others then -- antreannya tetap ada; push_tick mengulang
+      raise warning 'kick_push: %', sqlerrm;
+    end;
+  end if;
+  return null;
+exception when others then
+  raise warning 'queue_push %: %', new.id, sqlerrm;
+  return null;
+end; $$;
+drop trigger if exists queue_push on public.notifications;
+create trigger queue_push after insert or update of created_at on public.notifications
+  for each row execute procedure public.queue_push();
+
+-- Dipanggil fungsi server. Baris yang diambil "disewa" 2 menit.
+create or replace function public.push_take()
+returns table (notification_id uuid, device_id uuid, endpoint text, p256dh text, auth text, payload jsonb, ttl int)
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  -- Sudah dibaca, basi (fungsi sempat mati), atau tiga kali tanpa laporan.
+  delete from push_jobs j using notifications n
+    where n.id = j.notification_id and j.next_at <= now()
+      and (n.read_at is not null or n.created_at < now() - interval '2 hours' or j.tries >= 3);
+  return query
+  with due as (
+    select j.notification_id nid, j.device_id did from push_jobs j
+    where j.next_at <= now() order by j.next_at limit 100 for update skip locked
+  ), taken as (
+    update push_jobs j set tries = j.tries + 1, next_at = now() + interval '2 minutes'
+    from due where j.notification_id = due.nid and j.device_id = due.did
+    returning j.notification_id nid, j.device_id did
+  )
+  select n.id, d.id, d.endpoint, d.p256dh, d.auth,
+         jsonb_build_object('id', n.id, 'kind', n.kind, 'ref', n.ref, 'eventId', n.event_id,
+                            'leagueId', n.league_id, 'data', n.data),
+         case n.kind when 'reminder' then 7200 else 86400 end
+  from taken join notifications n on n.id = nid join push_devices d on d.id = did;
+end; $$;
+
+create or replace function public.push_done(sent jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from push_devices where id in (
+    select (x ->> 'd')::uuid from jsonb_array_elements(sent) x where x ->> 'r' = 'gone');
+  -- tries = 0: kabarnya diperbarui selagi dikirim, jadi harus dikirim lagi.
+  delete from push_jobs j using jsonb_array_elements(sent) x
+    where j.notification_id = (x ->> 'n')::uuid and j.device_id = (x ->> 'd')::uuid
+      and (x ->> 'r' = 'ok' and j.tries > 0 or j.tries >= 3);
+end; $$;
+
+create or replace function public.push_keys(new_public text, new_private text)
+returns table (public_key text, private_key text)
+language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  insert into push_config as c (one, public_key, private_key)
+    values (true, new_public, new_private)
+    on conflict (one) do update set public_key = excluded.public_key, private_key = excluded.private_key
+    where c.public_key is null;
+  return query select c.public_key, c.private_key from push_config c;
+end; $$;
+
+create or replace function public.push_key()
+returns text language sql stable security definer set search_path = public as $$
+  select public_key from push_config where url is not null;
+$$;
+
+create or replace function public.setup_push(url text, anon_key text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if is_superadmin(auth.uid()) is not true then raise exception 'Only a superadmin can do this.'; end if;
+  if setup_push.url !~ '^https://[a-zA-Z0-9.-]+/?$' then raise exception 'The address has to start with https.'; end if;
+  insert into push_config (one, url, anon_key) values (true, rtrim(setup_push.url, '/'), setup_push.anon_key)
+    on conflict (one) do update set url = excluded.url, anon_key = excluded.anon_key;
+end; $$;
+
+create or replace function public.push_test()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if is_superadmin(auth.uid()) is not true then raise exception 'Only a superadmin can do this.'; end if;
+  insert into notifications (user_id, kind, ref) values (auth.uid(), 'test', 'test')
+    on conflict (user_id, kind, ref) where read_at is null do update set created_at = now();
+end; $$;
+
+create or replace function public.save_push(endpoint text, p256dh text, auth text, off text[])
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in first.'; end if;
+  -- Server akan mengirim ke alamat ini: hanya nama host publik.
+  if save_push.endpoint !~ '^https://([a-z0-9-]+\.)+[a-z]{2,}(:443)?/' or length(save_push.endpoint) > 2000 then
+    raise exception 'This phone gave an address we can''t use.';
+  end if;
+  if not (save_push.off <@ '{sessions,clubs,admin}') then raise exception 'Unknown kind of notification.'; end if;
+  -- HP yang berpindah akun: antrean akun lama ikut terhapus.
+  delete from push_devices d where d.endpoint = save_push.endpoint and d.user_id <> me;
+  insert into push_devices as d (user_id, endpoint, p256dh, auth, off)
+    values (me, save_push.endpoint, save_push.p256dh, save_push.auth, save_push.off)
+    on conflict on constraint push_devices_endpoint_key
+    do update set p256dh = excluded.p256dh, auth = excluded.auth, off = excluded.off;
+  delete from push_devices d where d.id in (
+    select id from push_devices where user_id = me order by created_at desc offset 10);
+end; $$;
+
+create or replace function public.drop_push(endpoint text)
+returns void language sql security definer set search_path = public as $$
+  delete from push_devices d where d.endpoint = drop_push.endpoint and d.user_id = auth.uid();
+$$;
+
+-- Tiap menit: pengingat, lalu bangunkan fungsi bila ada antrean yang waktunya tiba.
+create or replace function public.push_tick()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  -- Hanya rentang 15 menit: sesi yang dibuat atau dimajukan ke kurang dari itu tidak
+  -- diingatkan, dan tugas yang sempat mati tidak mengirim pengingat yang terlambat.
+  insert into notifications (user_id, kind, ref, event_id, league_id, data)
+    select p.user_id, 'reminder', e.id, e.id, e.league_id,
+           jsonb_build_object('name', e.name, 'start_at', e.start_at, 'place', e.place, 'club', l.name)
+    from events e left join leagues l on l.id = e.league_id
+    join players p on p.id = any(e.player_ids) and p.user_id is not null
+    where e.status = 'planned'
+      and e.start_at > now() + interval '105 minutes' and e.start_at <= now() + interval '2 hours'
+      and not exists (select 1 from notifications n
+        where n.user_id = p.user_id and n.kind = 'reminder' and n.ref = e.id::text
+          and (n.data ->> 'start_at')::timestamptz = e.start_at)
+    on conflict (user_id, kind, ref) where read_at is null do nothing;
+  if exists (select 1 from push_jobs where next_at <= now()) then perform kick_push(); end if;
+  if extract(minute from now()) = 0 and to_regclass('cron.job_run_details') is not null then
+    execute $q$ delete from cron.job_run_details where end_time < now() - interval '7 days' $q$;
+  end if;
+end; $$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['kick_push()', 'queue_push()', 'push_tick()', 'push_take()',
+                           'push_done(jsonb)', 'push_keys(text,text)'] loop
+    execute format('revoke execute on function public.%s from public, anon, authenticated', f);
+  end loop;
+  foreach f in array array['push_key()', 'setup_push(text,text)', 'push_test()',
+                           'save_push(text,text,text,text[])', 'drop_push(text)'] loop
+    execute format('revoke execute on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.push_take(), public.push_done(jsonb), public.push_keys(text, text) to service_role;
+  end if;
+end $$;
+
+do $$ begin
+  if to_regnamespace('cron') is not null then
+    execute $cron$ select cron.schedule('sicopa', '* * * * *', 'select public.push_tick()') $cron$;
+  end if;
+exception when others then raise warning 'cron: %', sqlerrm;
+end $$;

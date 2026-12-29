@@ -5,7 +5,7 @@ do $$ begin
 end $$;
 insert into players (id, display_name, owner_id) values (u(270), 'Tamu Kabar', u(1));
 insert into league_members (league_id, player_id) values (u(205), u(270));
-truncate notifications;
+truncate notifications cascade;
 -- Yang belum dibaca, urut abjad. security definer: memeriksa milik orang lain.
 create function kabar(n int) returns text language sql security definer set search_path = public as $$
   select coalesce(string_agg(kind, ',' order by kind), '') from notifications where user_id = u(n) and read_at is null $$;
