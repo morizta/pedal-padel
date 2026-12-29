@@ -489,3 +489,176 @@ create policy storage_update on storage.objects for update to authenticated
 drop policy if exists storage_delete on storage.objects;
 create policy storage_delete on storage.objects for delete to authenticated
   using (bucket_id in ('avatars','event-photos','league-photos'));
+
+-- ────────────────────────────────────────────────────────────────────
+-- 8. Divisi liga + promosi/degradasi.
+--    Tiap putaran (stage) setiap divisi memainkan satu event. Setelah semua
+--    selesai, admin mengonfirmasi perpindahan lewat RPC confirm_stage; hasil
+--    putaran itu lalu terkunci. Liga tanpa divisi tidak terpengaruh.
+--    Uji: bash supabase/tests/run.sh
+-- ────────────────────────────────────────────────────────────────────
+create table if not exists public.league_divisions (
+  id          uuid primary key default gen_random_uuid(),
+  league_id   uuid not null references public.leagues on delete cascade,
+  name        text not null,
+  level       int  not null,  -- 1 = teratas; boleh berlubang setelah divisi dihapus
+  -- Jumlah pemain yang ditukar dengan divisi tepat di bawahnya (turun = naik).
+  swap_down   int  not null default 3 check (swap_down >= 0),
+  created_at  timestamptz not null default now(),
+  created_by  uuid references auth.users on delete set null,
+  updated_at  timestamptz not null default now(),
+  updated_by  uuid references auth.users on delete set null,
+  unique (league_id, level)
+);
+drop trigger if exists stamp_audit on public.league_divisions;
+create trigger stamp_audit before insert or update on public.league_divisions
+  for each row execute procedure public.stamp_audit();
+
+alter table public.league_members
+  add column if not exists division_id uuid references public.league_divisions on delete set null;
+alter table public.leagues
+  add column if not exists current_stage int not null default 1;
+alter table public.events
+  add column if not exists division_id uuid references public.league_divisions on delete set null;
+alter table public.events add column if not exists stage int;
+-- Satu event per divisi per putaran.
+create unique index if not exists events_division_stage_key
+  on public.events (division_id, stage) where division_id is not null;
+
+alter table public.league_divisions enable row level security;
+drop policy if exists divisions_read on public.league_divisions;
+create policy divisions_read on public.league_divisions for select using (true);
+drop policy if exists divisions_write on public.league_divisions;
+create policy divisions_write on public.league_divisions for all
+  using (public.is_league_admin(league_id, auth.uid()))
+  with check (public.is_league_admin(league_id, auth.uid()));
+drop policy if exists sa_all_divisions on public.league_divisions;
+create policy sa_all_divisions on public.league_divisions for all
+  using (public.is_superadmin(auth.uid())) with check (public.is_superadmin(auth.uid()));
+
+-- Kunci hasil putaran yang sudah dikonfirmasi + validasi event divisi baru.
+create or replace function public.guard_stage_event()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- Penghapusan berantai (liga/divisi/akun) datang dari trigger FK: loloskan.
+  if pg_trigger_depth() > 1 then
+    if tg_op = 'DELETE' then return old; end if;
+    return new;
+  end if;
+
+  if tg_op <> 'INSERT' and exists (
+    select 1 from leagues where id = old.league_id and old.stage < current_stage
+  ) then
+    if tg_op = 'DELETE' then
+      raise exception 'This round is confirmed; its results are locked.';
+    end if;
+    if (new.scores, new.status, new.stage, new.division_id, new.league_id,
+        new.standings_sort, new.compensate)
+       is distinct from
+       (old.scores, old.status, old.stage, old.division_id, old.league_id,
+        old.standings_sort, old.compensate)
+       -- Merge tamu selalu ikut mengganti player_ids; tab lama tidak pernah.
+       or (new.player_ids is not distinct from old.player_ids
+           and (new.rounds, new.teams, new.player_names)
+               is distinct from (old.rounds, old.teams, old.player_names))
+    then
+      raise exception 'This round is confirmed; its results are locked.';
+    end if;
+    return new;
+  end if;
+
+  if tg_op = 'DELETE' then return old; end if;
+  if (new.stage is not null or new.division_id is not null)
+     and (tg_op = 'INSERT'
+          or (new.stage, new.division_id, new.league_id)
+             is distinct from (old.stage, old.division_id, old.league_id))
+  then
+    -- "for share" menunggu confirm_stage yang sedang berjalan.
+    perform 1 from leagues l
+      join league_divisions d on d.league_id = l.id
+      where l.id = new.league_id and d.id = new.division_id
+        and l.current_stage = new.stage
+      for share of l;
+    if not found then
+      raise exception 'This division is no longer on that round. Reload and try again.';
+    end if;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists guard_stage_event on public.events;
+create trigger guard_stage_event before insert or update or delete on public.events
+  for each row execute procedure public.guard_stage_event();
+
+-- Terapkan naik/turun satu putaran secara atomik. moves =
+-- [{"player_id": uuid, "to_division_id": uuid}]. Mengembalikan putaran baru.
+create or replace function public.confirm_stage(lid uuid, expected_stage int, moves jsonb)
+returns int language plpgsql security definer set search_path = public as $$
+declare cur int;
+begin
+  if not (public.is_league_admin(lid, auth.uid()) or public.is_superadmin(auth.uid())) then
+    raise exception 'Only league admins can confirm a round.';
+  end if;
+
+  select current_stage into cur from leagues where id = lid for update;
+  if cur is distinct from expected_stage then
+    raise exception 'This round was already confirmed.';
+  end if;
+  perform 1 from events where league_id = lid and stage = cur for update;
+
+  if (select count(*) from league_divisions where league_id = lid) < 2 then
+    raise exception 'A league needs at least two divisions.';
+  end if;
+  if exists (
+    select 1 from league_divisions d where d.league_id = lid and not exists (
+      select 1 from events e
+      where e.division_id = d.id and e.stage = cur and e.status = 'finished')
+  ) then
+    raise exception 'Every division must have a finished event first.';
+  end if;
+
+  if (select count(*) <> count(distinct player_id)
+      from jsonb_to_recordset(moves) as m(player_id uuid)) then
+    raise exception 'A player cannot move twice in one round.';
+  end if;
+
+  -- Tiap pemain: anggota divisi asal, ikut event-nya, pindah tepat satu tingkat.
+  if exists (
+    with divs as (
+      select id, row_number() over (order by level) as rn
+      from league_divisions where league_id = lid)
+    select 1
+    from jsonb_to_recordset(moves) as m(player_id uuid, to_division_id uuid)
+    left join league_members lm on lm.league_id = lid and lm.player_id = m.player_id
+    left join divs f on f.id = lm.division_id
+    left join divs t on t.id = m.to_division_id
+    left join events e on e.division_id = f.id and e.stage = cur
+    where (abs(f.rn - t.rn) = 1 and m.player_id = any(e.player_ids)) is not true
+  ) then
+    raise exception 'Invalid move: reload and review again.';
+  end if;
+
+  -- Di setiap batas: jumlah turun = jumlah naik = swap_down.
+  if exists (
+    with divs as (
+      select id, swap_down, lead(id) over (order by level) as below
+      from league_divisions where league_id = lid),
+    mv as (
+      select lm.division_id as src, m.to_division_id as dst
+      from jsonb_to_recordset(moves) as m(player_id uuid, to_division_id uuid)
+      join league_members lm on lm.league_id = lid and lm.player_id = m.player_id)
+    select 1 from divs d
+    where d.below is not null and (
+      (select count(*) from mv where src = d.id and dst = d.below) <> d.swap_down
+      or (select count(*) from mv where src = d.below and dst = d.id) <> d.swap_down)
+  ) then
+    raise exception 'The number of players moving up and down must match the league setting.';
+  end if;
+
+  update league_members lm set division_id = m.to_division_id
+    from jsonb_to_recordset(moves) as m(player_id uuid, to_division_id uuid)
+    where lm.league_id = lid and lm.player_id = m.player_id;
+  update leagues set current_stage = cur + 1 where id = lid;
+  return cur + 1;
+end; $$;
+revoke execute on function public.confirm_stage(uuid, int, jsonb) from public;
+grant execute on function public.confirm_stage(uuid, int, jsonb) to authenticated;

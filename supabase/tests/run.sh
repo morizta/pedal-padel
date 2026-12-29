@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Uji supabase/schema.sql di Postgres SEMENTARA (tidak menyentuh Supabase).
+# Butuh initdb/pg_ctl/psql di PATH. Pakai: bash supabase/tests/run.sh
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+dir="$(mktemp -d /tmp/pdltest.XXXXXX)" # path pendek: socket unix maks ~100 karakter
+trap 'pg_ctl -D "$dir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
+
+initdb -D "$dir/data" -U postgres --auth=trust --no-sync >/dev/null
+pg_ctl -D "$dir/data" -w -l "$dir/log" -o "-k $dir -c listen_addresses='' -c fsync=off" start >/dev/null
+run() { PGOPTIONS='-c client_min_messages=warning' psql -h "$dir" -U postgres -X -q -v ON_ERROR_STOP=1 -f "$1" >/dev/null; }
+
+run "$here/stubs.sql"
+run "$here/../schema.sql"
+run "$here/../schema.sql" # harus aman dijalankan ulang
+run "$here/divisions.sql"
+run "$here/../schema.sql" # ...juga saat sudah ada event terkunci
+echo "SQL tests: OK"
