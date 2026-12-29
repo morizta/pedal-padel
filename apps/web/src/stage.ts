@@ -91,8 +91,8 @@ export function stageKey(league: League, events: DbEvent[]): string {
 /** Pilihan awal: hanya yang pasti pindah; yang seri harus dipilih admin. */
 export function initialPicks(plan: DivisionPlan): Picks {
   return plan.boundaries.map((b) => ({
-    down: b.down.filter((id) => !b.tiedDown.includes(id)),
-    up: b.up.filter((id) => !b.tiedUp.includes(id)),
+    down: b.down.filter((id) => !b.openDown.includes(id)),
+    up: b.up.filter((id) => !b.openUp.includes(id)),
   }));
 }
 

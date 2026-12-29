@@ -15,6 +15,8 @@ export interface DivisionResult {
   results: readonly MatchResult[];
   sortBy: StandingsSort;
   compensate: boolean;
+  /** Hanya main sebagian sesi: tidak diusulkan otomatis. */
+  partial?: readonly PlayerId[];
 }
 
 export interface DivisionBoundary {
@@ -24,9 +26,9 @@ export interface DivisionBoundary {
   /** Usulan yang turun/naik (panjang = swap bila pemain cukup). */
   down: PlayerId[];
   up: PlayerId[];
-  /** Semua pemain yang seri di garis batas; kosong bila tidak ada seri. */
-  tiedDown: PlayerId[];
-  tiedUp: PlayerId[];
+  /** Yang harus dipilih admin: seri di garis batas, atau ada yang main sebagian. */
+  openDown: PlayerId[];
+  openUp: PlayerId[];
 }
 
 export interface DivisionPlan {
@@ -44,21 +46,34 @@ export function rankDivision(d: DivisionResult): Standing[] {
     .sort(compareStandings(d.sortBy));
 }
 
+/** rows: dari ujung yang pindah. Kosong = `swap` baris pertama sudah pasti. */
+function openAt(rows: Standing[], swap: number, d: DivisionResult): PlayerId[] {
+  const cmp = compareStandings(d.sortBy);
+  /** Pemain yang seri melintasi garis setelah baris ke-`swap`. */
+  const tied = (list: Standing[]): Standing[] => {
+    const [inside, outside] = [list[swap - 1], list[swap]];
+    return inside && outside && cmp(inside, outside) === 0
+      ? list.filter((s) => cmp(s, inside) === 0)
+      : [];
+  };
+  const isPartial = (s: Standing) => !!d.partial?.includes(s.playerId);
+  const open = new Set(tied(rows));
+  const partial = rows.filter((s, i) => isPartial(s) && (i < swap || open.has(s)));
+  if (partial.length) {
+    // Calon berikutnya: cukup sampai semua yang main sebagian bisa dilewati.
+    const full = rows.filter((s) => !isPartial(s));
+    const last = full[swap - 1] ? rows.indexOf(full[swap - 1]!) : rows.length;
+    for (const s of [...partial, ...rows.slice(swap, last + 1), ...tied(full)])
+      open.add(s);
+  }
+  return ids(rows.filter((s) => open.has(s)));
+}
+
 /** divisions: urut dari divisi teratas. */
 export function planDivisionMoves(
   divisions: readonly DivisionResult[]
 ): DivisionPlan {
   const ranked = divisions.map(rankDivision);
-
-  /** Pemain yang seri melintasi garis antara posisi cut-1 dan cut. */
-  const tiedAt = (i: number, cut: number): PlayerId[] => {
-    const rows = ranked[i]!;
-    const cmp = compareStandings(divisions[i]!.sortBy);
-    const above = rows[cut - 1];
-    const below = rows[cut];
-    if (!above || !below || cmp(above, below) !== 0) return [];
-    return ids(rows.filter((s) => cmp(s, above) === 0));
-  };
 
   const boundaries = divisions.slice(0, -1).map((upper, i) => {
     const swap = upper.swapDown;
@@ -69,8 +84,8 @@ export function planDivisionMoves(
       swap,
       down: ids(ranked[i]!.slice(cut)),
       up: ids(ranked[i + 1]!.slice(0, swap)),
-      tiedDown: tiedAt(i, cut),
-      tiedUp: tiedAt(i + 1, swap),
+      openDown: openAt([...ranked[i]!].reverse(), swap, upper).reverse(),
+      openUp: openAt(ranked[i + 1]!, swap, divisions[i + 1]!),
     };
   });
 

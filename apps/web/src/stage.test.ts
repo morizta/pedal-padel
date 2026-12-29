@@ -69,8 +69,8 @@ describe("stageKey", () => {
 describe("reviewProblem & movesFrom", () => {
   const plan: DivisionPlan = {
     boundaries: [
-      { upperId: "U", lowerId: "M", swap: 1, down: ["a"], up: ["c"], tiedDown: [], tiedUp: ["c", "d"] },
-      { upperId: "M", lowerId: "L", swap: 1, down: ["d"], up: ["e"], tiedDown: ["c", "d"], tiedUp: [] },
+      { upperId: "U", lowerId: "M", swap: 1, down: ["a"], up: ["c"], openDown: [], openUp: ["c", "d"] },
+      { upperId: "M", lowerId: "L", swap: 1, down: ["d"], up: ["e"], openDown: ["c", "d"], openUp: [] },
     ],
     shortDivisionIds: [],
   };

@@ -537,7 +537,7 @@ function ReviewStage({
 
   const side = (i: number, dir: "down" | "up") => {
     const b = plan.boundaries[i]!;
-    const tied = dir === "down" ? b.tiedDown : b.tiedUp;
+    const tied = dir === "down" ? b.openDown : b.openUp;
     const chosen = picks[i]![dir];
     const fixed = chosen.filter((id) => !tied.includes(id));
     return (
