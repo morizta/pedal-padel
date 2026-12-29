@@ -5,6 +5,7 @@
  * NAMA pemain (disnapshot di event.player_names) supaya logika/standings tak
  * berubah; player_ids disimpan untuk relasi & history.
  */
+import { playerMatch, type PlayerMatch, type Ranked, type ResultRow } from "./ranking";
 import {
   computeStandings,
   type MatchResult,
@@ -922,27 +923,6 @@ export async function discoverEvents(q?: string): Promise<DbEvent[]> {
   return (data ?? []).map(mapEvent);
 }
 
-/** Daftar/cari pemain akun (untuk halaman Jelajah). */
-export async function discoverPlayers(q?: string): Promise<AccountUser[]> {
-  let query = db()
-    .from("profiles")
-    .select("id,name,username,avatar_url")
-    .order("name")
-    .limit(50);
-  if (q && q.trim())
-    query = query.or(
-      `name.ilike.%${q.trim()}%,username.ilike.%${q.trim()}%`
-    );
-  const { data, error } = await query;
-  if (error) throw error;
-  return (data ?? []).map((p: any) => ({
-    userId: p.id,
-    name: p.name ?? p.username ?? "Player",
-    username: p.username,
-    avatarUrl: p.avatar_url,
-  }));
-}
-
 /** Request gabung liga public → status pending (perlu approval). */
 export async function requestJoin(leagueId: string): Promise<void> {
   const { error } = await db().rpc("request_join", { lid: leagueId });
@@ -1506,71 +1486,48 @@ export async function leagueStandings(
   };
 }
 
-/**
- * Agregat semua sesi user (lintas liga + lepas) untuk leaderboard ELO global.
- * Mengembalikan hasil match mentah + daftar nama unik; rating dihitung di UI.
- */
-export async function globalStats(): Promise<{
-  results: MatchResult[]; // tim memakai ID pemain
-  ids: string[]; // semua id peserta (unik)
-  nameById: Record<string, string>; // id → nama tampilan
-  eventCount: number;
-}> {
-  const events = await listVisibleEvents();
-  const nameById = buildNameById(events);
-  const results = events.flatMap(eventResultsById);
-  const idSet = new Set<string>();
-  for (const e of events) for (const id of e.playerIds) if (id) idSet.add(id);
-  // Sertakan id hasil fallback-nama (event lama tanpa player_ids sinkron).
-  for (const r of results)
-    for (const t of [r.match.teamA, r.match.teamB])
-      for (const x of t) {
-        idSet.add(x);
-        if (!(x in nameById)) nameById[x] = x;
-      }
-  return { results, ids: [...idSet], nameById, eventCount: events.length };
+// shortcut: Supabase mengirim paling banyak 1.000 baris per permintaan, jadi ranking
+// berisi 1.000 teratas dan riwayat 1.000 match terbaru. Muat per halaman bila terlampaui.
+const mapRanked = ({ player_id, ...r }: any): Ranked => ({ ...r, id: player_id });
+
+/** Ranking global, peringkat 1 dulu. Hanya akun; tamu tidak tampil. */
+export async function globalRanking(): Promise<Ranked[]> {
+  const { data, error } = await db().rpc("global_ranking");
+  if (error) throw error;
+  return (data ?? []).map(mapRanked);
 }
 
-/** Satu pertandingan dari sudut pandang seorang pemain (untuk riwayat profil). */
-export interface PlayerMatch {
-  eventId: string;
-  eventName: string;
-  date: number;
-  format: Format;
-  partner: string;
-  opponents: string[];
-  scoreFor: number;
-  scoreAgainst: number;
-  result: "win" | "loss" | "tie";
+/** Posisi satu pemain; null = belum pernah main, atau tamu. */
+export async function playerRank(playerId: string): Promise<Ranked | null> {
+  const { data, error } = await db()
+    .rpc("global_ranking")
+    .eq("player_id", playerId)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? mapRanked(data) : null;
 }
+
+export async function countSessions(): Promise<number> {
+  const { count, error } = await db()
+    .from("events")
+    .select("id", { count: "exact", head: true });
+  if (error) throw error;
+  return count ?? 0;
+}
+
+const NAMED = (["a1", "a2", "b1", "b2"] as const)
+  .map((c) => `${c}:players!match_results_${c}_fkey(id,display_name)`)
+  .join(",");
 
 /** Riwayat match seorang pemain (by ID) lintas semua sesi, terbaru dulu. */
 export async function playerHistory(playerId: string): Promise<PlayerMatch[]> {
-  const events = await listVisibleEvents();
-  const nameById = buildNameById(events);
-  const nm = (id: string) => nameById[id] ?? id;
-  const out: PlayerMatch[] = [];
-  for (const e of events) {
-    for (const { match, scoreA, scoreB } of eventResultsById(e)) {
-      const onA = match.teamA.includes(playerId);
-      const onB = match.teamB.includes(playerId);
-      if (!onA && !onB) continue;
-      const mine = onA ? match.teamA : match.teamB;
-      const opp = onA ? match.teamB : match.teamA;
-      const sf = onA ? scoreA : scoreB;
-      const sa = onA ? scoreB : scoreA;
-      out.push({
-        eventId: e.id,
-        eventName: e.name,
-        date: e.createdAt,
-        format: e.format,
-        partner: nm(mine.find((x) => x !== playerId) ?? playerId),
-        opponents: opp.map(nm),
-        scoreFor: sf,
-        scoreAgainst: sa,
-        result: sf > sa ? "win" : sf < sa ? "loss" : "tie",
-      });
-    }
-  }
-  return out.sort((a, b) => b.date - a.date);
+  const { data, error } = await db()
+    .from("match_results")
+    .select(`event_id,round,score_a,score_b,events!inner(name,format,created_at),${NAMED}`)
+    .or(["a1", "a2", "b1", "b2"].map((c) => `${c}.eq.${playerId}`).join(","))
+    .order("events(created_at)", { ascending: false })
+    .order("event_id")
+    .order("round", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((r) => playerMatch(r as unknown as ResultRow, playerId));
 }

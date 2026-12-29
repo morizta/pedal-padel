@@ -495,7 +495,7 @@ export function TeamAvatar({ name, src }: { name: string; src?: string | null })
 }
 
 export function fmtDate(ts: number): string {
-  return new Date(ts).toLocaleDateString("id-ID", {
+  return new Date(ts).toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",

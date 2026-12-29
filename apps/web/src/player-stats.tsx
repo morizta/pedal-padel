@@ -1,0 +1,97 @@
+/** Kartu Rating dan Stats: dipakai Profile dan halaman pemain, jadi angkanya selalu sama. */
+import type { ReactNode } from "react";
+import { reliability } from "@pedal/engine";
+import { LoadError } from "./league-screen";
+import { playerStats, type PlayerMatch, type Ranked } from "./ranking";
+
+const card =
+  "rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm";
+const heading = "mb-3 flex items-center gap-2 font-display text-base font-bold";
+
+const FORM = {
+  win: ["W", "bg-primary-container text-on-primary-container"],
+  loss: ["L", "bg-error-container text-error"],
+  tie: ["T", "bg-surface-container-high text-on-surface-variant"],
+} as const;
+
+function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-lg bg-surface-container-low px-2 py-3 text-center">
+      <span className="font-label-caps text-label-caps text-on-surface-variant">{label}</span>
+      <span className="mt-1 font-display text-xl font-bold tabular-nums">{value}</span>
+      {sub && <span className="mt-0.5 text-[10px] text-outline">{sub}</span>}
+    </div>
+  );
+}
+
+export function PlayerStats({
+  rank,
+  history,
+  isGuest = false,
+  children,
+}: {
+  rank: { data: Ranked | null | undefined; loading: boolean; error: string | null; reload: () => void };
+  history: readonly PlayerMatch[];
+  isGuest?: boolean;
+  children?: ReactNode;
+}) {
+  const r = rank.data ?? null;
+  const s = playerStats(r, history);
+  const none = rank.loading ? "…" : isGuest ? "guest" : "not played";
+  return (
+    <div className="grid gap-5 md:grid-cols-2">
+      <section className={card}>
+        <h3 className={heading}>
+          <span aria-hidden className="material-symbols-outlined text-[20px] text-primary">trending_up</span>
+          Rating
+        </h3>
+        {rank.error ? (
+          <LoadError error={rank.error} onRetry={rank.reload} />
+        ) : (
+          <div className="grid grid-cols-3 gap-2">
+            <Stat label="Rank" value={r ? `#${r.rank}` : "–"} sub={r ? `of ${r.total}` : none} />
+            <Stat label="Rating" value={r ? Math.round(r.rating) : "–"} sub="starts at 1000" />
+            <Stat
+              label="Reliability"
+              value={r ? `${Math.round(reliability(r.matches) * 100)}%` : "–"}
+              sub={r ? `${r.matches}/20 matches` : "—"}
+            />
+          </div>
+        )}
+        {isGuest && (
+          <p className="mt-3 text-sm text-on-surface-variant">
+            Guests aren't ranked. Their matches still count for the people they play with.
+          </p>
+        )}
+        {children}
+      </section>
+
+      <section className={card}>
+        <h3 className={heading}>
+          <span aria-hidden className="material-symbols-outlined text-[20px] text-primary">bar_chart</span>
+          Stats
+        </h3>
+        <div className="grid grid-cols-3 gap-2">
+          <Stat label="Played" value={s.played} />
+          <Stat label="Wins" value={s.wins} />
+          <Stat label="Win %" value={`${s.winPct}%`} />
+        </div>
+        {history.length > 0 && (
+          <div className="mt-3 flex items-center justify-between">
+            <span className="font-label-caps text-label-caps text-on-surface-variant">RECENT FORM</span>
+            <div className="flex gap-1">
+              {history.slice(0, 5).map((m, i) => (
+                <span
+                  key={i}
+                  className={`grid h-6 w-6 place-items-center rounded text-[10px] font-bold ${FORM[m.result][1]}`}
+                >
+                  {FORM[m.result][0]}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

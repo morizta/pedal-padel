@@ -1,14 +1,13 @@
 /** Home: "kapan saya main lagi?". Tiap bagian memuat dan gagal sendiri-sendiri. */
 import type { ReactNode } from "react";
-import { computeRatings } from "./ratings";
 import { openSignIn, useAuth } from "./auth";
 import { CourtPreview, courtSlots, SessionCard } from "./court";
 import {
-  globalStats,
   latestEvents,
   listLeagues,
   myInvolvedEvents,
   myPlayerId,
+  playerRank,
   type DbEvent,
 } from "./db";
 import { homeSessions, homeTitle, myNameIn, mySessions, whenLabel } from "./home";
@@ -172,13 +171,11 @@ function YourRanking({
   uid: string;
   onNavigate: (v: View) => void;
 }) {
-  const q = useAsync(() => Promise.all([globalStats(), myPlayerId()]), [uid]);
-  const [stats, myId] = q.data ?? [];
-  const played = stats
-    ? computeRatings(stats.ids, stats.results).filter((r) => r.matchesPlayed > 0)
-    : [];
-  const i = played.findIndex((r) => r.id === myId);
-  if (q.data && i < 0) return null; // belum pernah main
+  const q = useAsync(async () => {
+    const id = await myPlayerId();
+    return id ? playerRank(id) : null;
+  }, [uid]);
+  if (q.data === null && !q.error) return null; // belum pernah main
   return (
     <Section title="Your ranking">
       {q.error ? (
@@ -192,10 +189,10 @@ function YourRanking({
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">Global</span>
               <span className="text-sm text-on-surface-variant">
-                {`Rating ${Math.round(played[i]!.rating)}`}
+                {`Rating ${Math.round(q.data.rating)}`}
               </span>
             </span>
-            <span className="font-display text-xl font-extrabold tabular-nums">{`#${i + 1}`}</span>
+            <span className="font-display text-xl font-extrabold tabular-nums">{`#${q.data.rank}`}</span>
             <Chevron />
           </button>
         </div>

@@ -11,16 +11,15 @@ import { openSignIn,
 import {
   computeStandings,
   reliability,
-  type Standing,
 } from "@pedal/engine";
 import {
   mergeConflict,
   playerIndex,
 } from "./players";
-import { searchRanking } from "./ranking";
-import { computeRatings } from "./ratings";
+import { playerStats, searchRanking, type PlayerMatch, type Ranked } from "./ranking";
+import { PlayerStats } from "./player-stats";
 import { DivisionScreen } from "./division-screen";
-import { LeagueScreen } from "./league-screen";
+import { LoadError, LeagueScreen } from "./league-screen";
 import { LeagueSettingsScreen } from "./league-settings";
 import { SessionScreen } from "./session-screen";
 import {
@@ -43,7 +42,6 @@ import {
 import { NewSessionScreen } from "./new-session";
 import { checkGuest } from "./people-panel";
 import {
-  listPlayers,
   adminListPlayers,
   mergeGuestIntoAccount,
   createPlayer,
@@ -67,12 +65,13 @@ import {
   inviteUser,
   searchAccounts,
   deleteEvent,
-  globalStats,
+  globalRanking,
+  playerRank,
+  countSessions,
   playerHistory,
   eventResultsById,
   type DbEvent,
   type AccountUser,
-  type PlayerMatch,
   type Gender,
   type Player,
 } from "./db";
@@ -1008,9 +1007,9 @@ function ProfileScreen({
 }) {
   const profileQ = useAsync(() => getMyProfile(), []);
   const profile = profileQ.data;
-  const statsQ = useAsync(() => globalStats(), []);
   const myIdQ = useAsync(() => (user ? myPlayerId() : Promise.resolve(null)), [user]);
   const myId = myIdQ.data ?? null;
+  const rankQ = useAsync(() => (myId ? playerRank(myId) : Promise.resolve(null)), [myId]);
   const histQ = useAsync(
     () => (myId ? playerHistory(myId) : Promise.resolve([])),
     [myId]
@@ -1059,32 +1058,14 @@ function ProfileScreen({
   const shownUser = profile?.username || handle(u);
   const shownAvatar = profile?.avatarUrl || null;
 
-  // Statistik & riwayat akun (by ID pemain, dari semua sesi).
-  const me = (() => {
-    if (!statsQ.data || !myId) return null;
-    const ratings = computeRatings(statsQ.data.ids, statsQ.data.results);
-    const played = ratings.filter((r) => r.matchesPlayed > 0); // sudah urut by ELO
-    const idx = played.findIndex((x) => x.id === myId);
-    const r = ratings.find((x) => x.id === myId);
-    const s = computeStandings(statsQ.data.results, { compensate: false }).find(
-      (x) => x.playerId === myId
-    );
-    return {
-      rating: r?.rating ?? null,
-      played: r?.matchesPlayed ?? 0,
-      st: s ?? null,
-      rank: idx >= 0 ? idx + 1 : null,
-      totalRanked: played.length,
-    };
-  })();
   const history = histQ.data ?? [];
+  const me = rankQ.data;
   // Turnamen yang kuikuti — ongoing dulu, lalu terbaru.
   const myTournaments = [...(eventsQ.data ?? [])].sort((a, b) => {
     const ao = a.status !== "finished" ? 0 : 1;
     const bo = b.status !== "finished" ? 0 : 1;
     return ao - bo || (b.startAt ?? b.createdAt) - (a.startAt ?? a.createdAt);
   });
-  const rel = me && me.played > 0 ? Math.round(reliability(me.played) * 100) : 0;
 
   function startEdit() {
     setName(profile?.name || displayName(u));
@@ -1255,19 +1236,19 @@ function ProfileScreen({
                 <div className="text-sm text-white/60">@{shownUser}</div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   <span className="rounded border border-primary-fixed/30 bg-primary-fixed/10 px-2 py-1 font-label-caps text-label-caps text-primary-fixed">
-                    {me?.played ? Math.round(me.rating ?? 1000) : 1000} Rating
+                    {Math.round(me?.rating ?? 1000)} Rating
                   </span>
-                  {me?.rank != null && (
+                  {me && (
                     <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
                       #{me.rank} GLOBAL
                     </span>
                   )}
                   <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
-                    {me?.played ?? 0} {me?.played === 1 ? "MATCH" : "MATCHES"}
+                    {me?.matches ?? 0} {me?.matches === 1 ? "MATCH" : "MATCHES"}
                   </span>
-                  {me?.st && me.played > 0 && (
+                  {me && (
                     <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
-                      {Math.round(me.st.winRate * 100)}% WIN
+                      {playerStats(me, history).winPct}% WIN
                     </span>
                   )}
                 </div>
@@ -1284,85 +1265,14 @@ function ProfileScreen({
         )}
       </section>
 
-      {/* Rating + Statistik */}
-      <div className="grid gap-5 md:grid-cols-2">
-        <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
-          <h3 className="mb-3 flex items-center gap-2 font-display text-base font-bold">
-            <span className="material-symbols-outlined text-[20px] text-primary">
-              trending_up
-            </span>
-            Rating
-          </h3>
-          <div className="grid grid-cols-3 gap-2">
-            <ProfileStat
-              label="Rank"
-              value={me?.rank != null ? `#${me.rank}` : "–"}
-              sub={me?.rank != null ? `of ${me.totalRanked}` : "not played"}
-            />
-            <ProfileStat
-              label="Rating"
-              value={me && me.played > 0 ? Math.round(me.rating!) : "–"}
-              sub="starts at 1000"
-            />
-            <ProfileStat
-              label="Reliability"
-              value={me && me.played > 0 ? `${rel}%` : "–"}
-              sub={me && me.played > 0 ? `${me.played}/20 matches` : "—"}
-            />
-          </div>
-          <button onClick={() => onNavigate({ t: "leaderboard" })} className={`${outlineBtn} mt-3 w-full`}>
-            See the global ranking
-          </button>
-          <p className="mt-3 text-xs text-on-surface-variant">
-            <b>Reliability</b> = how stable your rating is; 100% (stable) after 20
-            matches.
-          </p>
-        </section>
-
-        <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
-          <h3 className="mb-3 flex items-center gap-2 font-display text-base font-bold">
-            <span className="material-symbols-outlined text-[20px] text-primary">
-              bar_chart
-            </span>
-            Stats
-          </h3>
-          <div className="grid grid-cols-3 gap-2">
-            <ProfileStat label="Played" value={me?.played ?? 0} />
-            <ProfileStat label="Wins" value={me?.st?.wins ?? 0} />
-            <ProfileStat
-              label="Win %"
-              value={me?.st ? `${Math.round(me.st.winRate * 100)}%` : "0%"}
-            />
-          </div>
-          {history.length > 0 && (
-            <div className="mt-3 flex items-center justify-between">
-              <span className="font-label-caps text-label-caps text-on-surface-variant">
-                RECENT FORM
-              </span>
-              <div className="flex gap-1">
-                {history.slice(0, 5).map((m, i) => {
-                  const c =
-                    m.result === "win"
-                      ? "bg-primary-container text-on-primary-container"
-                      : m.result === "loss"
-                        ? "bg-error-container text-error"
-                        : "bg-surface-container-high text-on-surface-variant";
-                  const l =
-                    m.result === "win" ? "M" : m.result === "loss" ? "K" : "S";
-                  return (
-                    <span
-                      key={i}
-                      className={`grid h-6 w-6 place-items-center rounded text-[10px] font-bold ${c}`}
-                    >
-                      {l}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </section>
-      </div>
+      <PlayerStats rank={rankQ} history={history}>
+        <button onClick={() => onNavigate({ t: "leaderboard" })} className={`${outlineBtn} mt-3 w-full`}>
+          See the global ranking
+        </button>
+        <p className="mt-3 text-xs text-on-surface-variant">
+          <b>Reliability</b> = how stable your rating is; 100% (stable) after 20 matches.
+        </p>
+      </PlayerStats>
 
       {/* Mobile: tab Matches/Tournaments (tak numpuk). Desktop: berdampingan. */}
       <div className="flex rounded-2xl border border-outline-variant/40 bg-surface-container p-1 text-sm font-semibold lg:hidden">
@@ -1577,16 +1487,6 @@ function MatchRow({ m }: { m: PlayerMatch }) {
   );
 }
 
-type RankRow = {
-  pid: string; // ID pemain (identitas global → navigasi & deteksi "saya")
-  id: string | null; // null = pemain global (bukan roster-ku) → tak bisa dihapus
-  name: string; // nama tampilan
-  isGuest: boolean;
-  rating: number | null;
-  played: number;
-  st: Standing | undefined;
-};
-
 /**
  * Pemain & Ranking (revamp): header + podium top-3 + tabel + daftar/hapus pemain.
  * Rating dihitung ulang dari hasil match (keyed by nama).
@@ -1598,73 +1498,20 @@ function LeaderboardScreen({
   user: User | null;
   onOpenPlayer: (id: string) => void;
 }) {
-  const stats = useAsync(() => globalStats(), []);
-  const roster = useAsync(() => listPlayers(), []);
+  const stats = useAsync(() => globalRanking(), []);
+  const sessionsQ = useAsync(() => countSessions(), []);
   const avatarsQ = useAsync(() => globalAvatars(), []);
   const avatars = avatarsQ.data ?? {};
   const meIdQ = useAsync(() => (user ? myPlayerId() : Promise.resolve(null)), [user]);
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(10);
-  const [unrankedLimit, setUnrankedLimit] = useState(4);
   const meId = meIdQ.data ?? null;
 
-  const rows: RankRow[] = (() => {
-    const players = roster.data ?? [];
-    const data = stats.data;
-    const ratings = data ? computeRatings(data.ids, data.results) : [];
-    const nameById = data?.nameById ?? {};
-    const st = new Map(
-      (data ? computeStandings(data.results, { compensate: false }) : []).map(
-        (s) => [s.playerId, s]
-      )
-    );
-    // Roster milikku → untuk id (tombol hapus) + flag tamu, dicocokkan per ID.
-    const mine = new Map(players.map((p) => [p.id, p]));
-    const nameOf = (id: string) => nameById[id] ?? mine.get(id)?.name ?? id;
-    const out: RankRow[] = [];
-    const seen = new Set<string>();
-    // Peringkat: SEMUA pemain yang pernah main (global, identitas per ID).
-    for (const r of ratings) {
-      if (r.matchesPlayed === 0) continue;
-      const p = mine.get(r.id);
-      seen.add(r.id);
-      out.push({
-        pid: r.id,
-        id: p?.id ?? null,
-        name: nameOf(r.id),
-        isGuest: p?.isGuest ?? false,
-        rating: r.rating,
-        played: r.matchesPlayed,
-        st: st.get(r.id),
-      });
-    }
-    // Unranked: pemain di roster-ku yang belum pernah main.
-    for (const p of players) {
-      if (seen.has(p.id)) continue;
-      out.push({
-        pid: p.id,
-        id: p.id,
-        name: p.name,
-        isGuest: p.isGuest,
-        rating: null,
-        played: 0,
-        st: st.get(p.id),
-      });
-    }
-    return out.sort((a, b) =>
-      a.played > 0 && b.played > 0
-        ? b.rating! - a.rating! || a.name.localeCompare(b.name)
-        : (b.played > 0 ? 1 : 0) - (a.played > 0 ? 1 : 0) ||
-          a.name.localeCompare(b.name)
-    );
-  })();
-
-  const played = rows.filter((r) => r.played > 0);
-  const unranked = rows.filter((r) => r.played === 0);
-  const top3 = played.slice(0, 3);
-  const rest = played.slice(3);
+  const rows = stats.data ?? [];
+  const top3 = rows.slice(0, 3);
   const term = q.trim();
-  const listed = term ? searchRanking(rows, term) : searchRanking(rows, "").slice(3, 3 + Math.min(limit, rest.length));
+  const listed = term ? searchRanking(rows, term) : rows.slice(3, 3 + limit);
+  const more = rows.length - 3 - limit;
 
   return (
     <div className="space-y-6">
@@ -1692,16 +1539,14 @@ function LeaderboardScreen({
       </div>
 
       {/* Strip ringkasan */}
-      {played.length > 0 && (
+      {rows.length > 0 && (
         <div className="grid grid-cols-3 gap-3">
           {[
-            { label: "Ranked players", value: played.length },
-            { label: "Sessions", value: stats.data?.eventCount ?? 0 },
+            { label: "Ranked players", value: rows[0]!.total },
+            { label: "Sessions", value: sessionsQ.data ?? "–" },
             {
               label: "Leader",
-              value: top3[0]
-                ? `${Math.round(top3[0].rating ?? 1000)}`
-                : "–",
+              value: Math.round(rows[0]!.rating),
             },
           ].map((s) => (
             <div
@@ -1719,24 +1564,32 @@ function LeaderboardScreen({
         </div>
       )}
 
-      <StateText
-        loading={stats.loading || roster.loading}
-        error={stats.error || roster.error}
-        empty={!stats.loading && !roster.loading && rows.length === 0}
-        emptyText="No players yet. Register above."
-      />
+      {stats.error ? (
+        <LoadError error={stats.error} onRetry={stats.reload} />
+      ) : (
+        <StateText
+          loading={stats.loading}
+          error={null}
+          empty={!stats.loading && rows.length === 0}
+          emptyText="No ranking yet. It starts with the first match that has a score."
+        />
+      )}
+      {rows.length > 0 && meId && !rows.some((r) => r.id === meId) && (
+        <p className="text-sm text-on-surface-variant">
+          You're not ranked yet. Play a match with a score to join.
+        </p>
+      )}
 
       {/* Podium — 3 kolom (juara di tengah & lebih tinggi), ringkas di mobile */}
       {!term && top3.length > 0 && (
         <div className="grid grid-cols-3 items-end gap-2 sm:gap-4">
-          {top3.map((r, i) => (
+          {top3.map((r) => (
             <PodiumCard
-              key={r.pid}
+              key={r.id}
               r={r}
-              rank={i + 1}
-              me={r.pid === meId}
-              src={avatars[r.pid]}
-              onOpen={() => onOpenPlayer(r.pid)}
+              me={r.id === meId}
+              src={avatars[r.id]}
+              onOpen={() => onOpenPlayer(r.id)}
             />
           ))}
         </div>
@@ -1756,110 +1609,54 @@ function LeaderboardScreen({
             <span>Rating</span>
           </div>
           <ul className="divide-y divide-outline-variant/20">
-            {listed.map(({ row: r, rank: rk }) => {
-              const rel = Math.round(reliability(r.played) * 100);
-              const wl = r.st
-                ? `${r.st.wins}–${r.st.losses}${r.st.ties ? "–" + r.st.ties : ""}`
-                : "0–0";
-              const wr = r.st ? Math.round(r.st.winRate * 100) : 0;
+            {listed.map((r) => {
+              const rel = Math.round(reliability(r.matches) * 100);
+              const wl = `${r.wins}–${r.losses}${r.ties ? "–" + r.ties : ""}`;
               return (
                 <li
-                  key={r.pid}
+                  key={r.id}
                   className={`flex items-center gap-3 px-4 py-2.5 ${
-                    r.pid === meId ? "bg-primary-container/25" : ""
+                    r.id === meId ? "bg-primary-container/25" : ""
                   }`}
                 >
                   <span className="w-8 font-data-mono text-sm font-bold text-on-surface-variant">
-                    {rk ?? "–"}
+                    {r.rank}
                   </span>
                   <button
-                    onClick={() => onOpenPlayer(r.pid)}
-                    disabled={rk === null}
+                    onClick={() => onOpenPlayer(r.id)}
                     className="flex min-w-0 flex-1 items-center gap-3 text-left"
                   >
-                    <TeamAvatar name={r.name} src={avatars[r.pid]} />
+                    <TeamAvatar name={r.name} src={avatars[r.id]} />
                     <span className="min-w-0">
-                      <span className="flex items-center gap-1.5">
-                        <span className="truncate font-semibold">{r.name}</span>
-                        {r.isGuest && (
-                          <span className="rounded bg-elo-bronze/15 px-1 text-[10px] font-semibold uppercase text-elo-bronze">
-                            guest
-                          </span>
-                        )}
-                      </span>
+                      <span className="block truncate font-semibold">{r.name}</span>
                       <span className="text-xs text-on-surface-variant">
-                        {rk === null
-                          ? "not played"
-                          : `${r.played} ${r.played === 1 ? "match" : "matches"} · ${wl} · ${wr}% wins`}
+                        {`${r.matches} ${r.matches === 1 ? "match" : "matches"} · ${wl} · ${playerStats(r, []).winPct}% wins`}
                       </span>
                     </span>
                   </button>
                   <div className="text-right">
                     <div className="font-data-mono text-sm font-bold">
-                      {Math.round(r.rating ?? 1000)}
+                      {Math.round(r.rating)}
                     </div>
                     <div className="text-[10px] text-reliability-dimmed">
-                      {rk === null ? "" : rel < 100 ? `reliable ${rel}%` : "stable"}
+                      {rel < 100 ? `reliable ${rel}%` : "stable"}
                     </div>
                   </div>
                 </li>
               );
             })}
           </ul>
-          {rest.length > limit && !term && (
+          {more > 0 && !term && (
             <button
               onClick={() => setLimit((n) => n + 10)}
               className="w-full border-t border-outline-variant/30 py-2.5 text-sm font-semibold text-primary hover:bg-surface-container-low"
             >
-              Load more ({rest.length - limit} more)
+              Load more ({more} more)
             </button>
           )}
         </section>
       )}
 
-      {/* Belum main / unranked */}
-      {!term && unranked.length > 0 && (
-        <section>
-          <div className="mb-2 font-label-caps text-label-caps text-on-surface-variant">
-            NOT PLAYED / UNRANKED ({unranked.length})
-          </div>
-          <ul className="space-y-2">
-            {unranked.slice(0, unrankedLimit).map((r) => (
-              <li
-                key={r.pid}
-                className="flex items-center gap-3 rounded-2xl border border-outline-variant/40 bg-surface-container-lowest px-4 py-2.5 shadow-sm"
-              >
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-surface-container text-sm text-on-surface-variant">
-                  –
-                </span>
-                <TeamAvatar name={r.name} src={avatars[r.pid]} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate font-semibold">{r.name}</span>
-                    {r.isGuest && (
-                      <span className="rounded bg-elo-bronze/15 px-1 text-[10px] font-semibold uppercase text-elo-bronze">
-                        guest
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs text-on-surface-variant">not played</div>
-                </div>
-                <div className="font-data-mono text-sm font-bold text-outline">
-                  1000
-                </div>
-              </li>
-            ))}
-          </ul>
-          {unranked.length > unrankedLimit && (
-            <button
-              onClick={() => setUnrankedLimit((n) => n + 4)}
-              className="mt-2 w-full rounded-xl border border-outline-variant/40 py-2.5 text-sm font-semibold text-primary hover:bg-surface-container-low"
-            >
-              Load more ({unranked.length - unrankedLimit} more)
-            </button>
-          )}
-        </section>
-      )}
     </div>
   );
 }
@@ -1867,23 +1664,22 @@ function LeaderboardScreen({
 /** Kartu podium top-3 (juara emas elevated, perak/perunggu putih). */
 function PodiumCard({
   r,
-  rank,
   me,
   src,
   onOpen,
 }: {
-  r: RankRow;
-  rank: number;
+  r: Ranked;
   me: boolean;
   src?: string | null;
   onOpen: () => void;
 }) {
+  const { rank } = r;
   const champ = rank === 1;
   const tierLabel = rank === 1 ? "CHAMPION" : rank === 2 ? "SILVER" : "BRONZE";
   // Susunan podium: perak (kiri) · juara (tengah) · perunggu (kanan).
   const order =
     rank === 1 ? "order-2" : rank === 2 ? "order-1" : "order-3";
-  const wr = r.st ? Math.round(r.st.winRate * 100) : 0;
+  const wr = playerStats(r, []).winPct;
 
   const accent =
     rank === 1
@@ -1964,7 +1760,7 @@ function PodiumCard({
       <span
         className={`mt-1 font-display text-2xl font-extrabold leading-none sm:text-3xl ${accent.elo}`}
       >
-        {Math.round(r.rating ?? 1000)}
+        {Math.round(r.rating)}
       </span>
       <span className="font-label-caps text-label-caps text-reliability-dimmed">
         Rating
@@ -1976,30 +1772,6 @@ function PodiumCard({
   );
 }
 
-function ProfileStat({
-  label,
-  value,
-  sub,
-}: {
-  label: string;
-  value: React.ReactNode;
-  sub?: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col items-center justify-center rounded-lg bg-surface-container-low px-2 py-3 text-center">
-      <span className="font-label-caps text-label-caps text-on-surface-variant">
-        {label}
-      </span>
-      <span className="mt-1 font-display text-xl font-bold tabular-nums">
-        {value}
-      </span>
-      {sub && (
-        <span className="mt-0.5 text-[10px] text-outline">{sub}</span>
-      )}
-    </div>
-  );
-}
-
 /** Profil pemain (by ID): rating ELO, statistik, dan riwayat pertandingan. */
 function PlayerProfileScreen({
   id,
@@ -2008,31 +1780,16 @@ function PlayerProfileScreen({
   id: string;
   onBack: () => void;
 }) {
-  const stats = useAsync(() => globalStats(), []);
+  const playerQ = useAsync(() => playersByIds([id]), [id]);
+  const player = playerQ.data?.[0];
+  const rankQ = useAsync(() => playerRank(id), [id]);
   const hist = useAsync(() => playerHistory(id), [id]);
   const avatarsQ = useAsync(() => globalAvatars(), []);
   const avatar = avatarsQ.data?.[id] ?? null;
-  const name = stats.data?.nameById[id] ?? id;
+  const name = player?.name ?? (playerQ.loading ? "…" : "Unknown player");
 
-  const me = (() => {
-    if (!stats.data) return null;
-    const ratings = computeRatings(stats.data.ids, stats.data.results);
-    const played = ratings.filter((r) => r.matchesPlayed > 0);
-    const idx = played.findIndex((x) => x.id === id);
-    const r = ratings.find((x) => x.id === id);
-    const s = computeStandings(stats.data.results, { compensate: false }).find(
-      (x) => x.playerId === id
-    );
-    return {
-      rating: r?.rating ?? null,
-      played: r?.matchesPlayed ?? 0,
-      st: s ?? null,
-      rank: idx >= 0 ? idx + 1 : null,
-      totalRanked: played.length,
-    };
-  })();
   const history = hist.data ?? [];
-  const rel = me && me.played > 0 ? Math.round(reliability(me.played) * 100) : 0;
+  const { played } = playerStats(rankQ.data ?? null, history);
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -2065,97 +1822,27 @@ function PlayerProfileScreen({
           <div className="min-w-0">
             <h1 className="truncate font-display text-2xl font-bold">{name}</h1>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {me?.rank != null && (
+              {rankQ.data && (
                 <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
-                  #{me.rank} GLOBAL
+                  #{rankQ.data.rank} GLOBAL
                 </span>
               )}
               <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
-                {me?.played ?? 0} {me?.played === 1 ? "MATCH" : "MATCHES"}
+                {played} {played === 1 ? "MATCH" : "MATCHES"}
               </span>
             </div>
           </div>
         </div>
       </section>
 
-      <div className="grid gap-5 md:grid-cols-2">
-        <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
-          <h3 className="mb-3 flex items-center gap-2 font-display text-base font-bold">
-            <span className="material-symbols-outlined text-[20px] text-primary">
-              trending_up
-            </span>
-            Rating
-          </h3>
-          <div className="grid grid-cols-3 gap-2">
-            <ProfileStat
-              label="Rank"
-              value={me?.rank != null ? `#${me.rank}` : "–"}
-              sub={me?.rank != null ? `of ${me.totalRanked}` : "not played"}
-            />
-            <ProfileStat
-              label="Rating"
-              value={me && me.played > 0 ? Math.round(me.rating!) : "–"}
-              sub="starts at 1000"
-            />
-            <ProfileStat
-              label="Reliability"
-              value={me && me.played > 0 ? `${rel}%` : "–"}
-              sub={me && me.played > 0 ? `${me.played}/20 matches` : "—"}
-            />
-          </div>
-        </section>
-
-        <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
-          <h3 className="mb-3 flex items-center gap-2 font-display text-base font-bold">
-            <span className="material-symbols-outlined text-[20px] text-primary">
-              bar_chart
-            </span>
-            Stats
-          </h3>
-          <div className="grid grid-cols-3 gap-2">
-            <ProfileStat label="Played" value={me?.played ?? 0} />
-            <ProfileStat label="Wins" value={me?.st?.wins ?? 0} />
-            <ProfileStat
-              label="Win %"
-              value={me?.st ? `${Math.round(me.st.winRate * 100)}%` : "0%"}
-            />
-          </div>
-          {history.length > 0 && (
-            <div className="mt-3 flex items-center justify-between">
-              <span className="font-label-caps text-label-caps text-on-surface-variant">
-                RECENT FORM
-              </span>
-              <div className="flex gap-1">
-                {history.slice(0, 5).map((m, i) => {
-                  const c =
-                    m.result === "win"
-                      ? "bg-primary-container text-on-primary-container"
-                      : m.result === "loss"
-                        ? "bg-error-container text-error"
-                        : "bg-surface-container-high text-on-surface-variant";
-                  const l =
-                    m.result === "win" ? "M" : m.result === "loss" ? "K" : "S";
-                  return (
-                    <span
-                      key={i}
-                      className={`grid h-6 w-6 place-items-center rounded text-[10px] font-bold ${c}`}
-                    >
-                      {l}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </section>
-      </div>
+      <PlayerStats rank={rankQ} history={history} isGuest={player?.isGuest} />
 
       <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
         <h3 className="mb-3 flex items-center gap-2 font-display text-base font-bold">
           <span className="material-symbols-outlined text-[20px] text-primary">
             history
           </span>
-          Pertandingan Terakhir
+          Recent matches
         </h3>
         <StateText
           loading={hist.loading}
