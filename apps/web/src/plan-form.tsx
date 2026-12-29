@@ -252,7 +252,7 @@ export function EditPlan({
     }
   }
   return (
-    <Modal title="Edit session" subtitle="Tell people if the time or place changes." onClose={onClose}>
+    <Modal title="Edit session" subtitle="People with an account are told if the time or place changes. Tell guests yourself." onClose={onClose}>
       <form onSubmit={submit} noValidate className="space-y-5">
         <PlanFields value={draft} onChange={setDraft} club={club} joined={event.playerIds.length} />
         {problem && <p role="alert" className="text-sm text-error">{problem}</p>}
