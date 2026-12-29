@@ -92,10 +92,10 @@ Sesi di luar liga memakai dua langkah yang sama, dengan pencarian pemain yang ad
 **Sudah selesai (commit `fa999be`):** skor disimpan saat keluar cepat; gagal simpan terlihat dan bisa dicoba lagi; membuka sesi tidak menulis apa pun; penolakan akses tidak dianggap berhasil.
 
 **Berikutnya:**
-- **Versi ronde.** Kolom baru `events.rounds_version` naik lewat trigger setiap `rounds` berubah. Kedua RPC di bawah menerima versi yang dimuat layar dan menolak bila sudah berbeda; layar lalu memuat ulang dan memberi tahu. Ini mencegah skor menempel ke pasangan yang salah setelah jadwal diacak.
-- **Dua pencatat skor.** Sekarang seluruh skor ditulis ulang, sehingga yang terakhir menimpa. RPC `patch_event_scores(eid, version, changed, removed)` hanya mengubah match yang disentuh dan mengembalikan skor terbaru untuk digabung ke layar. Match yang sama diubah berdua: yang terakhir menang.
-- **Perubahan ronde** (jadwal awal, tambah, hapus, acak, ganti pemain) lewat RPC `save_event_rounds(eid, version, …)` dalam satu transaksi. Server menolak bila ronde yang diubah atau dihapus sudah punya skor.
-- Kedua RPC memakai security invoker, jadi RLS dan trigger tetap berlaku.
+- **Versi ronde.** Kolom baru `events.rounds_version` naik lewat trigger setiap `rounds` berubah. RPC `save_session` menerima versi yang dimuat layar dan menolak bila sudah berbeda; layar lalu memuat ulang dan memberi tahu. Ini mencegah skor menempel ke pasangan yang salah setelah jadwal diacak.
+- **Dua pencatat skor.** Sekarang seluruh skor ditulis ulang, sehingga yang terakhir menimpa. RPC `save_session` hanya mengubah match yang disentuh dan mengembalikan skor terbaru untuk digabung ke layar. Match yang sama diubah berdua: yang terakhir menang.
+- **Perubahan ronde** (jadwal awal, tambah, hapus, acak, ganti pemain) ikut dalam panggilan `save_session` yang sama, satu transaksi. Server menolak bila ronde yang diubah atau dihapus sudah punya skor.
+- RPC ini memakai security invoker, jadi RLS dan trigger tetap berlaku.
 - **Sesi selesai tidak menerima perubahan skor atau ronde** sampai dibuka lagi lewat Reopen, ditegakkan trigger. Merge tamu dikecualikan. `confirm_stage` juga menerima waktu ubah tiap sesi yang ditinjau dan menolak bila ada yang berubah, sehingga hasil terkunci selalu sama dengan yang dilihat admin.
 - **Skor sah:** "First to N" berarti tepat satu sisi N dan sisi lain di bawah N. Skor bebas dan "First to" baru tersimpan setelah kedua sisi dipilih. "Clear score" menghapus skor. Skor lama yang tidak sah tetap dihitung seperti sekarang.
 - **Buka di ronde pertama yang belum lengkap**; bila semua lengkap, ronde terakhir.
@@ -120,7 +120,7 @@ Tabel `league_moves` berisi liga, stage, pemain, divisi asal dan tujuan, arah, s
 ## Perubahan database
 
 Semuanya tambahan di `supabase/schema.sql`, aman dijalankan ulang, dan harus dijalankan di dev lalu prod **sebelum** aplikasi yang memakainya dirilis:
-kolom `leagues.match_rules`, `events.inactive_ids`, `events.rounds_version`; tabel `league_moves`; RPC `update_league_player`, `remove_from_league`, `patch_event_scores`, `save_event_rounds`; perubahan `guard_stage_event` dan `confirm_stage`.
+kolom `leagues.match_rules`, `events.inactive_ids`, `events.rounds_version`; tabel `league_moves`; RPC `update_league_player`, `remove_from_league`, `save_session`; perubahan `guard_stage_event` dan `confirm_stage`.
 
 Selama peralihan, aplikasi versi lama yang masih terbuka tetap bisa menyimpan skor lewat cara lama, kecuali pada sesi yang sudah selesai.
 

@@ -66,30 +66,52 @@ export function SessionScreen({
   eventId: string;
   onExit: (ev: DbEvent | undefined) => void;
 }) {
-  const eventQ = useAsync(() => getEvent(eventId), [eventId]);
-  const ev = eventQ.data;
-  const isMix = ev ? isMixFormat(ev.format) : false;
-  // Format Mix butuh gender peserta → ambil by id, petakan ke NAMA (PlayerId sesi).
-  const gendersQ = useAsync(
-    () =>
-      ev && isMix
-        ? gendersForPlayers(ev.playerIds)
-        : Promise.resolve({} as Record<string, "male" | "female" | null>),
-    [ev?.id, isMix]
-  );
-  if (eventQ.loading) return <p className="text-slate-400">Loading session…</p>;
+  // Gender dimuat BERSAMA sesinya: jadwal Mix disusun saat layar pertama tampil.
+  const eventQ = useAsync(async () => {
+    const ev = await getEvent(eventId);
+    const byId =
+      ev && isMixFormat(ev.format) ? await gendersForPlayers(ev.playerIds) : {};
+    return { ev, byId };
+  }, [eventId]);
+  const ev = eventQ.data?.ev;
+  if (eventQ.loading)
+    return <p className="text-on-surface-variant">Loading session…</p>;
+  if (eventQ.error)
+    return (
+      <p role="alert" className="text-error">
+        Couldn't load this session. {eventQ.error}
+      </p>
+    );
   if (!ev) return <p>Session not found.</p>;
-  if (isMix && gendersQ.loading)
-    return <p className="text-slate-400">Loading session…</p>;
 
+  // Sesi memakai NAMA sebagai identitas pemain.
   const genders: Record<string, "male" | "female"> = {};
-  if (isMix && gendersQ.data) {
-    ev.playerIds.forEach((id, i) => {
-      const g = gendersQ.data![id];
-      const name = ev.players[i];
-      if (g && name) genders[name] = g;
-    });
-  }
+  ev.playerIds.forEach((id, i) => {
+    const g = eventQ.data!.byId[id];
+    const name = ev.players[i];
+    if (g && name) genders[name] = g;
+  });
+  const count = (g: "male" | "female") =>
+    Object.values(genders).filter((x) => x === g).length;
+  if (
+    isMixFormat(ev.format) &&
+    ev.rounds.length === 0 &&
+    Math.min(count("male"), count("female")) < 2
+  )
+    return (
+      <div className="space-y-3">
+        <button
+          onClick={() => onExit(ev)}
+          className="min-h-11 text-sm font-semibold text-primary"
+        >
+          Back
+        </button>
+        <p role="alert" className="rounded-xl bg-surface-container-low p-4 text-sm">
+          This mixed session can't start yet: at least 2 men and 2 women need
+          their gender set.
+        </p>
+      </div>
+    );
   return (
     <SessionInner
       event={ev}
@@ -468,7 +490,7 @@ function EditDetails({
           type="file"
           accept="image/*"
           aria-label="Choose a photo"
-          className="block min-h-11 w-full text-sm"
+          className="block w-full text-sm file:mr-3 file:min-h-11 file:rounded-xl file:border file:border-solid file:border-outline-variant file:bg-transparent file:px-4 file:font-semibold"
           onChange={async (e) => {
             const f = e.target.files?.[0];
             if (!f) return;
@@ -658,7 +680,8 @@ function RoundsPanel({
   const { rounds, scores, config } = session;
   // Shuffle hanya boleh sebelum ada skor (acak ulang merusak hasil tercatat).
   const noScores = session.results.length === 0;
-  const [active, setActive] = useState(() => firstOpenRound(rounds, scores));
+  const [picked, setActive] = useState(() => firstOpenRound(rounds, scores));
+  const active = Math.min(picked, rounds.length - 1); // ronde bisa baru dihapus
   const [picking, setPicking] = useState<{
     court: number;
     side: "a" | "b";

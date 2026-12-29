@@ -240,7 +240,11 @@ export async function gendersForPlayers(
   ids: string[]
 ): Promise<Record<string, Gender | null>> {
   if (!ids.length) return {};
-  const { data } = await db().from("players").select("id,gender").in("id", ids);
+  const { data, error } = await db()
+    .from("players")
+    .select("id,gender")
+    .in("id", ids);
+  if (error) throw error;
   const out: Record<string, Gender | null> = {};
   for (const r of data ?? []) out[r.id] = (r.gender as Gender | null) ?? null;
   return out;
