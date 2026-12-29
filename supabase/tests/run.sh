@@ -27,6 +27,16 @@ claim 7 & one=$!
 claim 6 & two=$!
 ok=0; wait $one && ok=$((ok + 1)); wait $two && ok=$((ok + 1))
 [ $ok = 1 ] && cat "$dir/claim6" "$dir/claim7" | grep -q 'already used' || { echo "klaim bersamaan: $ok berhasil"; cat "$dir"/claim?; exit 1; }
+# Merge menunggu simpanan skor di sesi yang sama, bukan saling mengunci.
+q() { psql -h "$dir" -U postgres -X -q -v ON_ERROR_STOP=1 -c "$1"; }
+q "select login(1); insert into players (id, display_name, owner_id) values (u(288), 'Kunci', u(1));
+   insert into events (id, owner_id, name, format, courts, scoring, player_ids, player_names, rounds)
+   values (u(290), u(1), 'Kunci', 'americano', 1, '{}', array[u(288),u(222),u(223),u(224)], '{Kunci,B,C,D}', jsonb_build_array(rnd(0,'Kunci','B','C','D')))" >/dev/null 2>"$dir/kunci0" || { cat "$dir/kunci0"; exit 1; }
+q "begin; select login(1); select 1 from events where id = u(290) for update; select pg_sleep(1);
+   select save_session(u(290), 0, sc('0-1', 15, 9), '{}'); commit" >"$dir/kunci1" 2>&1 & one=$!
+sleep 0.3
+q "select login(3); select admin_merge(u(288), pid(9))" >"$dir/kunci2" 2>&1 & two=$!
+wait $one && wait $two || { echo "merge vs simpan skor"; cat "$dir"/kunci?; exit 1; }
 run "$here/../schema.sql" # ...juga saat sudah ada event terkunci
 psql -h "$dir" -U postgres -X -q -v ON_ERROR_STOP=1 -c "do \$\$ begin
   assert res(114) = '{}' and res(115) = '{\"0-1\":[161,162,163,164,8,4]}', 'pengisian awal: ' || res(115)::text;

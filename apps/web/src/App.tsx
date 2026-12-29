@@ -1802,7 +1802,7 @@ function PlayerProfileScreen({
       {guestQ.data?.mine && !became && (
         <section className="space-y-2 rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
           <h3 className="font-display text-base font-bold">You added this guest</h3>
-          <ClaimLink leagueId={null} playerId={id} name={name} />
+          <ClaimLink leagueId={guestQ.data.clubId} playerId={id} name={name} />
         </section>
       )}
       {saQ.data && (

@@ -1548,7 +1548,7 @@ export interface Merge {
 }
 
 /** Merge yang masih berlaku di satu club, atau ke satu pemain. */
-async function merges(col: "league_id" | "to_player", id: string): Promise<Merge[]> {
+async function merges(of: "club" | "player", id: string): Promise<Merge[]> {
   const { data, error } = await db()
     .from("player_merges")
     .select(
@@ -1556,7 +1556,11 @@ async function merges(col: "league_id" | "to_player", id: string): Promise<Merge
         "from:players!player_merges_from_player_fkey(display_name)," +
         "to:players!player_merges_to_player_fkey(display_name)"
     )
-    .eq(col, id)
+    .or(
+      of === "player"
+        ? `to_player.eq.${id}`
+        : `league_id.eq.${id},roster.cs.[{"league":"${id}"}]`
+    )
     .is("undone_at", null)
     .order("merged_at", { ascending: false });
   if (error) throw error;
@@ -1578,13 +1582,20 @@ async function merges(col: "league_id" | "to_player", id: string): Promise<Merge
   }));
 }
 
-export const clubMerges = (leagueId: string) => merges("league_id", leagueId);
-export const mergesInto = (playerId: string) => merges("to_player", playerId);
+/** Juga yang diklaim lewat link tanpa club, bila tempatnya di club ini ikut berubah. */
+export const clubMerges = (leagueId: string) =>
+  merges("club", leagueId);
+export const mergesInto = (playerId: string) => merges("player", playerId);
 
 /** Tamu yang saya tambahkan, dan ke mana ia digabung. */
 export async function guestStatus(
   playerId: string
-): Promise<{ mine: boolean; now: { id: string; name: string } | null }> {
+): Promise<{
+  mine: boolean;
+  /** Club tamu ini yang saya kelola: linknya sekaligus memasukkan ke club itu. */
+  clubId: string | null;
+  now: { id: string; name: string } | null;
+}> {
   const uid = await currentUserId();
   const { data, error } = await db()
     .from("players")
@@ -1593,8 +1604,25 @@ export async function guestStatus(
     .maybeSingle();
   if (error) throw error;
   const now = data?.merged_into ? (await playersByIds([data.merged_into]))[0] : undefined;
+  const mine = !!uid && !!data && !data.user_id && data.owner_id === uid;
+  let clubId: string | null = null;
+  if (mine) {
+    const [seats, roles] = await Promise.all([
+      db().from("league_members").select("league_id").eq("player_id", playerId),
+      db()
+        .from("league_users")
+        .select("league_id")
+        .eq("user_id", uid)
+        .eq("status", "member")
+        .in("role", ["owner", "admin"]),
+    ]);
+    if (seats.error ?? roles.error) throw seats.error ?? roles.error;
+    const managed = new Set(roles.data!.map((r) => r.league_id));
+    clubId = seats.data!.find((s) => managed.has(s.league_id))?.league_id ?? null;
+  }
   return {
-    mine: !!data && !data.user_id && data.owner_id === uid,
+    mine,
+    clubId,
     now: now ? { id: now.id, name: now.name } : null,
   };
 }

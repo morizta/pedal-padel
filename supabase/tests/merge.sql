@@ -314,6 +314,95 @@ do $$ begin
   assert not has_function_privilege('authenticated', 'self_player(uuid)', 'execute');
 end $$;
 
+-- 6. Temuan review. Club 206: 1 pemilik, 2 admin, 9 anggota. Divisi 216 Atas, 217 Bawah.
+select login(1);
+insert into leagues (id, name, owner_id) values (u(206), 'Sabtu', u(1));
+insert into league_users (league_id, user_id, status, role) values
+  (u(206), u(2), 'member', 'admin'), (u(206), u(7), 'pending', 'member');
+insert into league_divisions (id, league_id, name, level, swap_down) values
+  (u(216), u(206), 'Atas', 1, 1), (u(217), u(206), 'Bawah', 2, 1);
+insert into players (id, display_name, owner_id)
+  select u(280 + n), (array['A1','A2','B1','B2','Lepas'])[n], u(1) from generate_series(1, 5) n;
+insert into league_members (league_id, player_id, division_id) values
+  (u(206), u(281), null), (u(206), u(282), u(216)), (u(206), u(283), u(216)), (u(206), u(284), u(217));
+create function main(eid int, d int, p int[]) returns void language sql as $$
+  insert into events (id, league_id, owner_id, name, format, courts, scoring, status, division_id, stage, player_ids)
+  values (u(eid), u(206), u(1), 'MD', 'americano', 1, '{}', 'finished', u(d), 1, (select array_agg(u(x)) from unnest(p) x)) $$;
+
+set role authenticated;
+do $$
+declare a jsonb := potret(); m1 uuid; m2 uuid;
+begin
+  -- Mencaplok tamu orang lain lewat UPDATE roster
+  perform login(6);
+  insert into leagues (id, name, owner_id) values (u(207), 'Pencuri', u(6));
+  insert into players (id, display_name, owner_id) values (u(287), 'Umpan', u(6));
+  insert into league_members (league_id, player_id) values (u(207), u(287));
+  perform rejects('update league_members set player_id = u(285) where league_id = u(207)', 'only add your own guests');
+  delete from leagues where id = u(207);
+  delete from players where id = u(287);
+  -- Menautkan tamu ke akun orang lain tanpa persetujuannya
+  perform rejects('update players set user_id = u(7) where id = u(244)', 'their approval');
+  perform rejects($q$insert into players (display_name, owner_id, user_id) values ('Palsu', u(6), u(7))$q$, 'their approval');
+  assert potret() = a;
+
+  -- Satu akun mengklaim dua tamu di club yang sama; permintaan gabungnya kembali
+  perform login(2);
+  perform set_config('test.kode1', create_claim(u(206), u(281)), false);
+  perform set_config('test.kode2', create_claim(u(206), u(282)), false);
+  perform login(7);
+  m1 := claim_guest(current_setting('test.kode1'));
+  m2 := claim_guest(current_setting('test.kode2'));
+  perform rejects(format('select undo_merge(%L)', m1), 'Undo the merge of "A2" first');
+  perform undo_merge(m2);
+  perform undo_merge(m1);
+  assert potret() = a, 'dua klaim lalu undo, termasuk status pending';
+
+  -- Link tanpa club: admin club yang tempatnya berubah tetap bisa membatalkan
+  perform login(1);
+  perform set_config('test.kode1', create_claim(null, u(282)), false);
+  perform login(7);
+  m1 := claim_guest(current_setting('test.kode1'));
+  perform login(4);
+  perform rejects(format('select undo_merge(%L)', m1), 'can''t undo');
+  perform login(2);
+  perform undo_merge(m1);
+  assert potret() = a;
+
+  -- Link dari admin yang sudah bukan admin
+  perform set_config('test.kode1', create_claim(u(206), u(281)), false);
+  perform login(1);
+  update league_users set role = 'member' where league_id = u(206) and user_id = u(2);
+  perform login(7);
+  perform rejects(format('select claim_guest(%L)', current_setting('test.kode1')), 'can no longer');
+  perform login(1);
+  update league_users set role = 'admin' where league_id = u(206) and user_id = u(2);
+
+  -- Tamu tujuan tidak bisa dihapus selama ada yang digabung ke dalamnya
+  m1 := merge_guests(u(206), u(281), u(284));
+  perform rejects('delete from players where id = u(284)', 'Undo the merge of "A1" first');
+  perform undo_merge(m1);
+end $$;
+
+-- Klaim di tengah Matchday, promosi dikonfirmasi, lalu undo: riwayatnya ikut tamu
+select login(1);
+select main(261, 216, '{282,283}'), main(262, 217, '{284}');
+do $$ begin
+  perform login(3);
+  perform set_config('test.m', admin_merge(u(283), pid(9))::text, false);
+end $$;
+select login(1);
+select confirm_stage(u(206), 1, jsonb_build_array(
+    jsonb_build_object('player_id', pid(9), 'to_division_id', u(217)),
+    jsonb_build_object('player_id', u(284), 'to_division_id', u(216))),
+  (select jsonb_object_agg(id, updated_at) from events where league_id = u(206)));
+select undo_merge(current_setting('test.m')::uuid);
+do $$ begin
+  assert (select player_id from league_moves where league_id = u(206) and direction = 'down') = u(283), 'riwayat ikut tamu';
+  assert (select division_id from league_members where league_id = u(206) and player_id = u(283)) = u(217);
+end $$;
+reset role;
+
 -- Untuk uji dua sambungan di run.sh
 select login(1);
 insert into guest_claims (code, player_id, league_id, created_by) values ('rebutan', u(241), u(203), u(1));

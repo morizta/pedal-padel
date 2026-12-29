@@ -887,7 +887,7 @@ begin
   return new;
 end; $$;
 drop trigger if exists guard_roster_insert on public.league_members;
-create trigger guard_roster_insert before insert on public.league_members
+create trigger guard_roster_insert before insert or update of player_id on public.league_members
   for each row execute procedure public.guard_roster_insert();
 
 -- Ganti nama tamu dan/atau gender pemain di liga lid. Null = tidak diubah.
@@ -1218,9 +1218,10 @@ create table if not exists public.player_merges (
   roster       jsonb not null,
   move_ids     uuid[] not null,
   joined       boolean not null, -- tujuan menjadi anggota club karena klaim ini
+  was_pending  boolean not null default false, -- sebelumnya menunggu persetujuan
   started_by   uuid references auth.users on delete set null,
   merged_by    uuid references auth.users on delete set null,
-  merged_at    timestamptz not null default now(),
+  merged_at    timestamptz not null default clock_timestamp(), -- urutan, juga dalam satu transaksi
   undone_at    timestamptz,
   undone_by    uuid references auth.users on delete set null
 );
@@ -1234,17 +1235,27 @@ revoke insert, update, delete, truncate on public.player_merges from anon, authe
 
 -- merged_into hanya diisi oleh fungsi merge, dan tamu yang sudah digabung tidak
 -- bisa dihapus (undo membutuhkannya). Hapus akun/FK datang dari trigger: lolos.
+-- Menautkan pemain ke akun orang lain butuh persetujuan pemiliknya (klaim).
 create or replace function public.guard_merged_row()
-returns trigger language plpgsql set search_path = public as $$
+returns trigger language plpgsql security definer set search_path = public as $$
+declare child text;
 begin
   if pg_trigger_depth() = 1 and current_setting('sicopa.merge', true) is distinct from 'on' then
     if tg_op = 'DELETE' then
       if old.merged_into is not null then
         raise exception 'This guest was merged. Undo the merge first.';
       end if;
+      select display_name into child from players where merged_into = old.id limit 1;
+      if found then
+        raise exception 'Undo the merge of "%" first, or their results are lost.', child;
+      end if;
     elsif new.merged_into is distinct from (case when tg_op = 'UPDATE' then old.merged_into end)
        or (new.merged_into is not null and new.user_id is not null) then
       raise exception 'A merged guest cannot be changed directly.';
+    elsif new.user_id is not null and auth.uid() is not null and new.user_id <> auth.uid()
+      and new.user_id is distinct from (case when tg_op = 'UPDATE' then old.user_id end)
+      and not is_superadmin(auth.uid()) then
+      raise exception 'Linking a player to someone else''s account needs their approval.';
     end if;
   end if;
   if tg_op = 'DELETE' then return old; end if;
@@ -1337,11 +1348,17 @@ declare
   places jsonb := '[]';
   how text;
 begin
-  perform 1 from players where id in (from_id, to_id) order by id for update;
-  perform check_merge(from_id, to_id);
-  -- Menunggu confirm_stage yang sedang berjalan.
+  -- Urutan kunci sama dengan simpan skor dan confirm_stage: club, sesi, pemain.
   perform 1 from leagues where id in (
     select league_id from league_members where player_id = from_id) order by id for share;
+  perform 1 from events where player_ids @> array[from_id] order by id for update;
+  select coalesce(array_agg(id), '{}') into evs from events where player_ids @> array[from_id];
+  perform 1 from players where id in (from_id, to_id) order by id for update;
+  -- Sesi yang dibuat selama menunggu belum terkunci: ulangi daripada saling mengunci.
+  if exists (select 1 from events where player_ids @> array[from_id] and id <> all(evs)) then
+    raise exception 'Someone else is changing this guest''s sessions. Try again.';
+  end if;
+  perform check_merge(from_id, to_id);
   perform set_config('sicopa.merge', 'on', true);
 
   with u as (
@@ -1396,14 +1413,20 @@ declare
   b players;
   seat record;
   spot uuid; -- divisi yang diterima tamu
+  later text;
 begin
   select * into m from player_merges where id = mid for update;
   if not found then raise exception 'Merge not found.'; end if;
+  perform 1 from leagues where id in (
+    select (x ->> 'league')::uuid from jsonb_array_elements(m.roster) x) order by id for share;
+  perform 1 from events where id = any(m.event_ids) order by id for update;
   perform 1 from players where id in (m.from_player, m.to_player) order by id for update;
   select * into a from players where id = m.from_player;
   select * into b from players where id = m.to_player;
   if (b.user_id = me or m.started_by = me or is_league_admin(m.league_id, me)
-      or is_superadmin(me)) is not true then
+      or is_superadmin(me)
+      or exists (select 1 from jsonb_array_elements(m.roster) x
+                 where is_league_admin((x ->> 'league')::uuid, me))) is not true then
     raise exception 'You can''t undo this merge.';
   end if;
   if m.undone_at is not null then raise exception 'This merge was already undone.'; end if;
@@ -1414,8 +1437,17 @@ begin
     raise exception 'Undo the merge into "%" first.',
       (select display_name from players where id = b.merged_into);
   end if;
-  perform 1 from leagues where id in (
-    select (x ->> 'league')::uuid from jsonb_array_elements(m.roster) x) order by id for share;
+  -- Dua tamu ke satu akun di club yang sama berbagi satu tempat di roster:
+  -- yang terakhir dibatalkan dulu, supaya tempatnya kembali ke orang yang benar.
+  select p.display_name into later from player_merges o join players p on p.id = o.from_player
+    where o.to_player = b.id and o.undone_at is null and o.merged_at > m.merged_at
+      and exists (
+        select 1 from (select o.league_id as l union
+                       select (x ->> 'league')::uuid from jsonb_array_elements(o.roster) x) theirs
+        join (select m.league_id as l union
+              select (x ->> 'league')::uuid from jsonb_array_elements(m.roster) x) ours using (l))
+    order by o.merged_at desc limit 1;
+  if found then raise exception 'Undo the merge of "%" first.', later; end if;
   perform set_config('sicopa.merge', 'on', true);
   update players set merged_into = null where id = a.id;
 
@@ -1456,8 +1488,15 @@ begin
       values (seat.league, a.id, spot);
   end loop;
 
-  update league_moves set player_id = a.id where id = any(m.move_ids) and player_id = b.id;
-  if m.joined then
+  -- Juga promosi sesudah merge dari Matchday yang kembali ke tamunya.
+  update league_moves v set player_id = a.id
+    where v.player_id = b.id and (v.id = any(m.move_ids) or (v.created_at > m.merged_at and exists (
+      select 1 from events e where e.id = any(m.event_ids)
+        and e.league_id = v.league_id and e.stage = v.stage)));
+  if m.joined and m.was_pending then
+    update league_users set status = 'pending'
+      where league_id = m.league_id and user_id = b.user_id and role = 'member';
+  elsif m.joined then
     delete from league_users
       where league_id = m.league_id and user_id = b.user_id and role = 'member';
   end if;
@@ -1536,9 +1575,11 @@ begin
   select id into pid from players where user_id = uid
     order by (owner_id = uid) desc, created_at, id limit 1;
   if pid is null then
+    perform set_config('sicopa.merge', 'on', true);
     insert into players (display_name, user_id, owner_id)
       values (coalesce((select name from profiles where id = uid), 'Player'), uid, uid)
       returning id into pid;
+    perform set_config('sicopa.merge', '', true);
   end if;
   return pid;
 end; $$;
@@ -1577,6 +1618,11 @@ begin
     raise exception '%', case when c.for_user is null
       then 'There is a newer link for this guest. Ask for the latest one.'
       else 'This request was already answered.' end;
+  end if;
+  if (is_superadmin(c.created_by) or case when c.league_id is null
+        then (select owner_id from players where id = c.player_id) = c.created_by
+        else is_league_admin(c.league_id, c.created_by) end) is not true then
+    raise exception 'The person who sent this can no longer invite people. Ask for a new one.';
   end if;
   if c.expires_at <= now() then raise exception 'This link has expired. Ask for a new one.'; end if;
   if exists (select 1 from players where id = c.player_id and merged_into is not null) then
@@ -1623,6 +1669,7 @@ declare
   me uuid := auth.uid();
   self uuid := self_player(me);
   joining boolean := false;
+  asked boolean := false;
   mid uuid;
 begin
   -- Penekan kedua menunggu di sini, lalu melihat klaim yang sudah terpakai.
@@ -1631,11 +1678,14 @@ begin
   if c.league_id is not null then
     joining := not exists (select 1 from league_users
                            where league_id = c.league_id and user_id = me and status = 'member');
+    asked := exists (select 1 from league_users
+                     where league_id = c.league_id and user_id = me and status = 'pending');
     insert into league_users (league_id, user_id, status, role)
       values (c.league_id, me, 'member', 'member')
       on conflict (league_id, user_id) do update set status = 'member';
   end if;
   mid := do_merge(c.player_id, self, c.league_id, c.created_by, joining);
+  update player_merges set was_pending = asked where id = mid;
   update guest_claims set closed_at = now(), merge_id = mid where id = c.id;
   return mid;
 end; $$;

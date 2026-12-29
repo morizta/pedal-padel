@@ -111,7 +111,8 @@ Merge menukar **ID pemain** saja (`events.player_ids`, `inactive_ids`, `league_m
 
 - Admin ditolak kalau tamunya juga ada di club lain yang tidak ia kelola.
 - `guest_claims` tidak bisa dibaca lewat API; kodenya hanya diperiksa oleh fungsi di atas.
-- Undo: pemilik akun, yang memulai, admin club itu, atau superadmin.
+- Undo: pemilik akun, yang memulai, admin club yang roster-nya ikut berubah, atau superadmin. Dua tamu ke satu akun di club yang sama dibatalkan dari yang terakhir.
+- Urutan kunci di semua fungsi: club, sesi, lalu pemain. Terbalik berarti deadlock dengan simpan skor.
 - Fungsi baru harus dicabut dari `anon` dan `authenticated` satu per satu, karena Supabase memberi hak panggil ke semua orang secara bawaan. `supabase/tests/stubs.sql` meniru itu.
 
 ### Divisi & promosi/degradasi
