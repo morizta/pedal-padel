@@ -57,3 +57,14 @@ export function createAutosave<T>(
     unsaved: () => pending !== null || running !== null,
   };
 }
+
+/** Simpan dulu sebelum pindah layar. Gagal → `ask`; setuju pergi = perubahannya dibuang. */
+export async function saveBeforeLeaving<T>(
+  autosave: Autosave<T>,
+  ask: () => Promise<boolean>
+): Promise<boolean> {
+  if (await autosave.flush()) return true;
+  if (!(await ask())) return false;
+  autosave.discard();
+  return true;
+}

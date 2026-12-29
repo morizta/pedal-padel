@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createAutosave, type SaveStatus } from "./autosave";
+import { createAutosave, saveBeforeLeaving, type SaveStatus } from "./autosave";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -70,4 +70,21 @@ it("gagal saat ada nilai lebih baru: nilai baru tidak tertimpa yang lama", async
   await f;
   await a.flush();
   expect(save).toHaveBeenLastCalledWith(2);
+});
+
+it("saveBeforeLeaving: tersimpan = boleh pergi tanpa bertanya; gagal = tanya dulu", async () => {
+  const ok = createAutosave(async () => {}, () => {});
+  ok.push(1);
+  const ask = vi.fn(async () => false);
+  expect(await saveBeforeLeaving(ok, ask)).toBe(true);
+  expect(ask).not.toHaveBeenCalled();
+
+  const offline = createAutosave(async () => { throw new Error("offline"); }, () => {});
+  offline.push(1);
+  expect(await saveBeforeLeaving(offline, ask)).toBe(false);
+  expect(offline.unsaved()).toBe(true); // tetap di sini: skornya masih ada
+
+  ask.mockResolvedValue(true);
+  expect(await saveBeforeLeaving(offline, ask)).toBe(true);
+  expect(offline.unsaved()).toBe(false); // pergi: dibuang, tak dicoba simpan lagi
 });

@@ -12,7 +12,8 @@ import {
   type TeamStanding,
 } from "@pedal/engine";
 import { useAuth } from "./auth";
-import { createAutosave, type SaveStatus } from "./autosave";
+import { createAutosave, saveBeforeLeaving, type SaveStatus } from "./autosave";
+import { addLeaveGuard } from "./routes";
 import {
   gendersForPlayers,
   getEvent,
@@ -335,7 +336,23 @@ function SessionInner({
     document.addEventListener("visibilitychange", flush);
     window.addEventListener("online", flush);
     window.addEventListener("beforeunload", warn);
+    // Berlaku untuk tombol Back di layar, menu bawah, dan Back browser.
+    const release = addLeaveGuard(
+      async () =>
+        (await saveBeforeLeaving(autosave, () =>
+          confirmDialog(
+            "Your latest scores are not saved. If you leave now, they will be lost.",
+            {
+              title: "Scores not saved",
+              confirmText: "Leave anyway",
+              cancelText: "Stay",
+              tone: "danger",
+            }
+          )
+        )) && !conflicted.current // sedang dimuat ulang + pesannya
+    );
     return () => {
+      release();
       document.removeEventListener("visibilitychange", flush);
       window.removeEventListener("online", flush);
       window.removeEventListener("beforeunload", warn);
@@ -350,23 +367,6 @@ function SessionInner({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autosave]);
-
-  async function exit() {
-    if (!(await autosave.flush())) {
-      const leave = await confirmDialog(
-        "Your latest scores are not saved. If you leave now, they will be lost.",
-        {
-          title: "Scores not saved",
-          confirmText: "Leave anyway",
-          cancelText: "Stay",
-          tone: "danger",
-        }
-      );
-      if (!leave) return;
-      autosave.discard();
-    } else if (conflicted.current) return; // sedang dimuat ulang + pesannya
-    onExit(event);
-  }
 
   async function finish() {
     try {
@@ -460,7 +460,7 @@ function SessionInner({
       <MetaBar
         session={session}
         event={event}
-        onBack={() => void exit()}
+        onBack={() => onExit(event)}
         onPatch={patchAndExit}
         onEdit={() => setEditing(true)}
         onReplace={canReplace ? () => setReplacing(true) : undefined}
@@ -576,7 +576,7 @@ function SessionInner({
           <button
             key={k}
             onClick={() => setMobileTab(k)}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 transition ${
+            className={`flex flex-1 items-center min-h-11 justify-center gap-1.5 rounded-full transition ${
               mobileTab === k
                 ? "bg-primary-fixed text-on-primary-fixed"
                 : "text-on-surface-variant"
@@ -762,7 +762,7 @@ function MetaBar({
         <div className="min-w-0">
           <button
             onClick={onBack}
-            className="mb-1 flex items-center gap-1 font-label-caps text-label-caps text-white/60 transition hover:text-primary-fixed"
+            className="-ml-1 flex min-h-11 items-center gap-1 px-1 font-label-caps text-label-caps text-white/60 transition hover:text-primary-fixed"
           >
             <span className="material-symbols-outlined text-[16px]">
               arrow_back
