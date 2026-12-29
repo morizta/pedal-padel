@@ -493,3 +493,28 @@ export function TeamAvatar({ name, src }: { name: string; src?: string | null })
     </span>
   );
 }
+
+export function fmtDate(ts: number): string {
+  return new Date(ts).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+export function StateText({
+  loading,
+  error,
+  empty,
+  emptyText,
+}: {
+  loading: boolean;
+  error: string | null;
+  empty: boolean;
+  emptyText: string;
+}) {
+  if (loading) return <p className="text-sm text-slate-400">Loading…</p>;
+  if (error) return <p className="text-sm text-red-600">Failed: {error}</p>;
+  if (empty) return <p className="text-sm text-slate-400">{emptyText}</p>;
+  return null;
+}
