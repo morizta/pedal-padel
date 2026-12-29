@@ -795,3 +795,99 @@ begin
 end; $$;
 revoke execute on function public.save_session(uuid, int, jsonb, text[], jsonb, jsonb) from public;
 grant execute on function public.save_session(uuid, int, jsonb, text[], jsonb, jsonb) to authenticated;
+
+-- ────────────────────────────────────────────────────────────────────
+-- 10. Orang di liga. RLS players hanya mengizinkan pembuat tamu, jadi admin
+--     lain mengubah tamu lewat RPC. match_rules = aturan Matchday (null = bawaan).
+-- ────────────────────────────────────────────────────────────────────
+alter table public.leagues add column if not exists match_rules jsonb;
+
+create or replace function public.guard_match_rules()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.match_rules is distinct from old.match_rules and exists (
+    select 1 from events
+    where league_id = old.id and division_id is not null and stage = old.current_stage)
+  then
+    raise exception 'Matchday rules cannot change until promotion is confirmed.';
+  end if;
+  return new;
+end; $$;
+drop trigger if exists guard_match_rules on public.leagues;
+create trigger guard_match_rules before update on public.leagues
+  for each row execute procedure public.guard_match_rules();
+
+-- Ganti nama tamu dan/atau gender pemain di liga lid. Null = tidak diubah.
+create or replace function public.update_league_player(
+  lid uuid, pid uuid, new_name text default null, new_gender text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  p players;
+  me uuid := auth.uid();
+  clean text := trim(new_name);
+begin
+  if not (public.is_league_admin(lid, me) or public.is_superadmin(me)) then
+    raise exception 'Only league admins can manage people.';
+  end if;
+  select * into p from players where id = pid for update;
+  if not exists (select 1 from league_members where league_id = lid and player_id = pid)
+     and not exists (select 1 from league_users
+                     where league_id = lid and user_id = p.user_id and status = 'member') then
+    raise exception 'This player is not in this league.';
+  end if;
+
+  if p.user_id is not null then
+    if clean is not null or (new_gender is not null and p.gender is not null) then
+      raise exception 'Only the account owner can change this, in Profile.';
+    end if;
+  elsif p.owner_id <> me and not public.is_superadmin(me) and exists (
+    select 1 from league_members m
+    where m.player_id = pid and not public.is_league_admin(m.league_id, me))
+  then
+    raise exception 'This guest also plays in another league you don''t manage. Ask the person who added them to change it.';
+  end if;
+
+  if clean = '' then raise exception 'The name cannot be empty.'; end if;
+  if clean is not null and exists (
+    select 1 from league_members mine
+    join players o on o.id <> pid and lower(trim(o.display_name)) = lower(clean)
+    where mine.player_id = pid and (
+      exists (select 1 from league_members m
+              where m.league_id = mine.league_id and m.player_id = o.id)
+      or exists (select 1 from league_users lu
+                 where lu.league_id = mine.league_id and lu.user_id = o.user_id
+                   and lu.status = 'member')))
+  then
+    raise exception 'The name "%" is already used in this league.', clean;
+  end if;
+
+  update players set
+    display_name = coalesce(clean, display_name),
+    gender = coalesce(new_gender, gender)
+  where id = pid;
+end; $$;
+
+-- Cabut akses dan tempat di roster sekaligus. Hasil lama tetap ada.
+create or replace function public.remove_from_league(lid uuid, pid uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare uid uuid;
+begin
+  if not (public.is_league_admin(lid, auth.uid()) or public.is_superadmin(auth.uid())) then
+    raise exception 'Only league admins can manage people.';
+  end if;
+  select user_id into uid from players where id = pid;
+  if exists (select 1 from league_users
+             where league_id = lid and user_id = uid and role = 'owner') then
+    raise exception 'The league owner cannot be removed.';
+  end if;
+  if uid = auth.uid() then
+    raise exception 'You cannot remove yourself. Leave the league instead.';
+  end if;
+  delete from league_members where league_id = lid and player_id = pid;
+  delete from league_users where league_id = lid and user_id = uid;
+end; $$;
+
+revoke execute on function public.update_league_player(uuid, uuid, text, text) from public;
+grant execute on function public.update_league_player(uuid, uuid, text, text) to authenticated;
+revoke execute on function public.remove_from_league(uuid, uuid) from public;
+grant execute on function public.remove_from_league(uuid, uuid) to authenticated;
