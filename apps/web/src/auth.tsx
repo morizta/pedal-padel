@@ -82,7 +82,16 @@ export async function signInWithGoogle() {
 export async function signOut() {
   // HP ini berhenti menerima kabar akun ini; server yang lambat tidak menahan orang keluar.
   await Promise.race([turnOff().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
-  await supabase?.auth.signOut();
+  if (!supabase) return;
+  const { error } = await supabase.auth.signOut();
+  if (!error) return;
+  // Tanpa sinyal, supabase-js tetap menyimpan sesi masuknya. Buang, lalu ulangi:
+  // tanpa sesi, ia tidak memanggil server dan mengabarkan SIGNED_OUT.
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const k = localStorage.key(i)!;
+    if (/^sb-.*-auth-token/.test(k)) localStorage.removeItem(k);
+  }
+  await supabase.auth.signOut();
 }
 
 export async function updateName(name: string) {

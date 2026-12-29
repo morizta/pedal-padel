@@ -211,7 +211,7 @@ Tabel `notifications`, ditulis hanya oleh trigger dalam transaksi kejadiannya (`
 - `push_tick` berjalan tiap menit lewat `pg_cron`: membuat `reminder` 2 jam sebelum sesi, dan mengulang antrean yang tertinggal.
 - Kunci pengirim dibuat fungsi pada panggilan pertama dan disimpan di `push_config`. `push_key()` mengembalikan `null` sebelum dipasang, dan aplikasi tidak menawarkan apa pun.
 - `finished` hanya untuk orang yang satu club dengan pembuat sesi atau yang menekan Join sendiri (`session_joins`).
-- Pilihan jenis (`off`) milik HP, bukan akun: `sessions`, `clubs` (sesi baru), `admin` (permintaan masuk). Keluar akun melepas langganannya di HP lebih dulu, jadi tetap berhenti walau tanpa sinyal.
+- Pilihan jenis (`off`) milik HP, bukan akun: `sessions`, `clubs` (sesi baru), `admin` (permintaan masuk). Keluar akun melepas langganannya di HP lebih dulu dan menutup kabar yang masih tampil, jadi tetap berhenti walau tanpa sinyal.
 - iPhone hanya mendukungnya dari Home Screen (iOS 16.4 ke atas).
 - Tanpa `pg_net`, `pg_cron`, atau fungsinya, skema tetap terpasang dan bagian lain tetap jalan.
 

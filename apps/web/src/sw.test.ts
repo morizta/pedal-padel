@@ -11,7 +11,13 @@ const spot = {
 
 it("kalimatnya sama dengan di halaman Notifications", () => {
   const { title, note } = noticeText(spot, now);
-  expect(toNotification(spot, now)).toEqual({ title, body: note, tag: "spot:S", path: "/session/S" });
+  expect(toNotification(spot, now)).toEqual({ title, body: note, tag: "session:S", path: "/session/S" });
+});
+
+it("kabar satu sesi saling menggantikan, tidak bertumpuk berlawanan", () => {
+  const tag = (kind: string) => toNotification({ ...spot, kind }, now).tag;
+  for (const k of ["spot", "changed", "reminder", "removed", "cancelled", "finished"]) expect(tag(k)).toBe("session:S");
+  expect(toNotification({ ...spot, kind: "claim", eventId: null }, now).tag).toBe("claim:S");
 });
 
 it.each([null, undefined, "ngawur", {}, { kind: "spot" }, { kind: 3, data: [] }])(
@@ -53,7 +59,7 @@ it("push selalu tampil, juga bila isinya rusak; pembaruan berbunyi lagi", async 
   await w.fire("push", { data: null });
   expect(w.show).toHaveBeenCalledTimes(3);
   expect(w.show).toHaveBeenNthCalledWith(1, expect.stringContaining("Friday Night"),
-    expect.objectContaining({ tag: "spot:S", renotify: true, data: "/session/S" }));
+    expect.objectContaining({ tag: "session:S", renotify: true, data: "/session/S" }));
   expect(w.on.fetch).toBeUndefined(); // tidak pernah menyajikan halaman lama
 });
 

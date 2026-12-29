@@ -43,6 +43,7 @@ beforeEach(() => {
     },
   };
   const reg = {
+    getNotifications: async () => [{ close: () => log.push("close") }],
     pushManager: {
       getSubscription: async () => sub,
       subscribe: async (o: { userVisibleOnly: boolean; applicationServerKey: Uint8Array }) => {
@@ -52,6 +53,7 @@ beforeEach(() => {
     },
   };
   vi.stubGlobal("navigator", {
+    clearAppBadge: async () => void log.push("badge"),
     serviceWorker: { register: async () => reg, ready: Promise.resolve(reg), getRegistration: async () => reg },
   });
   vi.stubGlobal("Notification", { permission: "granted", requestPermission: async () => "granted" });
@@ -115,6 +117,11 @@ it("masuk lagi: alamat terbaru disimpan, tetapi yang mati tidak dinyalakan", asy
   rpc.savePush.mockClear();
   await resync();
   expect(rpc.savePush).toHaveBeenCalledWith("https://push.test/1", "p", "a", ["admin"]);
+});
+
+it("keluar: kabar di layar kunci dan angka ikon hilang, juga tanpa langganan", async () => {
+  await forget();
+  expect(log).toEqual(["close", "badge"]);
 });
 
 it("sesi berakhir: langganan dilepas tanpa memanggil server", async () => {

@@ -178,7 +178,8 @@ begin
   perform edit_plan(u(821), jsonb_build_object('start_at', t)); delete from notifications;
   perform login(null); perform push_tick(); perform push_tick();
   assert kabar(1) = 'reminder' and kabar(7) = 'reminder' and kabar(8) = '', kabar(1) || '/' || kabar(7);
-  assert (select ttl from push_take()) = 7200;
+  -- sampai sesinya mulai, tidak lebih
+  assert (select ttl from push_take()) = 6600;
   update notifications set read_at = now(); perform push_tick();
   assert (select count(*) from notifications) = 2, 'sekali saja';
   -- Diundur, lalu waktunya tiba lagi; yang lama belum dibaca ikut hilang

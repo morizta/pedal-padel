@@ -2319,6 +2319,8 @@ begin
   elsif old.status = 'live' and new.status = 'finished' then
     -- Hanya yang satu club dengan pembuatnya atau Join sendiri: siapa pun bisa
     -- memasukkan akun orang lain ke sesinya, dan nama sesinya bisa berisi apa saja.
+    -- shortcut: admin bisa memasukkan akun ke clubnya tanpa persetujuan (invite_user),
+    -- jadi ini belum menutup spam; perlu undangan yang disetujui orangnya.
     perform notify_users(array(
       select p.user_id from players p
       where p.id = any(new.player_ids) and (p.user_id = new.owner_id
@@ -2563,7 +2565,9 @@ begin
   select n.id, d.id, d.endpoint, d.p256dh, d.auth,
          jsonb_build_object('id', n.id, 'kind', n.kind, 'ref', n.ref, 'eventId', n.event_id,
                             'leagueId', n.league_id, 'data', n.data),
-         case n.kind when 'reminder' then 7200 else 86400 end
+         -- Pengingat tidak boleh muncul setelah sesinya mulai.
+         case n.kind when 'reminder' then
+           greatest(0, extract(epoch from (n.data ->> 'start_at')::timestamptz - now()))::int else 86400 end
   from taken join notifications n on n.id = nid join push_devices d on d.id = did;
 end; $$;
 
@@ -2725,12 +2729,12 @@ begin
       title := l.name;
       about := concat_ws(' · ', nullif(l.place, ''), n || case n when 1 then ' person' else ' people' end);
     end if;
-  elsif kind = 'join' then
+  elsif kind = 'join' and ref ~ '^[A-Za-z0-9]+$' then
     select 'Join ' || i.name || ' on SICOPA', i.members || case i.members when 1 then ' member' else ' members' end
       into title, about from club_invite(ref) i;
   end if;
   if title is null then
-    path := '/';
+    kind := null;
     title := 'SICOPA: padel sessions, clubs and ranking';
     about := 'Play padel, keep score, see who''s on top.';
   end if;
@@ -2744,6 +2748,8 @@ begin
     '<meta property="og:image" content="%3$s/og.jpg">'
     '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
     '<meta name="twitter:card" content="summary_large_image"></head>'
-    '<body><h1>%1$s</h1><p>%2$s</p></body></html>', title, about, site, path);
+    '<body><h1>%1$s</h1><p>%2$s</p></body></html>', title, about, site,
+    -- Dari bagian yang sudah diperiksa, bukan dari alamat yang diminta.
+    case when kind is null then '/' else '/' || kind || '/' || ref end);
 end; $$;
 grant execute on function public.link_preview(text) to anon, authenticated;

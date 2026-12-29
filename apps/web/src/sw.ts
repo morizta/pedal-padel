@@ -15,13 +15,16 @@ export function toNotification(
   const kind = str("kind") ?? "";
   const data = (p.data ?? {}) as Record<string, unknown>;
   const { title, note } = noticeText({ kind, data }, now);
+  const eventId = str("eventId");
   const view = noticeView({
-    id: "", kind, eventId: str("eventId"), leagueId: str("leagueId"), data, at: now, read: false,
+    id: "", kind, eventId, leagueId: str("leagueId"), data, at: now, read: false,
   });
   return {
     title,
     body: note ?? "",
-    tag: `${kind}:${str("ref") ?? ""}`, // kabar terbaru menggantikan yang lama
+    // Kabar terbaru menggantikan yang lama; satu sesi satu, supaya "starts at 19:00"
+    // tidak berdampingan dengan "moved to 20:00".
+    tag: eventId ? `session:${eventId}` : `${kind}:${str("ref") ?? ""}`,
     path: view ? viewToPath(view) : "/notifications",
   };
 }

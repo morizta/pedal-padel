@@ -82,15 +82,25 @@ export async function turnOn(off: PushGroup[] = savedOff()): Promise<void> {
   localStorage.setItem(STORE, JSON.stringify(off));
 }
 
-/** Lepas di HP ini saja; server menghapusnya sendiri saat kiriman berikutnya ditolak. */
-export async function forget(): Promise<string | null> {
+async function unsubscribe(): Promise<string | null> {
   const sub = await subscription();
   await sub?.unsubscribe();
   return sub?.endpoint ?? null;
 }
 
+/**
+ * Akunnya keluar dari HP ini: tidak ada kabarnya yang datang atau tertinggal.
+ * Server menghapus HP ini sendiri saat kiriman berikutnya ditolak.
+ */
+export async function forget(): Promise<void> {
+  await unsubscribe();
+  const reg = await navigator.serviceWorker?.getRegistration();
+  for (const n of (await reg?.getNotifications()) ?? []) n.close();
+  await navigator.clearAppBadge?.();
+}
+
 export async function turnOff(): Promise<void> {
-  const endpoint = await forget();
+  const endpoint = await unsubscribe();
   if (endpoint) await dropPush(endpoint);
 }
 

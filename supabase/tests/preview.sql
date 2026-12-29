@@ -38,6 +38,7 @@ begin
      and og('/club/' || u(999), 'title') = umum and og('/join/SALAH', 'title') = umum
      and og('/club/new', 'title') = umum and og('"><script>', 'title') = umum and og(null, 'title') = umum;
   assert og('"><script>', 'url') = 'https://sicopa.cloud/';
+  assert lihat(s || '/"><script>x</script>') not like '%<script%' and og(s || '/x', 'url') = 'https://sicopa.cloud' || s;
 end $$;
 
 do $$
@@ -61,6 +62,7 @@ begin
 
   insert into club_codes (league_id, code) values (u(205), 'PREV12') on conflict (league_id) do update set code = 'PREV12';
   select members into m from club_invite('PREV12');
+  assert lihat('/join/PREV12/"><script>') not like '%<script%';
   assert og('/join/PREV12', 'title') = 'Join Senayan on SICOPA', og('/join/PREV12', 'title');
   assert og('/join/prev12', 'description') = m || ' ' || case m when 1 then 'member' else 'members' end, og('/join/prev12', 'description');
 end $$;
