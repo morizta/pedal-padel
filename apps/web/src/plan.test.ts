@@ -9,6 +9,7 @@ import {
   planTimes,
   spotsLabel,
   planTimeRange,
+  syncPicked,
   waitNote,
 } from "./plan";
 
@@ -93,4 +94,9 @@ it("jam selesai menyusul jam mulai", () => {
 
 it("alamat peta aman dari karakter khusus", () => {
   expect(mapUrl("Padel & Co, Jl. A")).toBe("https://www.google.com/maps/search/?api=1&query=Padel%20%26%20Co%2C%20Jl.%20A");
+});
+
+it("peserta berubah saat diperiksa: yang baru tercentang, yang dilepas tetap lepas", () => {
+  expect(syncPicked(["a", "c"], ["a", "b", "c"], ["b", "c", "d"])).toEqual({ picked: ["c", "d"], changed: true });
+  expect(syncPicked(["a"], ["a", "b"], ["a", "b"])).toEqual({ picked: ["a"], changed: false });
 });

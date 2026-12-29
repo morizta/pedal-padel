@@ -122,11 +122,17 @@ export function PlanScreen({
   const myId = meQ.data?.id ?? null;
   const place = myPlace(e, myId);
   const planned = e.status === "planned";
-  // Selagi keanggotaan dimuat atau belum masuk, tawarkan Join: server yang memutuskan.
-  const member = !uid || leagueQ.loading || !!role;
+  // Selagi keanggotaan dimuat, gagal dimuat, atau belum masuk, tawarkan Join: server yang memutuskan.
+  const member = !uid || leagueQ.loading || !!leagueQ.error || !!role;
   const action = planAction(e, { id: myId, host, member });
   const canTake = planned && place === "out" && spotsLeft(e) > 0 && action !== "members";
   const now = Date.now();
+  const failed = loadError ?? leagueQ.error ?? meQ.error;
+  const retry = () => {
+    onReload();
+    if (leagueQ.error) leagueQ.reload();
+    if (meQ.error) meQ.reload();
+  };
 
   // Daftar yang sedang diperiksa pembuatnya tidak boleh berubah diam-diam.
   useEffect(() => {
@@ -202,7 +208,7 @@ export function PlanScreen({
 
   if (starting && planned)
     return (
-      <StartPlan plan={e} league={league} onReload={onReload} onCancel={() => setStarting(false)} />
+      <StartPlan plan={e} league={league} loadError={loadError} onReload={onReload} onCancel={() => setStarting(false)} />
     );
 
   const waitName = (id: string) => waitingQ.data?.find((p) => p.id === id)?.name ?? "…";
@@ -270,10 +276,10 @@ export function PlanScreen({
           This session was cancelled.
         </p>
       )}
-      {loadError && (
+      {failed && (
         <p role="alert" className="text-sm text-error">
-          {`Couldn't refresh. ${loadError} `}
-          <button onClick={onReload} className="min-h-11 font-semibold underline">Try again</button>
+          {`Couldn't refresh. ${failed} `}
+          <button onClick={retry} className="min-h-11 font-semibold underline">Try again</button>
         </p>
       )}
 

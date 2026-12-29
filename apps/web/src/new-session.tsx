@@ -41,6 +41,7 @@ import type { SessionKind } from "./league-view";
 import { viewToPath } from "./routes";
 import { isMixFormat, isTeamFormat } from "./session";
 import { SimulationModal } from "./simulation";
+import { syncPicked } from "./plan";
 import { stageEvent } from "./stage";
 import { AutoTeamPreview, chunkPairs, ManualTeamEditor, shuffle } from "./team-pairing";
 import {
@@ -146,11 +147,13 @@ export function NewSessionScreen(props: Props) {
 export function StartPlan({
   plan,
   league,
+  loadError,
   onReload,
   onCancel,
 }: {
   plan: DbEvent;
   league: League | undefined;
+  loadError: string | null;
   /** Muat ulang sesinya: sudah dimulai, atau pesertanya berubah. */
   onReload: () => void;
   onCancel: () => void;
@@ -181,6 +184,14 @@ export function StartPlan({
         <p role="alert" className="text-sm text-error">
           Couldn't load the players: {error}{" "}
           <button onClick={reload} className="min-h-11 font-semibold underline">
+            Try again
+          </button>
+        </p>
+      )}
+      {loadError && (
+        <p role="alert" className="text-sm text-error">
+          {`Couldn't load the session. ${loadError} `}
+          <button onClick={onReload} className="min-h-11 font-semibold underline">
             Try again
           </button>
         </p>
@@ -283,6 +294,9 @@ function KindChooser({
   );
 }
 
+const PLAYERS_CHANGED =
+  "The players changed while you were checking. Look again, then start.";
+
 function NewSession({
   leagueId,
   league,
@@ -327,7 +341,14 @@ function NewSession({
     if (!plan) return;
     const before = known.current;
     known.current = plan.playerIds;
-    setPicked((cur) => plan.playerIds.filter((id) => cur.includes(id) || !before.includes(id)));
+    const { changed } = syncPicked([], before, plan.playerIds);
+    if (!changed) return;
+    setPicked((cur) => syncPicked(cur, before, plan.playerIds).picked);
+    // Muat ulang yang datang terlambat: jangan mulai dengan daftar yang belum dilihat.
+    if (step === 2) {
+      go(1);
+      setProblem(PLAYERS_CHANGED);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan?.playerIds]);
   const [outside, setOutside] = useState<Person[]>([]); // sesi di luar liga
@@ -484,10 +505,10 @@ function NewSession({
       });
       onCreated(event.id);
     } catch (e) {
-      if (plan && isConflict(e)) {
-        go(1);
-        setProblem("The players changed while you were checking. Look again, then start.");
-        onLeagueChanged();
+      if (plan) {
+        if (isConflict(e)) go(1);
+        setProblem(isConflict(e) ? PLAYERS_CHANGED : "Couldn't start the session: " + errMsg(e));
+        onLeagueChanged(); // mungkin sebenarnya sudah dimulai, hanya jawabannya yang hilang
         setBusy(false);
         return;
       }

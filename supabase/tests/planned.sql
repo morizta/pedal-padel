@@ -10,12 +10,13 @@ insert into players (id, display_name, owner_id)
 insert into players (id, display_name, owner_id) values (u(266), 'Tamu orang', u(6));
 insert into league_members (league_id, player_id) select u(205), u(260 + n) from generate_series(1, 4) n;
 
-create function rencana(eid int, cap int, acc text, p int[] default '{}') returns void language sql as $$
-  insert into events (id, league_id, owner_id, name, format, courts, scoring, status, start_at, place,
-                      capacity, access, player_ids, player_names)
-  values (u(eid), u(205), u(1), 'Rencana', 'americano', 1, '{}', 'planned', now() + interval '1 day', 'GOR', cap, acc,
-    coalesce((select array_agg(u(x) order by i) from unnest(p) with ordinality q(x, i)), '{}'),
-    coalesce((select array_agg(display_name order by i) from unnest(p) with ordinality q(x, i) join players on id = u(x)), '{}')) $$;
+create function rencana(eid int, cap int, acc text, p int[] default '{}') returns void language plpgsql as $$
+declare x int;
+begin
+  insert into events (id, league_id, owner_id, name, format, courts, scoring, status, start_at, place, capacity, access)
+  values (u(eid), u(205), u(1), 'Rencana', 'americano', 1, '{}', 'planned', now() + interval '1 day', 'GOR', cap, acc);
+  foreach x in array p loop perform add_to_session(u(eid), u(x)); end loop;
+end $$;
 create function ikut(eid int) returns uuid[] language sql as $$ select player_ids from events where id = u(eid) $$;
 create function antre(eid int) returns uuid[] language sql as $$ select wait_ids from events where id = u(eid) $$;
 
@@ -181,6 +182,57 @@ end $$;
 do $$ begin
   assert not has_function_privilege('anon', 'join_session(uuid,boolean)', 'execute');
   assert not has_function_privilege('authenticated', 'plan_save(events)', 'execute');
+end $$;
+
+-- Antrean sesi club hanya untuk anggota, juga bila keluar atau aksesnya diubah belakangan
+do $$
+begin
+  perform login(1);
+  perform rencana(276, 4, 'club', '{261,262,263,264}');
+  perform login(7); perform join_session(u(276), true);
+  perform login(8); perform join_session(u(276), true);
+  update league_users set status = 'pending' where league_id = u(205) and user_id = u(7);
+  perform login(1);
+  perform remove_from_session(u(276), u(264));
+  assert ikut(276) = array[u(261), u(262), u(263), pid(8)] and antre(276) = '{}', 'yang sudah keluar club tidak naik';
+  update league_users set status = 'member' where league_id = u(205) and user_id = u(7);
+
+  perform rencana(277, 4, 'anyone', '{261,262,263,264}');
+  perform login(6); perform join_session(u(277), true);
+  perform login(7); perform join_session(u(277), true);
+  perform login(1);
+  perform edit_plan(u(277), '{"access":"club"}');
+  assert antre(277) = array[pid(7)], 'orang luar keluar dari antrean';
+end $$;
+
+-- Rencana baru hanya boleh memuat pembuatnya sendiri
+set role authenticated;
+do $$
+declare q text := $q$insert into events (owner_id, name, format, courts, scoring, status, start_at, capacity, access, player_ids, player_names, inactive_ids, teams)
+  values (u(6), 'x', 'americano', 1, '{}', 'planned', now(), 4, 'anyone', %L, %L, %L, %L)$q$;
+begin
+  perform login(6);
+  perform rejects(format(q, array[pid(7)], '{Palsu}', '{}', '[]'), 'only include you');
+  perform rejects(format(q, array[pid(6), pid(6)], '{a,b}', '{}', '[]'), 'only include you');
+  perform rejects(format(q, array[pid(6)], '{a}', array[pid(6)], '[]'), 'can''t have matches');
+  perform rejects(format(q, array[pid(6)], '{a}', '{}', '[["a","b"]]'), 'can''t have matches');
+  execute format(q, array[pid(6)], '{a}', '{}', '[]');
+end $$;
+reset role;
+
+-- Pasangan tim memakai nama lama → periksa ulang, bukan mulai dengan nama yang tidak ada
+do $$
+begin
+  perform login(1);
+  perform rencana(278, 4, 'anyone', '{261,262,263,264}');
+  perform rejects($q$select start_plan(u(278), ikut(278), ikut(278), '{"format":"team_americano","teams":[["Budi","G2"],["G3","Lama"]]}')$q$, 'players changed');
+  -- Tab lama menganggap PT409 "jadwal berubah" lalu memuat ulang tanpa henti.
+  begin
+    update events set rounds = '[1]' where id = u(278);
+    assert false;
+  exception when others then
+    assert sqlstate <> 'PT409', 'tab lama berputar';
+  end;
 end $$;
 -- Untuk uji dua sambungan di run.sh: satu tempat tersisa
 select login(1);

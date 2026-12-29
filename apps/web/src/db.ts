@@ -475,12 +475,13 @@ export async function getLeague(id: string): Promise<League | undefined> {
   if (!data) return undefined;
   let role: League["myRole"] = null;
   if (uid) {
-    const { data: mem } = await db()
+    const { data: mem, error: memError } = await db()
       .from("league_users")
       .select("role,status")
       .eq("league_id", id)
       .eq("user_id", uid)
       .maybeSingle();
+    if (memError) throw memError; // jangan sampai admin tampak seperti orang luar
     if (mem?.status === "member") role = mem.role;
   }
   return mapLeague(data, role);
@@ -785,7 +786,6 @@ export async function discoverLeagues(q?: string): Promise<DiscoverLeague[]> {
     .from("leagues")
     .select("id,name,created_at,photo_url,league_users(user_id,status)")
     .eq("visibility", "public")
-    .in("status", ["live", "finished"])
     .order("created_at", { ascending: false })
     .limit(50);
   if (q && q.trim()) query = query.ilike("name", `%${q.trim()}%`);

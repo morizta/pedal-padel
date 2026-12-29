@@ -49,6 +49,16 @@ export const openPlans = <E extends { status: string; startAt: number | null }>(
     .filter((e) => e.status === "planned" && e.startAt! > now - DAY)
     .sort((a, b) => a.startAt! - b.startAt!);
 
+/** Centang pembuat setelah daftar peserta berubah: `before` → `now`. */
+export const syncPicked = (
+  picked: readonly string[],
+  before: readonly string[],
+  now: readonly string[]
+): { picked: string[]; changed: boolean } => ({
+  picked: now.filter((id) => picked.includes(id) || !before.includes(id)),
+  changed: before.join() !== now.join(),
+});
+
 export const mapUrl = (place: string) =>
   `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
 

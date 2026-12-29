@@ -1796,10 +1796,15 @@ begin
       if new.access = 'club' and new.league_id is null then
         raise exception 'Only a club session can be limited to club members.';
       end if;
-      if new.rounds <> '[]' or new.scores <> '{}' or new.wait_ids <> '{}'
-         or cardinality(new.player_ids) > new.capacity
+      if new.rounds <> '[]' or new.scores <> '{}' or new.teams <> '[]'
+         or new.wait_ids <> '{}' or new.inactive_ids <> '{}'
          or cardinality(new.player_ids) <> cardinality(new.player_names) then
         raise exception 'This session has not started, so it can''t have matches yet.';
+      end if;
+      -- Orang lain ikut lewat Join atau add_to_session, yang memeriksa haknya.
+      if cardinality(new.player_ids) > 1 or not exists (
+        select 1 from players where user_id = new.owner_id having new.player_ids <@ coalesce(array_agg(id), '{}')) then
+        raise exception 'A new plan can only include you.';
       end if;
     elsif new.status = 'cancelled' then
       raise exception 'A new session can''t be cancelled.';
@@ -1813,7 +1818,8 @@ begin
           (old.status, old.rounds, old.scores, old.teams, old.player_ids, old.player_names,
            old.inactive_ids, old.wait_ids, old.capacity, old.access, old.stage, old.division_id, old.league_id)
     then
-      raise exception 'This session has not started yet. Reload the page.' using errcode = 'PT409';
+      -- Bukan PT409: tab lama menjawab PT409 dengan memuat ulang tanpa henti.
+      raise exception 'This session has not started yet. Reload the page.';
     end if;
   elsif old.status = 'cancelled' and new.status <> 'cancelled' then
     raise exception 'This session was cancelled.';
@@ -1887,6 +1893,13 @@ create or replace function public.plan_save(ev public.events)
 returns void language plpgsql security definer set search_path = public as $$
 declare head uuid;
 begin
+  if ev.access = 'club' then -- keluar dari club, atau aksesnya baru dipersempit
+    ev.wait_ids := array(
+      select w.id from unnest(ev.wait_ids) with ordinality w(id, i) join players p on p.id = w.id
+      where p.user_id is null or exists (
+        select 1 from league_users where league_id = ev.league_id and user_id = p.user_id and status = 'member')
+      order by w.i);
+  end if;
   while ev.status = 'planned' and cardinality(ev.player_ids) < ev.capacity
         and cardinality(ev.wait_ids) > 0 loop
     head := ev.wait_ids[1];
@@ -2042,6 +2055,10 @@ begin
   ev.tiebreak := coalesce(settings ->> 'tiebreak', ev.tiebreak);
   ev.compensate := coalesce((settings ->> 'compensate')::boolean, ev.compensate);
   ev.teams := coalesce(settings -> 'teams', '[]');
+  if exists (select 1 from jsonb_array_elements(ev.teams) t, jsonb_array_elements_text(t) n
+             where n <> all(ev.player_names)) then -- ganti nama lalu Join lagi
+    raise exception 'The players changed while you were checking.' using errcode = 'PT409';
+  end if;
   perform plan_save(ev);
 end; $$;
 

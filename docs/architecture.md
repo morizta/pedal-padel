@@ -129,6 +129,7 @@ Baris `events` biasa berstatus `planned`, tanpa jadwal ronde. Saat dimulai baris
 - Semua fungsi mengunci barisnya dulu lewat `plan_for_update()`. Trigger `guard_plan` menolak perubahan peserta, jadwal, dan status dari luar fungsi ini, termasuk dari tab lama.
 - `plan_save()` mengisi tempat kosong dari `wait_ids` (urut), jadi antrean naik apa pun sebab tempatnya kosong.
 - Jadwal menulis nama, maka nama kembar menjadi "Budi 2" di sesi itu (`free_session_name`, aturan yang sama dengan `freeName` di `people.ts`).
+- Antrean sesi `club` hanya memuat anggota (dan tamu); yang keluar dari club dilepas saat antrean diproses.
 - `start_plan` menerima peserta yang dilihat pembuatnya. Bila berbeda dari sekarang: `PT409`, dan layarnya meminta memeriksa ulang.
 - `SessionScreen` memilih `PlanScreen` untuk `planned` dan `cancelled`. `SessionInner` tidak boleh dipasang untuk keduanya karena langsung membuat jadwal.
 - `access` menentukan siapa yang bisa Join, bukan siapa yang bisa melihat.
