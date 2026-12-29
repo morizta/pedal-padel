@@ -21,6 +21,12 @@ run "$here/replace.sql"
 run "$here/results.sql"
 FIXTURE="$here/ranking-fixture.json" run "$here/ranking.sql"
 run "$here/merge.sql"
+# Dua orang menekan link yang sama bersamaan: tepat satu yang berhasil.
+claim() { psql -h "$dir" -U postgres -X -q -v ON_ERROR_STOP=1 -c "begin; select login($1); select claim_guest('rebutan'); select pg_sleep(0.5); commit" >"$dir/claim$1" 2>&1; }
+claim 7 & one=$!
+claim 6 & two=$!
+ok=0; wait $one && ok=$((ok + 1)); wait $two && ok=$((ok + 1))
+[ $ok = 1 ] && cat "$dir/claim6" "$dir/claim7" | grep -q 'already used' || { echo "klaim bersamaan: $ok berhasil"; cat "$dir"/claim?; exit 1; }
 run "$here/../schema.sql" # ...juga saat sudah ada event terkunci
 psql -h "$dir" -U postgres -X -q -v ON_ERROR_STOP=1 -c "do \$\$ begin
   assert res(114) = '{}' and res(115) = '{\"0-1\":[161,162,163,164,8,4]}', 'pengisian awal: ' || res(115)::text;

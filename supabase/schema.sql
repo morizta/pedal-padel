@@ -1479,3 +1479,223 @@ revoke execute on function public.undo_merge(uuid) from public, anon;
 grant execute on function public.undo_merge(uuid) to authenticated;
 revoke execute on function public.admin_merge(uuid, uuid) from public, anon;
 grant execute on function public.admin_merge(uuid, uuid) to authenticated;
+
+-- Klaim tamu: lewat link (code) atau permintaan ke satu akun (for_user).
+-- Tabelnya tidak bisa dibaca lewat API; semua lewat fungsi di bawah.
+create table if not exists public.guest_claims (
+  id          uuid primary key default gen_random_uuid(),
+  code        text unique,
+  player_id   uuid not null references public.players on delete cascade,
+  league_id   uuid references public.leagues on delete cascade,
+  for_user    uuid references auth.users on delete cascade,
+  created_by  uuid references auth.users on delete cascade,
+  created_at  timestamptz not null default now(),
+  expires_at  timestamptz not null default now() + interval '30 days',
+  closed_at   timestamptz,
+  merge_id    uuid references public.player_merges on delete set null
+);
+create index if not exists guest_claims_player_idx on public.guest_claims (player_id);
+create index if not exists guest_claims_user_idx on public.guest_claims (for_user);
+alter table public.guest_claims enable row level security;
+revoke all on public.guest_claims from anon, authenticated;
+
+-- Siapa yang boleh mengurus tamu ini: admin club-nya (kalau tamu itu tidak juga
+-- ada di club lain yang tidak ia kelola), atau penambahnya. Penambah yang bukan
+-- admin memakai lid null, supaya linknya tidak memasukkan orang ke club private.
+create or replace function public.check_guest(lid uuid, pid uuid)
+returns void language plpgsql stable security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  p players;
+begin
+  select * into p from players where id = pid;
+  if (p.user_id is null and p.id is not null and (
+       (lid is null and (p.owner_id = me or is_superadmin(me)))
+       or ((is_league_admin(lid, me) or is_superadmin(me)) and exists (
+         select 1 from league_members where league_id = lid and player_id = pid)))) is not true
+  then
+    raise exception 'You can''t manage this guest.';
+  end if;
+  if p.merged_into is not null then
+    raise exception '"%" was already merged.', p.display_name;
+  end if;
+  if p.owner_id <> me and not is_superadmin(me) and exists (
+    select 1 from league_members m
+    where m.player_id = pid and not is_league_admin(m.league_id, me))
+  then
+    raise exception 'This guest also plays in another club you don''t manage. Ask the person who added them.';
+  end if;
+end; $$;
+
+-- Pemain milik akun ini. Dibuat kalau belum ada.
+create or replace function public.self_player(uid uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare pid uuid;
+begin
+  if uid is null then raise exception 'Sign in first.'; end if;
+  select id into pid from players where user_id = uid
+    order by (owner_id = uid) desc, created_at, id limit 1;
+  if pid is null then
+    insert into players (display_name, user_id, owner_id)
+      values (coalesce((select name from profiles where id = uid), 'Player'), uid, uid)
+      returning id into pid;
+  end if;
+  return pid;
+end; $$;
+
+create or replace function public.create_claim(lid uuid, pid uuid, for_user uuid default null)
+returns text language plpgsql security definer set search_path = public as $$
+#variable_conflict use_column
+declare
+  target uuid := create_claim.for_user;
+  key text;
+begin
+  perform check_guest(lid, pid);
+  if target is not null then
+    if not exists (select 1 from league_users
+                   where league_id = lid and user_id = target and status = 'member') then
+      raise exception 'This account isn''t a member of the club.';
+    end if;
+    perform check_merge(pid, self_player(target));
+  end if;
+  -- Satu link dan satu permintaan yang berlaku per tamu.
+  update guest_claims set closed_at = now()
+    where player_id = pid and closed_at is null and (for_user is null) = (target is null);
+  if target is null then key := replace(gen_random_uuid()::text, '-', ''); end if;
+  insert into guest_claims (code, player_id, league_id, for_user, created_by)
+    values (key, pid, lid, target, auth.uid());
+  return key;
+end; $$;
+
+-- Gagal dengan alasannya kalau klaim ini tidak berlaku lagi.
+create or replace function public.check_claim(c public.guest_claims)
+returns void language plpgsql stable security definer set search_path = public as $$
+begin
+  if c.id is null then raise exception 'This link is not valid. Check that you copied all of it.'; end if;
+  if c.merge_id is not null then raise exception 'This link was already used.'; end if;
+  if c.closed_at is not null then
+    raise exception '%', case when c.for_user is null
+      then 'There is a newer link for this guest. Ask for the latest one.'
+      else 'This request was already answered.' end;
+  end if;
+  if c.expires_at <= now() then raise exception 'This link has expired. Ask for a new one.'; end if;
+  if exists (select 1 from players where id = c.player_id and merged_into is not null) then
+    raise exception 'This guest was already added to someone''s account.';
+  end if;
+  if c.league_id is not null and not exists (
+    select 1 from league_members where league_id = c.league_id and player_id = c.player_id) then
+    raise exception 'This guest is no longer in the club.';
+  end if;
+end; $$;
+
+create or replace function public.claim_info(code text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare c guest_claims;
+begin
+  select * into c from guest_claims g where g.code = claim_info.code;
+  perform check_claim(c);
+  return jsonb_build_object(
+    'name', (select display_name from players where id = c.player_id),
+    'club', (select name from leagues where id = c.league_id),
+    'matches', (select count(*) from match_results where c.player_id in (a1, a2, b1, b2)),
+    'recent', (
+      select coalesce(jsonb_agg(jsonb_build_object(
+          'session', q.name, 'date', q.at,
+          'partner', (select display_name from players where id = q.mate),
+          'opponents', (select jsonb_agg(display_name order by n)
+                        from unnest(q.foes) with ordinality f(id, n) join players using (id)),
+          'for', q.sf, 'against', q.sa) order by q.created_at desc, q.event_id, q.round desc, q.court), '[]')
+      from (
+        select e.name, coalesce(e.start_at, e.created_at) as at, e.created_at, r.event_id, r.round, r.court,
+          case c.player_id when a1 then a2 when a2 then a1 when b1 then b2 else b1 end as mate,
+          case when c.player_id in (a1, a2) then array[b1, b2] else array[a1, a2] end as foes,
+          case when c.player_id in (a1, a2) then score_a else score_b end as sf,
+          case when c.player_id in (a1, a2) then score_b else score_a end as sa
+        from match_results r join events e on e.id = r.event_id
+        where c.player_id in (a1, a2, b1, b2)
+        order by e.created_at desc, r.event_id, r.round desc, r.court limit 3) q));
+end; $$;
+
+create or replace function public.claim_guest(code text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  c guest_claims;
+  me uuid := auth.uid();
+  self uuid := self_player(me);
+  joining boolean := false;
+  mid uuid;
+begin
+  -- Penekan kedua menunggu di sini, lalu melihat klaim yang sudah terpakai.
+  select * into c from guest_claims g where g.code = claim_guest.code for update;
+  perform check_claim(c);
+  if c.league_id is not null then
+    joining := not exists (select 1 from league_users
+                           where league_id = c.league_id and user_id = me and status = 'member');
+    insert into league_users (league_id, user_id, status, role)
+      values (c.league_id, me, 'member', 'member')
+      on conflict (league_id, user_id) do update set status = 'member';
+  end if;
+  mid := do_merge(c.player_id, self, c.league_id, c.created_by, joining);
+  update guest_claims set closed_at = now(), merge_id = mid where id = c.id;
+  return mid;
+end; $$;
+
+create or replace function public.my_claims()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', c.id, 'guest', p.display_name, 'club', l.name, 'by', b.name,
+      'matches', (select count(*) from match_results where p.id in (a1, a2, b1, b2)))
+    order by c.created_at), '[]')
+  from guest_claims c
+  join players p on p.id = c.player_id and p.merged_into is null
+  join leagues l on l.id = c.league_id
+  join league_members lm on lm.league_id = l.id and lm.player_id = p.id
+  join league_users lu on lu.league_id = l.id and lu.user_id = c.for_user and lu.status = 'member'
+  left join profiles b on b.id = c.created_by
+  where c.for_user = auth.uid() and c.closed_at is null and c.expires_at > now();
+$$;
+
+create or replace function public.answer_claim(claim_id uuid, yes boolean)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  c guest_claims;
+  mid uuid;
+begin
+  select * into c from guest_claims where id = claim_id and for_user = auth.uid() for update;
+  if not found then raise exception 'Request not found.'; end if;
+  perform check_claim(c);
+  if yes then
+    if not exists (select 1 from league_users where league_id = c.league_id
+                   and user_id = c.for_user and status = 'member') then
+      raise exception 'You are no longer in this club.';
+    end if;
+    mid := do_merge(c.player_id, self_player(c.for_user), c.league_id, c.created_by, false);
+  end if;
+  update guest_claims set closed_at = now(), merge_id = mid where id = c.id;
+  return mid;
+end; $$;
+
+create or replace function public.merge_guests(lid uuid, from_id uuid, to_id uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from players where id = to_id and user_id is not null) then
+    raise exception 'Merging into an account needs their approval. Send a request instead.';
+  end if;
+  perform check_guest(lid, from_id);
+  perform check_guest(lid, to_id);
+  return do_merge(from_id, to_id, lid, auth.uid(), false);
+end; $$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['check_guest(uuid,uuid)', 'self_player(uuid)', 'check_claim(guest_claims)'] loop
+    execute format('revoke execute on function public.%s from public, anon, authenticated', f);
+  end loop;
+  foreach f in array array['create_claim(uuid,uuid,uuid)', 'claim_guest(text)', 'my_claims()',
+                           'answer_claim(uuid,boolean)', 'merge_guests(uuid,uuid,uuid)'] loop
+    execute format('revoke execute on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;
+grant execute on function public.claim_info(text) to anon, authenticated;
