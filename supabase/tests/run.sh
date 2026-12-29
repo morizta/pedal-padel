@@ -16,5 +16,6 @@ run "$here/../schema.sql" # harus aman dijalankan ulang
 run "$here/divisions.sql"
 run "$here/sessions.sql"
 run "$here/people.sql"
+run "$here/league-pages.sql"
 run "$here/../schema.sql" # ...juga saat sudah ada event terkunci
 echo "SQL tests: OK"

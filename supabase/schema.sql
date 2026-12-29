@@ -584,6 +584,14 @@ begin
             or public.is_superadmin(auth.uid())) then
       raise exception 'Only league admins can start a division session.';
     end if;
+    -- Sesi divisi (tanpa stage) tidak terikat putaran: bebas jumlah dan waktunya.
+    if new.stage is null then
+      if not exists (select 1 from league_divisions
+                     where id = new.division_id and league_id = new.league_id) then
+        raise exception 'This division is not part of the league. Reload and try again.';
+      end if;
+      return new;
+    end if;
     -- "for share" menunggu confirm_stage yang sedang berjalan.
     perform 1 from leagues l
       join league_divisions d on d.league_id = l.id
@@ -623,6 +631,31 @@ end; $$;
 drop trigger if exists guard_division_member on public.league_members;
 create trigger guard_division_member before insert or update or delete on public.league_members
   for each row execute procedure public.guard_division_member();
+
+-- Riwayat naik/turun. Nama disalin supaya tetap terbaca setelah divisi atau
+-- pemainnya dihapus. Hanya confirm_stage yang mengisi; superadmin boleh
+-- mengubah supaya merge tamu memindahkan riwayat ke akunnya.
+create table if not exists public.league_moves (
+  id                uuid primary key default gen_random_uuid(),
+  league_id         uuid not null references public.leagues on delete cascade,
+  stage             int  not null,
+  player_id         uuid references public.players on delete set null,
+  from_division_id  uuid references public.league_divisions on delete set null,
+  to_division_id    uuid references public.league_divisions on delete set null,
+  direction         text not null check (direction in ('up', 'down')),
+  player_name       text not null,
+  from_name         text not null,
+  to_name           text not null,
+  created_at        timestamptz not null default now(),
+  created_by        uuid references auth.users on delete set null
+);
+create index if not exists league_moves_league_idx on public.league_moves (league_id, stage);
+alter table public.league_moves enable row level security;
+drop policy if exists moves_read on public.league_moves;
+create policy moves_read on public.league_moves for select using (true);
+drop policy if exists sa_all_moves on public.league_moves;
+create policy sa_all_moves on public.league_moves for all
+  using (public.is_superadmin(auth.uid())) with check (public.is_superadmin(auth.uid()));
 
 -- Terapkan naik/turun satu putaran secara atomik. moves =
 -- [{"player_id": uuid, "to_division_id": uuid}]. Mengembalikan putaran baru.
@@ -697,6 +730,17 @@ begin
   ) then
     raise exception 'The number of players moving up and down must match the league setting.';
   end if;
+
+  insert into league_moves (league_id, stage, player_id, from_division_id, to_division_id,
+                            direction, player_name, from_name, to_name, created_by)
+    select lid, cur, p.id, f.id, t.id,
+           case when t.level < f.level then 'up' else 'down' end,
+           p.display_name, f.name, t.name, auth.uid()
+    from jsonb_to_recordset(moves) as m(player_id uuid, to_division_id uuid)
+    join league_members lm on lm.league_id = lid and lm.player_id = m.player_id
+    join players p on p.id = m.player_id
+    join league_divisions f on f.id = lm.division_id
+    join league_divisions t on t.id = m.to_division_id;
 
   -- Putaran maju dulu: guard_division_member membekukan putaran yang punya event.
   update leagues set current_stage = cur + 1 where id = lid;
