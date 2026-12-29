@@ -1,7 +1,7 @@
 /** Kalimat dan tujuan tiap notifikasi. Murni (teruji di notices.test.ts). */
 import type { Notice } from "./db";
-import { whenLabel } from "./home";
-import type { View } from "./routes";
+import { whenLabel } from "./when";
+import type { View } from "./paths";
 
 export const badge = (n: number): string => (n > 9 ? "9+" : n > 0 ? String(n) : "");
 
@@ -31,6 +31,12 @@ export function noticeText(
         note: when,
         icon: "location_on",
       };
+    case "reminder": {
+      const time = when?.split(", ")[1];
+      return { title: `${name} starts ${time ? `at ${time}` : "soon"}`, note: place, icon: "alarm" };
+    }
+    case "test":
+      return { title: "Phone notifications work", note: null, icon: "check_circle" };
     case "removed":
       return { title: `You were removed from ${name}`, note: join(when, place), icon: "person_remove" };
     case "cancelled":
@@ -86,6 +92,7 @@ export function noticeView({ kind, eventId, leagueId }: Notice): View | null {
     case "cancelled":
     case "new_session":
     case "finished":
+    case "reminder":
       return eventId ? { t: "session", id: eventId } : null;
     default:
       return null;

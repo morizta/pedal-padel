@@ -23,6 +23,8 @@ it.each([
   ["claim", { club: "Senayan", guest: "Budi" }, 'Is "Budi" you?', "Senayan"],
   ["moved", { club: "Senayan", direction: "up", to: "Upper" }, "You moved up to Upper", "Senayan"],
   ["moved", { club: "Senayan", direction: "down", to: "Lower" }, "You moved down to Lower", "Senayan"],
+  ["reminder", { ...s, start_at: at(30, 19) }, "Friday Night starts at 19:00", "GOR"],
+  ["test", {}, "Phone notifications work", null],
   ["baru", {}, "Something changed", null],
 ])("%s", (kind, data, title, note) => {
   expect(noticeText(n(kind, data), now)).toMatchObject({ title, note });
@@ -30,14 +32,14 @@ it.each([
 
 it("data tidak lengkap tetap berupa kalimat", () => {
   for (const kind of ["spot", "changed", "removed", "cancelled", "new_session", "finished",
-    "join_request", "accepted", "claim", "moved"]) {
+    "join_request", "accepted", "claim", "moved", "reminder"]) {
     const { title, note } = noticeText(n(kind, { start_at: "ngawur", name: null }), now);
     expect(`${title} ${note ?? ""}`).not.toMatch(/undefined|null|NaN|Invalid/);
   }
 });
 
 it("membuka halaman yang tepat", () => {
-  for (const k of ["spot", "changed", "removed", "cancelled", "new_session", "finished"])
+  for (const k of ["spot", "changed", "removed", "cancelled", "new_session", "finished", "reminder"])
     expect(noticeView(n(k))).toEqual({ t: "session", id: "S" });
   expect(noticeView(n("join_request"))).toEqual({ t: "league", id: "L", tab: "people" });
   expect(noticeView(n("accepted"))).toEqual({ t: "league", id: "L" });

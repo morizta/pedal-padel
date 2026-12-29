@@ -24,6 +24,7 @@ import { StartPlan } from "./new-session";
 import { GenderButtons } from "./people-panel";
 import { mapUrl, myPlace, planAction, planTimeRange, spotsLabel, spotsLeft, waitNote } from "./plan";
 import { EditPlan } from "./plan-form";
+import { TellMe } from "./push-card";
 import type { View } from "./routes";
 import { isMixFormat } from "./session";
 import {
@@ -338,6 +339,7 @@ export function PlanScreen({
         <div className="sticky bottom-20 z-10 space-y-2 rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-3 shadow-lg md:bottom-4">
           {note && <p role="status" className="text-sm font-semibold">{note}</p>}
           {problem && <p role="alert" className="text-sm text-error">{problem}</p>}
+          {uid && place !== "out" && <TellMe uid={uid} />}
           {action === "start" ? (
             <>
               {e.playerIds.length < 4 && (

@@ -5,6 +5,7 @@
  * NAMA pemain (disnapshot di event.player_names) supaya logika/standings tak
  * berubah; player_ids disimpan untuk relasi & history.
  */
+import { FunctionsHttpError } from "@supabase/supabase-js";
 import { playerMatch, type PlayerMatch, type Ranked, type ResultRow } from "./ranking";
 import {
   type MatchResult,
@@ -1799,5 +1800,45 @@ export async function countUnread(): Promise<number> {
 
 export async function readNotices(ids: string[]): Promise<void> {
   const { error } = await db().rpc("read_notifications", { ids });
+  if (error) throw error;
+}
+
+/* ---------- Notifikasi HP ---------- */
+
+/** Kunci pengirim; null = belum dipasang di server. */
+export async function pushKey(): Promise<string | null> {
+  const { data, error } = await db().rpc("push_key");
+  if (error) throw error;
+  return data;
+}
+
+export async function savePush(endpoint: string, p256dh: string, auth: string, off: string[]): Promise<void> {
+  const { error } = await db().rpc("save_push", { endpoint, p256dh, auth, off });
+  if (error) throw error;
+}
+
+export async function dropPush(endpoint: string): Promise<void> {
+  const { error } = await db().rpc("drop_push", { endpoint });
+  if (error) throw error;
+}
+
+/** Superadmin: beri tahu database alamat fungsinya, lalu jalankan sekali supaya kuncinya dibuat. */
+export async function setupPush(): Promise<void> {
+  const { error } = await db().rpc("setup_push", {
+    url: import.meta.env.VITE_SUPABASE_URL,
+    anon_key: import.meta.env.VITE_SUPABASE_ANON_KEY,
+  });
+  if (error) throw error;
+  const { error: failed } = await db().functions.invoke("push", { body: {} });
+  if (failed)
+    throw new Error(
+      failed instanceof FunctionsHttpError && failed.context.status !== 404
+        ? 'The "push" function failed. See its logs in Supabase.'
+        : 'Couldn\'t reach the "push" function. Deploy it in Supabase first, then try again.'
+    );
+}
+
+export async function testPush(): Promise<void> {
+  const { error } = await db().rpc("push_test");
   if (error) throw error;
 }

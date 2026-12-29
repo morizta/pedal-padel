@@ -2,6 +2,9 @@
 import type { DbEvent } from "./db";
 import { openPlans } from "./plan";
 import { eventStatus } from "./ui";
+import { dayName } from "./when";
+
+export { whenLabel } from "./when";
 
 export type HomeEvent = Pick<
   DbEvent,
@@ -46,29 +49,6 @@ export function homeSessions<E extends HomeEvent>(
     .sort((a, b) => a.startAt! - b.startAt!);
   const [next = null, ...later] = [...live, ...soon];
   return { next, later, state: live.length ? "live" : soon.length ? "upcoming" : "none" };
-}
-
-/** Selisih tanggal lokal, bukan selisih 24 jam. */
-function daysAway(t: number, now: number): number {
-  const day = (x: number) => new Date(x).setHours(0, 0, 0, 0);
-  return Math.round((day(t) - day(now)) / DAY);
-}
-
-function dayName(t: number, now: number): string {
-  const d = daysAway(t, now);
-  if (d === 0) return "today";
-  if (d === 1) return "tomorrow";
-  return new Date(t).toLocaleDateString(
-    "en-GB",
-    d > 1 && d < 7 ? { weekday: "long" } : { day: "numeric", month: "short" }
-  );
-}
-
-/** "Tomorrow, 19:00" */
-export function whenLabel(t: number, now: number): string {
-  const d = dayName(t, now);
-  const time = new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return `${d[0]!.toUpperCase()}${d.slice(1)}, ${time}`;
 }
 
 /** `playing` false = saya membuat sesinya tetapi tidak ikut main. */

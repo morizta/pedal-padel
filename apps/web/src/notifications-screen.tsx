@@ -35,6 +35,10 @@ export function Bell({ uid, view, onOpen }: { uid: string; view: View; onOpen: (
   }, [uid, view]);
   // Di halamannya sendiri semuanya sedang ditandai sudah dibaca.
   const n = !here && unread?.uid === uid ? unread.n : 0;
+  useEffect(() => {
+    // Angka di ikon Home Screen, bila HP-nya mendukung.
+    if (here || unread) void navigator.setAppBadge?.(n).catch(() => {});
+  }, [n, here, unread]);
   return (
     <button
       onClick={onOpen}

@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase, supabaseEnabled } from "./supabase";
 import { isUsernameTaken } from "./db";
+import { turnOff } from "./push";
 
 export interface AuthState {
   user: User | null;
@@ -79,6 +80,8 @@ export async function signInWithGoogle() {
 }
 
 export async function signOut() {
+  // HP ini berhenti menerima kabar akun ini; server yang lambat tidak menahan orang keluar.
+  await Promise.race([turnOff().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
   await supabase?.auth.signOut();
 }
 

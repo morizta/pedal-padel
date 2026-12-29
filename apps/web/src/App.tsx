@@ -39,6 +39,9 @@ import {
   Modal,
 } from "./ui";
 import { NewSessionScreen } from "./new-session";
+import { PushCard, PushSetup } from "./push-card";
+import { forget, resync } from "./push";
+import { supabase } from "./supabase";
 import { checkGuest } from "./people-panel";
 import {
   adminListPlayers,
@@ -112,6 +115,29 @@ export function App() {
   useEffect(() => {
     if (user) void ensureSelfPlayer(displayName(user));
   }, [user]);
+
+  // Alamat push HP ini bisa berganti; simpan yang terbaru untuk akun ini.
+  useEffect(() => {
+    if (user?.id) void resync().catch(() => {}); // dicoba lagi saat aplikasi dibuka berikutnya
+  }, [user?.id]);
+  // Keluar dari tab lain, atau sesi masuknya berakhir.
+  useEffect(() => {
+    const sub = supabase?.auth.onAuthStateChange(
+      (e) => e === "SIGNED_OUT" && void forget().catch(() => {})
+    ).data.subscription;
+    return () => sub?.unsubscribe();
+  }, []);
+  // Notifikasi diketuk selagi aplikasi terbuka; lewat `go` supaya skor yang belum tersimpan ditanyakan.
+  useEffect(() => {
+    const sw = navigator.serviceWorker;
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type !== "open") return;
+      const { pathname, search } = new URL(e.data.path, window.location.origin);
+      void go(pathToView(pathname, search));
+    };
+    sw?.addEventListener("message", onMessage);
+    return () => sw?.removeEventListener("message", onMessage);
+  }, [go]);
 
   // Kembali dari login (Google dan email mendarat di Home) ke link yang tadi dibuka.
   useEffect(() => {
@@ -702,6 +728,8 @@ function AdminPanel({
           Centralized moderation — all clubs & sessions on the platform.
         </p>
       </div>
+
+      <PushSetup />
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {stats.map((s) => (
@@ -1409,6 +1437,8 @@ function ProfileScreen({
       </section>
       </div>
       </div>
+
+      {user && <PushCard uid={user.id} />}
 
       {isSA.data && (
         <button
