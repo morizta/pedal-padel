@@ -1,6 +1,6 @@
 # Tahap 3: tamu dan merge
 
-Status: menunggu persetujuan. Arah produk: [PRODUCT.md](../../../PRODUCT.md).
+Status: disetujui 30 Desember 2026. Arah produk: [PRODUCT.md](../../../PRODUCT.md).
 Acuan tampilan: [mockup SICOPA](2026-12-29-sicopa-produk-mockup.html), skenario "Is this you?".
 
 ## Tujuan
@@ -46,12 +46,12 @@ Superadmin tetap bisa menggabungkan langsung.
 ## Kapan ditolak
 
 - Tamu dan akun pernah ada di **sesi yang sama**. Berarti dua orang berbeda, dan sesinya disebutkan.
-- Matchday sedang berjalan dan penggabungan akan mengubah susunan divisi. Bisa dicoba lagi setelah promosi dikonfirmasi.
+- Matchday sedang berjalan dan tamu serta akun sama-sama sudah punya divisi di club itu. Kalau akunnya belum punya divisi, ia mengambil tempat tamunya dan susunannya tidak berubah, jadi tetap boleh. Bisa dicoba lagi setelah promosi dikonfirmasi.
 - Tamunya sudah digabung, atau link sudah dipakai atau kedaluwarsa. Pesannya menyebut yang mana.
 
 ## Pembatalan
 
-**Undo** mengembalikan tamu, sesinya, tempatnya di club, dan riwayat naik/turunnya persis seperti sebelum digabung. Sesi yang dimainkan sesudahnya tetap milik akun.
+**Undo** mengembalikan tamu, sesinya, tempatnya di club, dan riwayat naik/turunnya persis seperti sebelum digabung. Kalau sesudah itu akunnya sudah pindah divisi, tamu mendapat tempat yang sekarang. Sesi yang dimainkan sesudahnya tetap milik akun.
 
 - Yang boleh: pemilik akun, orang yang memulai penggabungan, admin club itu, dan superadmin.
 - Tidak ada batas waktu.
