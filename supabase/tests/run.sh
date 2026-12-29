@@ -14,5 +14,6 @@ run "$here/stubs.sql"
 run "$here/../schema.sql"
 run "$here/../schema.sql" # harus aman dijalankan ulang
 run "$here/divisions.sql"
+run "$here/sessions.sql"
 run "$here/../schema.sql" # ...juga saat sudah ada event terkunci
 echo "SQL tests: OK"

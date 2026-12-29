@@ -626,7 +626,10 @@ create trigger guard_division_member before insert or update or delete on public
 
 -- Terapkan naik/turun satu putaran secara atomik. moves =
 -- [{"player_id": uuid, "to_division_id": uuid}]. Mengembalikan putaran baru.
-create or replace function public.confirm_stage(lid uuid, expected_stage int, moves jsonb)
+-- seen = {"<id sesi>": "<updated_at>"} yang dilihat admin saat review.
+drop function if exists public.confirm_stage(uuid, int, jsonb);
+create or replace function public.confirm_stage(
+  lid uuid, expected_stage int, moves jsonb, seen jsonb)
 returns int language plpgsql security definer set search_path = public as $$
 declare cur int;
 begin
@@ -649,6 +652,12 @@ begin
       where e.division_id = d.id and e.stage = cur and e.status = 'finished')
   ) then
     raise exception 'Every division must finish its session first.';
+  end if;
+  if exists (
+    select 1 from events e where e.league_id = lid and e.stage = cur
+      and (seen ->> e.id::text)::timestamptz is distinct from e.updated_at
+  ) then
+    raise exception 'Results changed. Please review again.' using errcode = 'PT409';
   end if;
 
   if (select count(*) <> count(distinct player_id)
@@ -696,5 +705,93 @@ begin
     where lm.league_id = lid and lm.player_id = m.player_id;
   return cur + 1;
 end; $$;
-revoke execute on function public.confirm_stage(uuid, int, jsonb) from public;
-grant execute on function public.confirm_stage(uuid, int, jsonb) to authenticated;
+revoke execute on function public.confirm_stage(uuid, int, jsonb, jsonb) from public;
+grant execute on function public.confirm_stage(uuid, int, jsonb, jsonb) to authenticated;
+
+-- ────────────────────────────────────────────────────────────────────
+-- 9. Skor & ronde. Skor disimpan per match supaya dua pencatat tidak saling
+--    menimpa; rounds_version mencegah skor menempel ke jadwal yang sudah
+--    berubah. PT409 = bentrok, aplikasi memuat ulang sesi.
+-- ────────────────────────────────────────────────────────────────────
+alter table public.events
+  add column if not exists rounds_version int not null default 0;
+
+-- Trigger berjalan menurut abjad: nama ini setelah guard_stage_event, supaya
+-- putaran yang dikonfirmasi tetap memberi pesan "locked".
+create or replace function public.guard_stage_results()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  new.rounds_version := old.rounds_version
+    + (new.rounds is distinct from old.rounds)::int;
+  if old.status = 'finished' and new.status = 'finished'
+     and (new.scores, new.rounds, new.teams)
+         is distinct from (old.scores, old.rounds, old.teams)
+     -- Merge tamu selalu ikut mengganti player_ids.
+     and new.player_ids is not distinct from old.player_ids
+  then
+    raise exception 'This session is finished. Reopen it to change scores.'
+      using errcode = 'PT409';
+  end if;
+  return new;
+end; $$;
+drop trigger if exists guard_stage_results on public.events;
+create trigger guard_stage_results before update on public.events
+  for each row execute procedure public.guard_stage_results();
+
+-- Simpan skor yang disentuh dan (opsional) jadwal baru dalam satu transaksi.
+-- Security invoker: hak ubah tetap ditentukan RLS events.
+create or replace function public.save_session(
+  eid uuid, version int, changed jsonb, removed text[],
+  new_rounds jsonb default null, new_teams jsonb default null)
+returns jsonb language plpgsql set search_path = public as $$
+declare
+  ev events;
+  sc jsonb;
+begin
+  select * into ev from events where id = eid for update;
+  if not found then
+    raise exception 'You no longer have access to edit this session.';
+  end if;
+  if ev.rounds_version is distinct from version then
+    raise exception 'The schedule changed on another device.' using errcode = 'PT409';
+  end if;
+
+  sc := ev.scores - coalesce(removed, '{}');
+
+  if new_rounds is not null then
+    -- Skor milik ronde lama yang tidak ada lagi dalam bentuk identik.
+    if exists (
+      select 1 from jsonb_array_elements(ev.rounds) o, jsonb_each(sc) s
+      where split_part(s.key, '-', 1) = o ->> 'index'
+        and not exists (select 1 from jsonb_array_elements(new_rounds) n where n = o)
+        and (s.value ->> 'a')::numeric + (s.value ->> 'b')::numeric > 0
+    ) then
+      raise exception 'A round with scores cannot change.' using errcode = 'PT409';
+    end if;
+    sc := sc - coalesce((
+      select array_agg(s.key) from jsonb_array_elements(ev.rounds) o, jsonb_each(sc) s
+      where split_part(s.key, '-', 1) = o ->> 'index'
+        and not exists (select 1 from jsonb_array_elements(new_rounds) n where n = o)
+    ), '{}');
+  end if;
+
+  if exists (
+    select 1 from jsonb_object_keys(coalesce(changed, '{}')) k
+    where not exists (
+      select 1 from jsonb_array_elements(coalesce(new_rounds, ev.rounds)) r,
+                    jsonb_array_elements(r -> 'matches') m
+      where k = (r ->> 'index') || '-' || (m ->> 'court'))
+  ) then
+    raise exception 'Unknown match.';
+  end if;
+
+  update events set
+    scores = sc || coalesce(changed, '{}'),
+    rounds = coalesce(new_rounds, rounds),
+    teams = coalesce(new_teams, teams)
+  where id = eid
+  returning * into ev;
+  return jsonb_build_object('version', ev.rounds_version, 'scores', ev.scores);
+end; $$;
+revoke execute on function public.save_session(uuid, int, jsonb, text[], jsonb, jsonb) from public;
+grant execute on function public.save_session(uuid, int, jsonb, text[], jsonb, jsonb) to authenticated;

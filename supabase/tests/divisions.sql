@@ -41,6 +41,10 @@ insert into league_members (league_id, player_id, division_id)
   select u(10), u(100 + n), u(21 + (n - 1) / 3) from generate_series(1, 9) n;
 insert into league_members (league_id, player_id, division_id) values (u(11), u(110), u(29));
 
+-- Waktu ubah tiap sesi, seperti yang dilihat admin saat review.
+create function seen() returns jsonb language sql as
+  $$ select coalesce(jsonb_object_agg(id, updated_at), '{}') from events where league_id = u(10) $$;
+
 create function add_event(eid int, d int, st int, p int[]) returns void language sql as $$
   insert into events (id, league_id, owner_id, name, format, courts, scoring, status,
                       division_id, stage, player_ids)
@@ -51,7 +55,7 @@ select login(1);
 
 do $$
 declare ok jsonb := mv(103,22, 104,21, 106,23, 107,22);
-        call text := 'select confirm_stage(u(10), 1, %L)';
+        call text := 'select confirm_stage(u(10), 1, %L, seen())';
 begin
   -- Insert event tidak sah
   perform rejects('select add_event(39, 21, 2, array[101])', 'matchday');
@@ -74,7 +78,7 @@ begin
   perform rejects(format(call, mv(103,22, 104,21, 104,23, 107,22)), 'twice');
   perform rejects(format(call, mv(103,22, 104,21)), 'number');
   perform rejects(format(call, mv(103,22, 102,22, 104,21, 105,21, 106,23, 107,22)), 'number');
-  perform rejects('select confirm_stage(u(10), 1, null)', 'number');
+  perform rejects('select confirm_stage(u(10), 1, null, seen())', 'number');
 
   perform login(2);
   perform rejects(format(call, ok), 'admin');
@@ -85,7 +89,12 @@ begin
   assert (select current_stage from leagues where id = u(10)) = 1, 'penolakan tak boleh mengubah putaran';
   assert div_of(103) = u(21), 'penolakan tak boleh memindahkan pemain';
 
-  assert confirm_stage(u(10), 1, ok) = 2, 'mengembalikan putaran baru';
+  perform rejects(format('select confirm_stage(u(10), 1, %L, %L)', ok, seen() - u(32)::text), 'results changed');
+  perform rejects(format('select confirm_stage(u(10), 1, %L, %L)', ok,
+    seen() || jsonb_build_object(u(32), now() - interval '1 second')), 'results changed');
+  perform rejects(format('select confirm_stage(u(10), 1, %L, null)', ok), 'results changed');
+
+  assert confirm_stage(u(10), 1, ok, seen()) = 2, 'mengembalikan putaran baru';
   assert (select current_stage from leagues where id = u(10)) = 2;
   assert div_of(103) = u(22) and div_of(104) = u(21), 'batas U/M';
   assert div_of(106) = u(23) and div_of(107) = u(22), 'batas M/L';
@@ -153,7 +162,7 @@ do $$ begin
 end $$;
 do $$ begin
   perform login(3);
-  assert confirm_stage(u(10), 2, mv(101,22, 103,21, 105,23, 106,22)) = 3;
+  assert confirm_stage(u(10), 2, mv(101,22, 103,21, 105,23, 106,22), seen()) = 3;
 end $$;
 
 -- RLS

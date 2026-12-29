@@ -6,6 +6,7 @@ import {
   createDivision,
   deleteDivision,
   getLeague,
+  isConflict,
   listEvents,
   placeablePlayers,
   placePlayer,
@@ -547,24 +548,36 @@ function ReviewStage({
     );
     if (!ok) return;
     setBusy(true);
+    const refetch = async () => {
+      const [l, e] = await Promise.all([getLeague(league.id), listEvents(league.id)]);
+      if (!l) throw new Error("League not found.");
+      return { league: l, events: e };
+    };
+    const reviewAgain = (fresh: { league: League; events: DbEvent[] }) => {
+      onChanged();
+      void alertDialog("Results changed. Please review again.", {
+        title: "Review again",
+      });
+      if (!stageReady(fresh.league, fresh.events)) return onClose();
+      setEdited(null);
+      setData(fresh);
+      setBusy(false);
+    };
     try {
-      const [freshLeague, freshEvents] = await Promise.all([
-        getLeague(league.id),
-        listEvents(league.id),
-      ]);
-      if (!freshLeague) throw new Error("League not found.");
-      if (stageKey(freshLeague, freshEvents) !== stageKey(league, events)) {
-        onChanged();
-        void alertDialog("Results changed. Please review again.", {
-          title: "Review again",
-        });
-        if (!stageReady(freshLeague, freshEvents)) return onClose();
-        setEdited(null);
-        setData({ league: freshLeague, events: freshEvents });
-        setBusy(false);
-        return;
+      const fresh = await refetch();
+      if (stageKey(fresh.league, fresh.events) !== stageKey(league, events))
+        return reviewAgain(fresh);
+      try {
+        await confirmStage(
+          league.id,
+          league.currentStage,
+          movesFrom(plan, picks),
+          fresh.events
+        );
+      } catch (e) {
+        if (!isConflict(e)) throw e;
+        return reviewAgain(await refetch());
       }
-      await confirmStage(league.id, league.currentStage, movesFrom(plan, picks));
       onChanged();
       onClose();
     } catch (e) {

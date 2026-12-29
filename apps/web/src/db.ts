@@ -740,10 +740,15 @@ export async function placePlayer(
 }
 
 /** Terapkan naik/turun putaran `stage` (atomik; ditolak bila sudah dikonfirmasi). */
+/** Data di server sudah berubah sejak dimuat → muat ulang, jangan coba lagi. */
+export const isConflict = (e: unknown): boolean =>
+  (e as { code?: unknown } | null)?.code === "PT409";
+
 export async function confirmStage(
   leagueId: string,
   stage: number,
-  moves: { playerId: string; toDivisionId: string }[]
+  moves: { playerId: string; toDivisionId: string }[],
+  reviewed: DbEvent[]
 ): Promise<void> {
   const { error } = await db().rpc("confirm_stage", {
     lid: leagueId,
@@ -752,6 +757,7 @@ export async function confirmStage(
       player_id: m.playerId,
       to_division_id: m.toDivisionId,
     })),
+    seen: Object.fromEntries(reviewed.map((e) => [e.id, e.updatedAt])),
   });
   if (error) throw error;
 }
@@ -1041,12 +1047,16 @@ export interface DbEvent {
   /** Event divisi: divisi & putarannya. null = event biasa. */
   divisionId: string | null;
   stage: number | null;
+  /** Naik tiap jadwal berubah; dikirim balik saat menyimpan. */
+  roundsVersion: number;
+  /** Teks asli server (mikrodetik): jangan lewat Date. */
+  updatedAt: string;
   /** Putarannya sudah dikonfirmasi → hasil terkunci permanen. */
   locked: boolean;
 }
 
 const EVENT_COLS =
-  "id,league_id,owner_id,name,format,courts,scoring,randomize_start,status,visibility,description,notes,photo_url,start_at,standings_sort,tiebreak,compensate,player_ids,player_names,teams,rounds,scores,created_at,division_id,stage,leagues!events_league_id_fkey(current_stage)";
+  "id,league_id,owner_id,name,format,courts,scoring,randomize_start,status,visibility,description,notes,photo_url,start_at,standings_sort,tiebreak,compensate,player_ids,player_names,teams,rounds,scores,created_at,updated_at,rounds_version,division_id,stage,leagues!events_league_id_fkey(current_stage)";
 
 function mapEvent(r: any): DbEvent {
   return {
@@ -1075,6 +1085,8 @@ function mapEvent(r: any): DbEvent {
     createdAt: Date.parse(r.created_at),
     divisionId: r.division_id ?? null,
     stage: r.stage ?? null,
+    roundsVersion: r.rounds_version,
+    updatedAt: r.updated_at,
     locked: r.stage != null && !!r.leagues && r.stage < r.leagues.current_stage,
   };
 }
