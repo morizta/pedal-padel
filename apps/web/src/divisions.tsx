@@ -11,6 +11,7 @@ import {
   playersByIds,
   reorderDivisions,
   updateDivision,
+  updateLeague,
   type DbEvent,
   type Division,
   type League,
@@ -28,6 +29,14 @@ import {
   tierLabel,
   type Picks,
 } from "./stage";
+import {
+  FormatPicker,
+  RankingFields,
+  RulesSummary,
+  ScoringFields,
+} from "./match-fields";
+import type { MatchRules } from "./match-rules";
+import { isTeamFormat } from "./session";
 import { errMsg, Modal, Stepper } from "./ui";
 import { useAsync } from "./useAsync";
 
@@ -206,6 +215,7 @@ function ManageDivisions({
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   // Ketukan langsung tampil; penyimpanan antre berurutan di belakang.
+  const [rules, setRules] = useState(league.matchRules);
   const [swaps, setSwaps] = useState<Record<string, number>>({});
   const queue = useRef<Promise<void>>(Promise.resolve());
   const pending = useRef(0);
@@ -217,6 +227,7 @@ function ManageDivisions({
       } catch (e) {
         // Kembali ke data server; perubahan yang gagal tidak boleh tampak tersimpan.
         setSwaps({});
+        setRules(league.matchRules);
         void fail(e);
       }
       if (--pending.current === 0) onChanged();
@@ -230,6 +241,12 @@ function ManageDivisions({
     await save(fn);
     setSwaps({});
     setBusy(false);
+  }
+
+  function changeRules(patch: Partial<MatchRules>) {
+    const next = { ...rules, ...patch };
+    setRules(next);
+    void save(() => updateLeague(league.id, { matchRules: next }));
   }
 
   async function add() {
@@ -258,8 +275,8 @@ function ManageDivisions({
     >
       {locked && (
         <p className="rounded-xl bg-surface-container-low px-3 py-2 text-xs text-on-surface-variant">
-          Matchday {league.currentStage} has started, so division order and players
-          can't change until you confirm promotion.
+          Matchday {league.currentStage} has started, so division order, players and
+          rules can't change until you confirm promotion.
         </p>
       )}
 
@@ -390,6 +407,36 @@ function ManageDivisions({
           <button onClick={onPlacePlayers} className={`${outlineBtn} min-h-11 w-full`}>
             Place players
           </button>
+        </section>
+      )}
+      {divisions.length > 0 && (
+        <section className="space-y-3">
+          <div>
+            <h4 className="font-display font-bold">Matchday rules</h4>
+            <p className="text-xs text-on-surface-variant">
+              Every division plays by the same rules, so points compare fairly.
+            </p>
+          </div>
+          {locked ? (
+            <RulesSummary rules={rules} />
+          ) : (
+            <>
+              <FormatPicker
+                value={rules.format}
+                onChange={(format) => changeRules({ format })}
+              />
+              {isTeamFormat(rules.format) && (
+                <p className="text-sm text-elo-bronze">
+                  Partners always finish level, so promotion ties are common.
+                </p>
+              )}
+              <ScoringFields
+                value={rules.scoring}
+                onChange={(scoring) => changeRules({ scoring })}
+              />
+              <RankingFields value={rules} onChange={changeRules} />
+            </>
+          )}
         </section>
       )}
     </Modal>

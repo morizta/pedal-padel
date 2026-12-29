@@ -13,6 +13,7 @@ import {
   type Standing,
 } from "@pedal/engine";
 import type { Format, ScoringConfig, Scores } from "./session";
+import { DEFAULT_RULES, type MatchRules } from "./match-rules";
 import { mergePeople, type Person } from "./people";
 import { resolveNames } from "./standings-by-id";
 import { scorePatch, type ScoreDraft } from "./scores";
@@ -462,10 +463,12 @@ export interface League {
   divisions: Division[];
   /** Putaran divisi yang sedang berjalan (mulai 1). */
   currentStage: number;
+  /** Aturan semua sesi Matchday, supaya poin antar divisi sebanding. */
+  matchRules: MatchRules;
 }
 
 const LEAGUE_COLS =
-  "id,name,description,notes,photo_url,created_at,visibility,join_code,current_stage,league_members(player_id,division_id),league_divisions!league_divisions_league_id_fkey(id,name,level,swap_down)";
+  "id,name,description,notes,photo_url,created_at,visibility,join_code,current_stage,match_rules,league_members(player_id,division_id),league_divisions!league_divisions_league_id_fkey(id,name,level,swap_down)";
 
 function mapLeague(r: any, myRole: League["myRole"] = null): League {
   return {
@@ -491,6 +494,7 @@ function mapLeague(r: any, myRole: League["myRole"] = null): League {
       }))
       .sort((a: Division, b: Division) => a.level - b.level),
     currentStage: r.current_stage ?? 1,
+    matchRules: { ...DEFAULT_RULES, ...r.match_rules },
   };
 }
 
@@ -575,6 +579,7 @@ export interface LeaguePatch {
   notes?: string | null;
   photoUrl?: string | null;
   visibility?: "private" | "public";
+  matchRules?: MatchRules;
 }
 
 /** Edit pengaturan liga (admin/owner; ditegakkan RLS leagues_update). */
@@ -589,6 +594,7 @@ export async function updateLeague(
     row.description = patch.description?.trim() || null;
   if (patch.notes !== undefined) row.notes = patch.notes?.trim() || null;
   if (patch.photoUrl !== undefined) row.photo_url = patch.photoUrl || null;
+  if (patch.matchRules !== undefined) row.match_rules = patch.matchRules;
   if (patch.visibility !== undefined) {
     row.visibility = patch.visibility;
     if (patch.visibility === "public") {
