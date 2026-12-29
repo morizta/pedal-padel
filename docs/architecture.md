@@ -40,6 +40,7 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 | `apps/web/src/people-panel.tsx`, `people.ts` | People: akun + tamu dalam satu daftar, penempatan divisi, ganti nama, gender |
 | `apps/web/src/new-session.tsx` | Memulai sesi: jenis sesi (liga berdivisi), siapa yang main, lalu aturan pertandingan |
 | `apps/web/src/match-rules.ts`, `match-fields.tsx` | Aturan pertandingan: bawaan, syarat mulai, dan isiannya |
+| `apps/web/src/replace.ts`, `replace-player.tsx` | Ganti pemain di tengah sesi: pratinjau, giliran istirahat, siapa yang main sebagian |
 | `apps/web/src/divisions.tsx` | Status Matchday tiap divisi, pengaturan divisi, review promosi/degradasi |
 | `apps/web/src/stage.ts`, `standings.ts`, `players.ts` | Logika murni yang teruji: satu putaran divisi, klasemen total per divisi, roster/merge pemain |
 | `apps/web/src/auth.tsx` | Auth (login/daftar) + konteks user |
@@ -64,6 +65,10 @@ Akses diatur per-baris lewat **Row Level Security**: baca **publik** (semua tabe
 ### Menyimpan skor
 
 Skor dan ronde disimpan lewat RPC `save_session`: hanya match yang disentuh yang dikirim, jadi beberapa admin bisa mencatat bersamaan. `events.rounds_version` naik tiap `rounds` berubah; simpanan dengan versi lama ditolak (`PT409`) dan layar memuat ulang. Ronde yang sudah punya skor tidak bisa diubah, dan sesi `finished` terkunci sampai dibuka lagi (trigger `guard_stage_results`). `updateEvent` hanya untuk status dan detail.
+
+Ganti pemain di tengah sesi lewat RPC `replace_player`: dalam satu transaksi, nama yang keluar ditukar di semua ronde **tanpa skor**, pengganti ditambahkan di akhir `player_ids`/`player_names`, dan yang keluar dicatat di `events.inactive_ids`. Pemain ke-k di `inactive_ids` digantikan oleh pemain ke-k dari akhir daftar (`subsOf` di `replace.ts`); dari situ ronde baru meneruskan giliran istirahatnya. Versi jadwal ikut naik, jadi layar lain memuat ulang. Format tim ditolak.
+
+Pemain **main sebagian** bila punya hasil tetapi tidak ikut (main atau istirahat) di semua ronde berskor (`partialIds`). Di batas naik/turun ia tidak diusulkan otomatis: admin memilih antara dia dan calon berikutnya (`openUp`/`openDown` di `planDivisionMoves`).
 
 ### Orang di liga
 

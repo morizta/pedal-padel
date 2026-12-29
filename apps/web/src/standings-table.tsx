@@ -33,13 +33,13 @@ export function StandingsTable({
           <th className="pb-2 pr-2">#</th>
           <th className="pb-2">PLAYER</th>
           <th className="pb-2 text-right">P</th>
-          <th className="pb-2 text-right" title="Wins-Losses-Ties">
+          <th className="pb-2 pl-1.5 text-right" title="Wins-Losses-Ties">
             W-L-T
           </th>
-          <th className="pb-2 text-right" title="Matches played">
+          <th className="pb-2 pl-1.5 text-right" title="Matches played">
             PLAYED
           </th>
-          <th className="pb-2 text-right" title="Point difference">
+          <th className="pb-2 pl-1.5 text-right" title="Point difference">
             DIFF
           </th>
         </tr>
@@ -85,13 +85,13 @@ export function StandingsTable({
                 </span>
               )}
             </td>
-            <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
+            <td className="whitespace-nowrap py-2 pl-1.5 text-right font-data-mono tabular-nums text-on-surface-variant">
               {s.wins}-{s.losses}-{s.ties}
             </td>
-            <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
+            <td className="whitespace-nowrap py-2 pl-1.5 text-right font-data-mono tabular-nums text-on-surface-variant">
               {s.played}
             </td>
-            <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
+            <td className="whitespace-nowrap py-2 pl-1.5 text-right font-data-mono tabular-nums text-on-surface-variant">
               {s.gamesDiff > 0 ? `+${s.gamesDiff}` : s.gamesDiff}
             </td>
           </tr>

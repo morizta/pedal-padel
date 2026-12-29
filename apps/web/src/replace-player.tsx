@@ -220,7 +220,7 @@ export function ReplacePlayer({
                         }
                         note={why}
                       />
-                      {event.stage !== null && p.divisionId !== event.divisionId && (
+                      {!why && event.stage !== null && p.divisionId !== event.divisionId && (
                         <span className="block text-xs text-elo-bronze">
                           Substitute, can't go up or down
                         </span>
