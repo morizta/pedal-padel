@@ -23,6 +23,7 @@ import {
   type Pair,
   type Round,
 } from "@pedal/engine";
+import { createAutosave, type SaveStatus } from "./autosave";
 import {
   duplicateName,
   duplicateNameMessage,
@@ -6617,27 +6618,96 @@ function SessionInner({
     () => onExit(event)
   );
 
-  // Persist perubahan ronde/skor/tim ke Supabase (debounce 600ms).
-  // Hanya organizer yang menulis — non-owner ditolak RLS, jadi tak perlu coba.
+  const [save, setSave] = useState<{ status: SaveStatus; error?: unknown }>({
+    status: "saved",
+  });
+  const [autosave] = useState(() =>
+    createAutosave(
+      (patch: Pick<DbEvent, "rounds" | "scores" | "teams">) =>
+        updateEvent(event.id, patch),
+      (status, error) => setSave({ status, error })
+    )
+  );
+
+  // Persist perubahan ronde/skor/tim ke Supabase. Yang masih persis sama dengan
+  // data termuat tidak ditulis: membuka sesi tak boleh menimpa skor admin lain.
   useEffect(() => {
     if (!canEdit) return;
-    const t = setTimeout(() => {
-      void updateEvent(event.id, {
-        rounds: session.rounds,
-        scores: session.scores,
-        teams: session.teams,
-      });
-    }, 600);
-    return () => clearTimeout(t);
+    if (
+      session.rounds === event.rounds &&
+      session.scores === event.scores &&
+      session.teams === event.teams
+    )
+      return;
+    autosave.push({
+      rounds: session.rounds,
+      scores: session.scores,
+      teams: session.teams,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event.id, session.rounds, session.scores, session.teams, canEdit]);
+
+  // Pindah layar, aplikasi disembunyikan, atau koneksi pulih → simpan segera.
+  useEffect(() => {
+    const flush = () => void autosave.flush();
+    const warn = (e: BeforeUnloadEvent) => {
+      if (autosave.unsaved()) e.preventDefault();
+    };
+    document.addEventListener("visibilitychange", flush);
+    window.addEventListener("online", flush);
+    window.addEventListener("beforeunload", warn);
+    return () => {
+      document.removeEventListener("visibilitychange", flush);
+      window.removeEventListener("online", flush);
+      window.removeEventListener("beforeunload", warn);
+      void autosave.flush().then((ok) => {
+        if (!ok)
+          void alertDialog(
+            `The latest scores in "${event.name}" were not saved. Open the session and enter them again.`,
+            { title: "Scores not saved", tone: "danger" }
+          );
+      });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autosave]);
+
+  async function exit() {
+    if (!(await autosave.flush())) {
+      const leave = await confirmDialog(
+        "Your latest scores are not saved. If you leave now, they will be lost.",
+        {
+          title: "Scores not saved",
+          confirmText: "Leave anyway",
+          cancelText: "Stay",
+          tone: "danger",
+        }
+      );
+      if (!leave) return;
+      autosave.discard();
+    }
+    onExit(event);
+  }
+
+  /** Ubah status sesi; skor terakhir harus sudah tersimpan lebih dulu. */
+  async function patchAndExit(patch: Parameters<typeof updateEvent>[1]) {
+    try {
+      if (!(await autosave.flush()))
+        throw new Error("Your latest scores are not saved yet. Try again.");
+      await updateEvent(event.id, patch);
+    } catch (e) {
+      void alertDialog(errMsg(e), { title: "Failed", tone: "danger" });
+      return;
+    }
+    onExit(event);
+  }
 
   return (
     <div className="space-y-5">
       <MetaBar
         session={session}
         event={event}
-        onExit={onExit}
+        onBack={() => void exit()}
+        onPatch={patchAndExit}
         canEdit={canManage && !event.locked}
       />
       {(event.description || event.notes || event.photoUrl) && (
@@ -6670,6 +6740,23 @@ function SessionInner({
           {canManage && !event.locked && " Use Reopen (top right) to edit again."}
         </div>
       )}
+      {canEdit && save.status === "error" && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-error-container px-4 py-3 text-sm text-on-error-container"
+        >
+          <span className="min-w-0 flex-1">
+            <b>Scores not saved.</b> Keep this page open and try again. (
+            {errMsg(save.error)})
+          </span>
+          <button
+            onClick={() => void autosave.flush()}
+            className="min-h-11 rounded-xl border border-on-error-container/40 px-4 font-semibold"
+          >
+            Try again
+          </button>
+        </div>
+      )}
       {/* Desktop: Leaderboard kiri + Match Rounds kanan. Mobile: satu panel. */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[26rem_1fr]">
         <div className={mobileTab === "leaderboard" ? "" : "hidden lg:block"}>
@@ -6682,6 +6769,11 @@ function SessionInner({
         </div>
         <div className={mobileTab === "rounds" ? "" : "hidden lg:block"}>
           <RoundsPanel session={session} canEdit={canEdit} />
+          {canEdit && save.status !== "error" && (
+            <p role="status" className="mt-2 text-center text-xs text-on-surface-variant">
+              {save.status === "saving" ? "Saving…" : "All scores saved"}
+            </p>
+          )}
         </div>
       </div>
 
@@ -6716,12 +6808,14 @@ function SessionInner({
 function MetaBar({
   session,
   event,
-  onExit,
+  onBack,
+  onPatch,
   canEdit,
 }: {
   session: Session;
   event: DbEvent;
-  onExit: (ev: DbEvent | undefined) => void;
+  onBack: () => void;
+  onPatch: (patch: Parameters<typeof updateEvent>[1]) => Promise<void>;
   canEdit: boolean;
 }) {
   const { config, rounds } = session;
@@ -6738,7 +6832,7 @@ function MetaBar({
       <div className="relative flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <button
-            onClick={() => onExit(event)}
+            onClick={onBack}
             className="mb-1 flex items-center gap-1 font-label-caps text-label-caps text-white/60 transition hover:text-primary-fixed"
           >
             <span className="material-symbols-outlined text-[16px]">
@@ -6765,10 +6859,7 @@ function MetaBar({
           (event.status === "finished" ? (
             // Sudah selesai → tak ada tombol finish; tawarkan buka kembali.
             <button
-              onClick={async () => {
-                await updateEvent(event.id, { status: "live" });
-                onExit(event);
-              }}
+              onClick={() => void onPatch({ status: "live" })}
               className="flex items-center gap-1.5 rounded-xl border border-white/25 px-4 py-2.5 font-semibold text-white transition hover:bg-white/10 active:scale-95"
             >
               <span className="material-symbols-outlined text-[20px]">
@@ -6780,10 +6871,7 @@ function MetaBar({
             // Terjadwal (belum waktunya) → tombol mulai lebih awal.
             // (Otomatis jadi "berlangsung" begitu waktu lewat.)
             <button
-              onClick={async () => {
-                await updateEvent(event.id, { startAt: null });
-                onExit(event);
-              }}
+              onClick={() => void onPatch({ startAt: null })}
               className="flex items-center gap-1.5 rounded-xl bg-primary-fixed px-4 py-2.5 font-semibold text-on-primary-fixed transition hover:bg-primary-fixed-dim active:scale-95"
             >
               <span className="material-symbols-outlined text-[20px]">
@@ -6802,8 +6890,7 @@ function MetaBar({
                   ))
                 )
                   return;
-                await updateEvent(event.id, { status: "finished" });
-                onExit(event);
+                await onPatch({ status: "finished" });
               }}
               className="flex items-center gap-1.5 rounded-xl bg-primary-fixed px-4 py-2.5 font-semibold text-on-primary-fixed transition hover:bg-primary-fixed-dim active:scale-95"
             >

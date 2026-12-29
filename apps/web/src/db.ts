@@ -1238,8 +1238,15 @@ export async function updateEvent(
   if (patch.status !== undefined) row.status = patch.status;
   if (patch.startAt !== undefined)
     row.start_at = patch.startAt ? new Date(patch.startAt).toISOString() : null;
-  const { error } = await db().from("events").update(row).eq("id", id);
+  // RLS menolak tanpa error (0 baris), jadi hitung baris yang benar berubah.
+  const { data, error } = await db()
+    .from("events")
+    .update(row)
+    .eq("id", id)
+    .select("id");
   if (error) throw error;
+  if (!data?.length)
+    throw new Error("You no longer have access to edit this session.");
 }
 
 export async function deleteEvent(id: string): Promise<void> {
