@@ -30,6 +30,7 @@ import {
   playerIndex,
 } from "./players";
 import { computeRatings } from "./ratings";
+import { zeroStanding } from "./standings";
 import {
   useSession,
   isTeamFormat,
@@ -6991,21 +6992,6 @@ function TeamScoreTab({
       </span>
     </button>
   );
-}
-
-function zeroStanding(playerId: string): Standing {
-  return {
-    playerId,
-    points: 0,
-    compensation: 0,
-    adjustedPoints: 0,
-    gamesDiff: 0,
-    wins: 0,
-    losses: 0,
-    ties: 0,
-    played: 0,
-    winRate: 0,
-  };
 }
 
 /* Urutan klasemen: by poin (default) atau by jumlah menang. */

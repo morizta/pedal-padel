@@ -21,6 +21,7 @@ import {
   replacePlayer,
   rosterDiff,
 } from "./players";
+import { groupByDivision } from "./standings";
 import { supabase } from "./supabase";
 
 function db() {
@@ -428,6 +429,16 @@ export async function updateProfile(patch: {
 
 /* ---------- Liga ---------- */
 
+/** Divisi di dalam liga (Liga 1 / Liga 2 …), urut level: teratas dulu. */
+export interface Division {
+  id: string;
+  name: string;
+  level: number;
+  /** Jumlah pemain yang ditukar dengan divisi tepat di bawahnya. */
+  swapDown: number;
+  memberIds: string[];
+}
+
 export interface League {
   id: string;
   name: string;
@@ -440,10 +451,14 @@ export interface League {
   joinCode: string | null;
   /** Peran user saat ini di liga ini (null bila bukan anggota). */
   myRole: "owner" | "admin" | "member" | null;
+  /** Kosong = liga biasa tanpa promosi/degradasi. */
+  divisions: Division[];
+  /** Putaran divisi yang sedang berjalan (mulai 1). */
+  currentStage: number;
 }
 
 const LEAGUE_COLS =
-  "id,name,description,notes,photo_url,created_at,visibility,join_code,league_members(player_id)";
+  "id,name,description,notes,photo_url,created_at,visibility,join_code,current_stage,league_members(player_id,division_id),league_divisions!league_divisions_league_id_fkey(id,name,level,swap_down)";
 
 function mapLeague(r: any, myRole: League["myRole"] = null): League {
   return {
@@ -457,6 +472,18 @@ function mapLeague(r: any, myRole: League["myRole"] = null): League {
     visibility: r.visibility ?? "private",
     joinCode: r.join_code ?? null,
     myRole,
+    divisions: (r.league_divisions ?? [])
+      .map((d: any) => ({
+        id: d.id,
+        name: d.name,
+        level: d.level,
+        swapDown: d.swap_down,
+        memberIds: (r.league_members ?? [])
+          .filter((m: any) => m.division_id === d.id)
+          .map((m: any) => m.player_id),
+      }))
+      .sort((a: Division, b: Division) => a.level - b.level),
+    currentStage: r.current_stage ?? 1,
   };
 }
 
@@ -605,6 +632,109 @@ export async function setLeagueMembers(
       .in("player_id", remove);
     if (error) throw error;
   }
+}
+
+/* ---------- Divisi & promosi/degradasi ---------- */
+
+/** Divisi baru selalu di posisi terbawah. */
+export async function createDivision(
+  league: League,
+  name: string,
+  swapDown: number
+): Promise<void> {
+  const { error } = await db()
+    .from("league_divisions")
+    .insert({
+      league_id: league.id,
+      name: name.trim(),
+      level: Math.max(0, ...league.divisions.map((d) => d.level)) + 1,
+      swap_down: swapDown,
+    });
+  if (error) throw error;
+}
+
+export async function updateDivision(
+  id: string,
+  patch: { name?: string; swapDown?: number }
+): Promise<void> {
+  const row: Record<string, unknown> = {};
+  if (patch.name !== undefined) row.name = patch.name.trim();
+  if (patch.swapDown !== undefined) row.swap_down = patch.swapDown;
+  const { error } = await db().from("league_divisions").update(row).eq("id", id);
+  if (error) throw error;
+}
+
+export async function deleteDivision(id: string): Promise<void> {
+  const { error } = await db().from("league_divisions").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export interface PlaceablePlayer {
+  id: string;
+  name: string;
+  divisionId: string | null;
+}
+
+/** Yang bisa ditempatkan: roster liga + pemain milik akun yang sudah bergabung. */
+export async function placeablePlayers(
+  league: League
+): Promise<PlaceablePlayer[]> {
+  const { data: users, error } = await db()
+    .from("league_users")
+    .select("user_id")
+    .eq("league_id", league.id)
+    .eq("status", "member");
+  if (error) throw error;
+  const { data: own, error: ownErr } = await db()
+    .from("players")
+    .select(PLAYER_COLS)
+    .in("user_id", (users ?? []).map((u: any) => u.user_id));
+  if (ownErr) throw ownErr;
+
+  const divisionOf = new Map(
+    league.divisions.flatMap((d) => d.memberIds.map((id) => [id, d.id] as const))
+  );
+  const byId = new Map(
+    [...(await playersByIds(league.memberIds)), ...(own ?? []).map(mapPlayer)].map(
+      (p) => [p.id, p]
+    )
+  );
+  return [...byId.values()]
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      divisionId: divisionOf.get(p.id) ?? null,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Tempatkan pemain di divisi (sekaligus masuk roster bila belum). */
+export async function placePlayer(
+  leagueId: string,
+  playerId: string,
+  divisionId: string | null
+): Promise<void> {
+  const { error } = await db()
+    .from("league_members")
+    .upsert({ league_id: leagueId, player_id: playerId, division_id: divisionId });
+  if (error) throw error;
+}
+
+/** Terapkan naik/turun putaran `stage` (atomik; ditolak bila sudah dikonfirmasi). */
+export async function confirmStage(
+  leagueId: string,
+  stage: number,
+  moves: { playerId: string; toDivisionId: string }[]
+): Promise<void> {
+  const { error } = await db().rpc("confirm_stage", {
+    lid: leagueId,
+    expected_stage: stage,
+    moves: moves.map((m) => ({
+      player_id: m.playerId,
+      to_division_id: m.toDivisionId,
+    })),
+  });
+  if (error) throw error;
 }
 
 /* ---------- Sosial: discover / join / anggota ---------- */
@@ -889,10 +1019,15 @@ export interface DbEvent {
   rounds: Round[];
   scores: Scores;
   createdAt: number;
+  /** Event divisi: divisi & putarannya. null = event biasa. */
+  divisionId: string | null;
+  stage: number | null;
+  /** Putarannya sudah dikonfirmasi → hasil terkunci permanen. */
+  locked: boolean;
 }
 
 const EVENT_COLS =
-  "id,league_id,owner_id,name,format,courts,scoring,randomize_start,status,visibility,description,notes,photo_url,start_at,standings_sort,tiebreak,compensate,player_ids,player_names,teams,rounds,scores,created_at";
+  "id,league_id,owner_id,name,format,courts,scoring,randomize_start,status,visibility,description,notes,photo_url,start_at,standings_sort,tiebreak,compensate,player_ids,player_names,teams,rounds,scores,created_at,division_id,stage,leagues!events_league_id_fkey(current_stage)";
 
 function mapEvent(r: any): DbEvent {
   return {
@@ -919,6 +1054,9 @@ function mapEvent(r: any): DbEvent {
     rounds: r.rounds ?? [],
     scores: r.scores ?? {},
     createdAt: Date.parse(r.created_at),
+    divisionId: r.division_id ?? null,
+    stage: r.stage ?? null,
+    locked: r.stage != null && !!r.leagues && r.stage < r.leagues.current_stage,
   };
 }
 
@@ -1020,6 +1158,9 @@ export interface NewEvent {
   tiebreak?: "unique" | "allow" | "skip";
   /** Poin kompensasi (+M). Default true. */
   compensate?: boolean;
+  /** Event divisi: keduanya diisi, stage = putaran liga yang sedang berjalan. */
+  divisionId?: string;
+  stage?: number;
 }
 
 export async function createEvent(input: NewEvent): Promise<DbEvent> {
@@ -1052,6 +1193,8 @@ export async function createEvent(input: NewEvent): Promise<DbEvent> {
       teams: input.teams ?? [],
       rounds: [],
       scores: {},
+      division_id: input.divisionId ?? null,
+      stage: input.stage ?? null,
     })
     .select(EVENT_COLS)
     .single();
@@ -1155,12 +1298,40 @@ export async function myPlayerId(): Promise<string | null> {
   return data?.id ?? null;
 }
 
+export interface LeagueStandings {
+  standings: Standing[];
+  eventCount: number;
+  /** Per divisi saat ini (playerId = ID, poin mentah); null bila tanpa divisi. */
+  groups: { name: string; standings: Standing[] }[] | null;
+  /** ID → nama tampilan, untuk groups. */
+  names: Record<string, string>;
+}
+
 export async function leagueStandings(
   leagueId: string
-): Promise<{ standings: Standing[]; eventCount: number }> {
-  const events = await listEvents(leagueId);
-  const results = events.flatMap(eventResults);
-  return { standings: computeStandings(results), eventCount: events.length };
+): Promise<LeagueStandings> {
+  const [events, league] = await Promise.all([
+    listEvents(leagueId),
+    getLeague(leagueId),
+  ]);
+  if (!league?.divisions.length) {
+    const results = events.flatMap(eventResults);
+    return {
+      standings: computeStandings(results),
+      eventCount: events.length,
+      groups: null,
+      names: {},
+    };
+  }
+
+  const names = buildNameById(events);
+  for (const p of await playersByIds(league.memberIds)) names[p.id] = p.name;
+  return {
+    standings: [],
+    eventCount: events.length,
+    groups: groupByDivision(events.flatMap(eventResultsById), league.divisions),
+    names,
+  };
 }
 
 /**
