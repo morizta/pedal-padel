@@ -1,5 +1,5 @@
 /** Divisi liga: panel putaran, pengaturan divisi, dan review promosi/degradasi. */
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState } from "react";
 import { planDivisionMoves } from "@pedal/engine";
 import {
   confirmStage,
@@ -31,7 +31,7 @@ import {
   tierLabel,
   type Picks,
 } from "./stage";
-import { errMsg, Stepper } from "./ui";
+import { errMsg, Modal, Stepper } from "./ui";
 import { useAsync } from "./useAsync";
 
 const DEFAULT_SWAP = 3;
@@ -168,45 +168,6 @@ export function DivisionsPanel({
   );
 }
 
-function Modal({
-  title,
-  subtitle,
-  onClose,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-surface-container-lowest text-on-surface shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="relative shrink-0 bg-navy px-6 pb-4 pt-5 text-white">
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white"
-          >
-            <span className="material-symbols-outlined text-[20px]">close</span>
-          </button>
-          <h3 className="font-display text-lg font-bold">{title}</h3>
-          <p className="text-xs text-white/55">{subtitle}</p>
-        </div>
-        <div className="space-y-5 overflow-y-auto p-5">{children}</div>
-      </div>
-    </div>
-  );
-}
 
 function TierBadge({ index, total }: { index: number; total: number }) {
   const label = tierLabel(index, total);

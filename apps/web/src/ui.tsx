@@ -1,4 +1,6 @@
 /** Komponen & helper UI kecil yang dipakai lintas layar. */
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Format } from "./session";
 
 /** Error Supabase adalah objek biasa ber-`message`, bukan instance Error. */
 export const errMsg = (e: unknown): string =>
@@ -41,5 +43,410 @@ export function Stepper({
         +
       </button>
     </span>
+  );
+}
+
+export function Modal({
+  title,
+  subtitle,
+  onClose,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-surface-container-lowest text-on-surface shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="relative shrink-0 bg-navy px-6 pb-4 pt-5 text-white">
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white"
+          >
+            <span className="material-symbols-outlined text-[20px]">close</span>
+          </button>
+          <h3 className="font-display text-lg font-bold">{title}</h3>
+          <p className="text-xs text-white/55">{subtitle}</p>
+        </div>
+        <div className="space-y-5 overflow-y-auto p-5">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/* Status turunan turnamen: scheduled (start_at masa depan) / live / finished. */
+export function eventStatus(e: {
+  status: string;
+  startAt: number | null;
+}): "scheduled" | "live" | "finished" {
+  if (e.status === "finished") return "finished";
+  if (e.startAt && e.startAt > Date.now()) return "scheduled";
+  return "live";
+}
+
+const STATUS_STYLE: Record<
+  "scheduled" | "live" | "finished",
+  { label: string; cls: string }
+> = {
+  scheduled: { label: "Scheduled", cls: "bg-elo-bronze/15 text-elo-bronze" },
+  live: { label: "Live", cls: "bg-win-green/15 text-win-green" },
+  finished: {
+    label: "Finished",
+    cls: "bg-surface-container text-on-surface-variant",
+  },
+};
+
+export function StatusBadge({
+  event,
+  className = "",
+}: {
+  event: { status: string; startAt: number | null };
+  className?: string;
+}) {
+  const { label, cls } = STATUS_STYLE[eventStatus(event)];
+  return (
+    <span
+      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${cls} ${className}`}
+    >
+      {label}
+    </span>
+  );
+}
+
+export const FORMAT_LABEL: Record<Format, string> = {
+  americano: "Americano",
+  mexicano: "Mexicano",
+  team_americano: "Team Americano",
+  team_mexicano: "Team Mexicano",
+  mix_americano: "Mix Americano",
+  mixicano: "Mixicano",
+};
+
+/** Editor WYSIWYG ringan (contentEditable + execCommand) — ramah mobile. */
+export function RichText({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (html: string) => void;
+  placeholder?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ref.current && ref.current.innerHTML !== value)
+      ref.current.innerHTML = value;
+    // sekali saat mount saja
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const cmd = (c: string) => {
+    document.execCommand(c, false);
+    ref.current?.focus();
+    onChange(ref.current?.innerHTML ?? "");
+  };
+  const Btn = ({ c, icon }: { c: string; icon: string }) => (
+    <button
+      type="button"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => cmd(c)}
+      className="grid h-8 w-8 place-items-center rounded text-on-surface-variant hover:bg-surface-container-high"
+    >
+      <span className="material-symbols-outlined text-[18px]">{icon}</span>
+    </button>
+  );
+  return (
+    <div className="overflow-hidden rounded-lg border border-outline-variant">
+      <div className="flex gap-0.5 border-b border-outline-variant/50 bg-surface-container-low p-1">
+        <Btn c="bold" icon="format_bold" />
+        <Btn c="italic" icon="format_italic" />
+        <Btn c="insertUnorderedList" icon="format_list_bulleted" />
+        <Btn c="insertOrderedList" icon="format_list_numbered" />
+      </div>
+      <div
+        ref={ref}
+        contentEditable
+        suppressContentEditableWarning
+        onInput={() => onChange(ref.current?.innerHTML ?? "")}
+        data-placeholder={placeholder}
+        className="min-h-24 px-3 py-2 text-sm outline-none [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+      />
+    </div>
+  );
+}
+
+/** Render catatan HTML (read-only) dengan sanitasi ringan: hanya tag format,
+ * semua atribut dibuang (cegah XSS dari event-handler / javascript: / style). */
+export function NotesHtml({ html }: { html: string }) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const ok = new Set([
+    "B", "I", "EM", "STRONG", "U", "UL", "OL", "LI", "P", "BR", "DIV", "SPAN",
+  ]);
+  doc.body.querySelectorAll("*").forEach((el) => {
+    if (!ok.has(el.tagName)) {
+      el.replaceWith(...Array.from(el.childNodes)); // unwrap tag tak diizinkan
+      return;
+    }
+    Array.from(el.attributes).forEach((a) => el.removeAttribute(a.name));
+  });
+  return (
+    <div
+      className="text-sm text-on-surface-variant [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+      dangerouslySetInnerHTML={{ __html: doc.body.innerHTML }}
+    />
+  );
+}
+
+/* Date+time picker custom (kalender ber-design-token; nol dependency). */
+export function DateTimePicker({
+  value,
+  onChange,
+}: {
+  value: string; // "YYYY-MM-DDTHH:MM" | ""
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const selected = value ? new Date(value) : null;
+  const [view, setView] = useState(() => {
+    const d = selected ?? new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, [open]);
+
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const fmt = (d: Date) =>
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+  const year = view.getFullYear();
+  const month = view.getMonth();
+  const firstDow = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cells: (number | null)[] = [
+    ...Array<null>(firstDow).fill(null),
+    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+  ];
+
+  const pickDay = (day: number) => {
+    const d = new Date(
+      year,
+      month,
+      day,
+      selected?.getHours() ?? 18,
+      selected?.getMinutes() ?? 0
+    );
+    onChange(fmt(d));
+  };
+  const setTime = (h: number, m: number) => {
+    const b = selected ?? new Date(year, month, 1);
+    onChange(fmt(new Date(b.getFullYear(), b.getMonth(), b.getDate(), h, m)));
+  };
+
+  const isSel = (d: number) =>
+    selected != null &&
+    selected.getFullYear() === year &&
+    selected.getMonth() === month &&
+    selected.getDate() === d;
+
+  const label = selected
+    ? selected.toLocaleString("en-US", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "Pick date & time";
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="input flex items-center justify-between text-left"
+      >
+        <span className={selected ? "" : "text-on-surface-variant"}>{label}</span>
+        <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
+          calendar_month
+        </span>
+      </button>
+      {open && (
+        <div className="absolute left-0 z-50 mt-2 w-72 rounded-2xl border border-outline-variant bg-surface-container-lowest p-3 shadow-xl">
+          <div className="mb-2 flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setView(new Date(year, month - 1, 1))}
+              className="grid h-8 w-8 place-items-center rounded-lg text-on-surface-variant hover:bg-surface-container"
+            >
+              <span className="material-symbols-outlined text-[20px]">chevron_left</span>
+            </button>
+            <span className="text-sm font-semibold">
+              {view.toLocaleString("en-US", { month: "long", year: "numeric" })}
+            </span>
+            <button
+              type="button"
+              onClick={() => setView(new Date(year, month + 1, 1))}
+              className="grid h-8 w-8 place-items-center rounded-lg text-on-surface-variant hover:bg-surface-container"
+            >
+              <span className="material-symbols-outlined text-[20px]">chevron_right</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-7 text-center font-label-caps text-[10px] text-on-surface-variant">
+            {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
+              <span key={d} className="py-1">
+                {d}
+              </span>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-0.5">
+            {cells.map((d, i) =>
+              d === null ? (
+                <span key={i} />
+              ) : (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => pickDay(d)}
+                  className={`h-8 rounded-lg text-sm transition ${
+                    isSel(d)
+                      ? "bg-primary-fixed font-bold text-on-primary-fixed"
+                      : "hover:bg-surface-container"
+                  }`}
+                >
+                  {d}
+                </button>
+              )
+            )}
+          </div>
+          <div className="mt-3 flex items-center gap-2 border-t border-outline-variant/40 pt-3">
+            <span className="material-symbols-outlined text-[18px] text-on-surface-variant">
+              schedule
+            </span>
+            <input
+              type="time"
+              value={selected ? `${pad(selected.getHours())}:${pad(selected.getMinutes())}` : "18:00"}
+              onChange={(e) => {
+                const [hs, ms] = e.target.value.split(":");
+                const h = Number(hs);
+                const m = Number(ms ?? "0");
+                if (!Number.isNaN(h)) setTime(h, Number.isNaN(m) ? 0 : m);
+              }}
+              className="input flex-1 py-1.5"
+            />
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="rounded-lg bg-primary-fixed px-3 py-1.5 text-sm font-semibold text-on-primary-fixed hover:bg-primary-fixed-dim"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Legend({ items }: { items: [string, string][] }) {
+  return (
+    <dl className="mt-4 space-y-1 border-t border-outline-variant/30 pt-3 text-[11px] text-on-surface-variant">
+      {items.map(([k, v]) => (
+        <div key={k} className="flex gap-2">
+          <dt className="w-12 shrink-0 font-semibold text-on-surface">{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function Card({
+  title,
+  children,
+  action,
+}: {
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <h3 className="font-display text-base font-bold">{title}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="mb-4">
+      <label className="mb-1.5 block font-label-caps text-label-caps text-on-surface-variant">
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+export function Toggle({
+  value,
+  onChange,
+  onLabel,
+  offLabel,
+}: {
+  value: boolean;
+  onChange: (v: boolean) => void;
+  onLabel: string;
+  offLabel: string;
+}) {
+  return (
+    <div className="flex w-full rounded-xl border border-outline-variant bg-surface-container p-1 text-sm">
+      {[
+        { v: true, label: onLabel },
+        { v: false, label: offLabel },
+      ].map((o) => (
+        <button
+          key={o.label}
+          type="button"
+          onClick={() => onChange(o.v)}
+          className={`flex-1 rounded-lg px-3 py-2 font-semibold transition ${
+            value === o.v
+              ? "bg-surface-container-lowest text-on-surface shadow-sm"
+              : "text-on-surface-variant hover:text-on-surface"
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
   );
 }
