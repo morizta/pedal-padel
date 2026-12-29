@@ -79,7 +79,8 @@ Produksi: image di-push ke Docker Hub **`akhaza/pedalpadel-client:latest`** (mul
 
 | Perintah | Kegunaan |
 |---|---|
-| `npm test` | Unit test engine (vitest) |
+| `npm test` | Unit test engine + web (vitest) |
+| `bash supabase/tests/run.sh` | Uji skema SQL di Postgres sementara |
 | `npm run dev --workspace=@pedal/web` | Dev server web |
 | `npm run build --workspace=@pedal/web` | Build produksi web |
 | `npm run typecheck --workspace=@pedal/web` | Typecheck web |
@@ -120,6 +121,7 @@ Produksi: image di-push ke Docker Hub **`akhaza/pedalpadel-client:latest`** (mul
 - [x] Home dashboard: 2 kartu bertab (Terbaru global + Saya), rank-mu
 - [x] Sosial: liga Private/Public, gabung via kode/invite/approval ([DESIGN.md §14](DESIGN.md))
 - [x] Routing URL (back/forward + link share) + halaman Saya: `/liga-saya`, `/turnamen-saya`, `/pertandingan-saya` ([DESIGN.md §19](DESIGN.md))
+- [x] Divisi liga dengan promosi/degradasi per putaran ([arsitektur](docs/architecture.md))
 - [x] Visibilitas global: turnamen liga private ikut ranking (private = gating gabung) ([DESIGN.md §19.2](DESIGN.md))
 - [x] Lanjut ronde tanpa sesi baru (Tambah ronde) untuk format terjadwal
 - [x] Kolom audit (`created_at/by`, `updated_at/by`) di semua tabel
