@@ -11,17 +11,11 @@ import {
   myPlayerId,
   type DbEvent,
 } from "./db";
-import { homeSessions, homeTitle, whenLabel } from "./home";
+import { homeSessions, homeTitle, myNameIn, mySessions, whenLabel } from "./home";
 import { LoadError } from "./league-screen";
 import type { View } from "./routes";
 import { FORMAT_LABEL, outlineBtn, primaryBtn } from "./ui";
 import { useAsync } from "./useAsync";
-
-/** Nama saya di sesi ini; null = saya tidak (lagi) ikut main. */
-export function myNameIn(e: DbEvent, myId: string | null | undefined): string | null {
-  const i = myId && !e.inactiveIds.includes(myId) ? e.playerIds.indexOf(myId) : -1;
-  return e.players[i] ?? null;
-}
 
 function Section({
   title,
@@ -71,7 +65,7 @@ export function HomeScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
   const recentQ = useAsync(() => latestEvents(8), []);
   const now = Date.now();
   const [events = [], myId = null] = mineQ.data ?? [];
-  const { next, state, later } = homeSessions(events, now);
+  const { next, state, later } = homeSessions(mySessions(events, uid, myId), now);
   const waiting = authLoading || (!!uid && mineQ.loading && !mineQ.data);
   const open = (id: string) => onNavigate({ t: "session", id });
   const card = (e: DbEvent) => (
@@ -124,7 +118,7 @@ export function HomeScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
         </Section>
       )}
 
-      {uid && <YourRanking myId={myId} onNavigate={onNavigate} />}
+      {uid && <YourRanking uid={uid} onNavigate={onNavigate} />}
       {uid && <YourClubs uid={uid} onNavigate={onNavigate} />}
 
       {(recentQ.loading || recentQ.error || recent.length > 0) && (
@@ -172,15 +166,16 @@ function NextSession({
 }
 
 function YourRanking({
-  myId,
+  uid,
   onNavigate,
 }: {
-  myId: string | null;
+  uid: string;
   onNavigate: (v: View) => void;
 }) {
-  const q = useAsync(() => globalStats(), []);
-  const played = q.data
-    ? computeRatings(q.data.ids, q.data.results).filter((r) => r.matchesPlayed > 0)
+  const q = useAsync(() => Promise.all([globalStats(), myPlayerId()]), [uid]);
+  const [stats, myId] = q.data ?? [];
+  const played = stats
+    ? computeRatings(stats.ids, stats.results).filter((r) => r.matchesPlayed > 0)
     : [];
   const i = played.findIndex((r) => r.id === myId);
   if (q.data && i < 0) return null; // belum pernah main

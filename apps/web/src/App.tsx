@@ -17,6 +17,7 @@ import {
   mergeConflict,
   playerIndex,
 } from "./players";
+import { searchRanking } from "./ranking";
 import { computeRatings } from "./ratings";
 import { DivisionScreen } from "./division-screen";
 import { LeagueScreen } from "./league-screen";
@@ -411,7 +412,7 @@ function MyEventsScreen({
         loading={q.loading}
         error={q.error}
         empty={!q.loading && all.length === 0}
-        emptyText="No sessions yet. Click 'Play Now' on the home screen."
+        emptyText="No sessions yet. Tap + to start one."
       />
 
       {ongoing.length > 0 && (
@@ -1662,10 +1663,8 @@ function LeaderboardScreen({
   const unranked = rows.filter((r) => r.played === 0);
   const top3 = played.slice(0, 3);
   const rest = played.slice(3);
-  const term = q.trim().toLowerCase();
-  const restShown = (
-    term ? rest.filter((r) => r.name.toLowerCase().includes(term)) : rest
-  ).slice(0, limit);
+  const term = q.trim();
+  const listed = term ? searchRanking(rows, term) : searchRanking(rows, "").slice(3, 3 + Math.min(limit, rest.length));
 
   return (
     <div className="space-y-6">
@@ -1728,7 +1727,7 @@ function LeaderboardScreen({
       />
 
       {/* Podium — 3 kolom (juara di tengah & lebih tinggi), ringkas di mobile */}
-      {top3.length > 0 && (
+      {!term && top3.length > 0 && (
         <div className="grid grid-cols-3 items-end gap-2 sm:gap-4">
           {top3.map((r, i) => (
             <PodiumCard
@@ -1744,7 +1743,12 @@ function LeaderboardScreen({
       )}
 
       {/* Tabel sisa peringkat */}
-      {rest.length > 0 && (
+      {term && listed.length === 0 && rows.length > 0 && (
+        <p role="status" className="text-sm text-on-surface-variant">
+          {`No player called "${term}".`}
+        </p>
+      )}
+      {listed.length > 0 && (
         <section className="overflow-hidden rounded-2xl border border-outline-variant/40 bg-surface-container-lowest shadow-sm">
           <div className="flex items-center gap-3 border-b border-outline-variant/30 bg-surface-container-low px-4 py-2.5 font-label-caps text-label-caps text-on-surface-variant">
             <span className="w-8">RANK</span>
@@ -1752,8 +1756,7 @@ function LeaderboardScreen({
             <span>Rating</span>
           </div>
           <ul className="divide-y divide-outline-variant/20">
-            {restShown.map((r) => {
-              const rk = played.indexOf(r) + 1;
+            {listed.map(({ row: r, rank: rk }) => {
               const rel = Math.round(reliability(r.played) * 100);
               const wl = r.st
                 ? `${r.st.wins}–${r.st.losses}${r.st.ties ? "–" + r.st.ties : ""}`
@@ -1767,10 +1770,11 @@ function LeaderboardScreen({
                   }`}
                 >
                   <span className="w-8 font-data-mono text-sm font-bold text-on-surface-variant">
-                    {rk}
+                    {rk ?? "–"}
                   </span>
                   <button
                     onClick={() => onOpenPlayer(r.pid)}
+                    disabled={rk === null}
                     className="flex min-w-0 flex-1 items-center gap-3 text-left"
                   >
                     <TeamAvatar name={r.name} src={avatars[r.pid]} />
@@ -1784,7 +1788,9 @@ function LeaderboardScreen({
                         )}
                       </span>
                       <span className="text-xs text-on-surface-variant">
-                        {r.played} {r.played === 1 ? "match" : "matches"} · {wl} · {wr}% wins
+                        {rk === null
+                          ? "not played"
+                          : `${r.played} ${r.played === 1 ? "match" : "matches"} · ${wl} · ${wr}% wins`}
                       </span>
                     </span>
                   </button>
@@ -1793,7 +1799,7 @@ function LeaderboardScreen({
                       {Math.round(r.rating ?? 1000)}
                     </div>
                     <div className="text-[10px] text-reliability-dimmed">
-                      {rel < 100 ? `reliable ${rel}%` : "stable"}
+                      {rk === null ? "" : rel < 100 ? `reliable ${rel}%` : "stable"}
                     </div>
                   </div>
                 </li>
@@ -1812,7 +1818,7 @@ function LeaderboardScreen({
       )}
 
       {/* Belum main / unranked */}
-      {unranked.length > 0 && (
+      {!term && unranked.length > 0 && (
         <section>
           <div className="mb-2 font-label-caps text-label-caps text-on-surface-variant">
             NOT PLAYED / UNRANKED ({unranked.length})

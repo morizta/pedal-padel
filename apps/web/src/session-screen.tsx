@@ -339,11 +339,13 @@ function SessionInner({
     // Berlaku untuk tombol Back di layar, menu bawah, dan Back browser.
     const release = addLeaveGuard(
       async () =>
-        (await saveBeforeLeaving(autosave, () =>
+        (await saveBeforeLeaving(autosave, (reason) =>
           confirmDialog(
-            "Your latest scores are not saved. If you leave now, they will be lost.",
+            reason === "slow"
+              ? "The connection is slow and your latest scores are still being saved. If you leave now, we keep trying and tell you if it fails."
+              : "Your latest scores are not saved. If you leave now, they will be lost.",
             {
-              title: "Scores not saved",
+              title: reason === "slow" ? "Still saving" : "Scores not saved",
               confirmText: "Leave anyway",
               cancelText: "Stay",
               tone: "danger",

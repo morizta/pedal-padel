@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { homeSessions, homeTitle, whenLabel, type HomeEvent } from "./home";
+import { homeSessions, homeTitle, mySessions, whenLabel, type HomeEvent } from "./home";
 
 const now = new Date(2026, 11, 29, 22).getTime(); // Selasa malam
 const h = 3600_000;
@@ -58,4 +58,11 @@ it("whenLabel memakai hari dan jam lokal", () => {
   expect(whenLabel(new Date(2026, 11, 30, 19).getTime(), now)).toBe("Tomorrow, 19:00");
   expect(whenLabel(new Date(2027, 0, 20, 8, 30).getTime(), now)).toBe("20 Jan, 08:30");
   expect(whenLabel(new Date(2026, 11, 1, 8).getTime(), now)).toBe("1 Dec, 08:00");
+});
+
+it("mySessions: yang sudah diganti tidak lagi melihat sesi orang lain; pembuatnya tetap", () => {
+  const e = { ownerId: "owner", players: ["Ani", "Budi"], playerIds: ["ani", "budi"], inactiveIds: ["ani"] };
+  expect(mySessions([e], "u-ani", "ani")).toEqual([]);
+  expect(mySessions([e], "u-budi", "budi")).toEqual([e]);
+  expect(mySessions([e], "owner", null)).toEqual([e]);
 });

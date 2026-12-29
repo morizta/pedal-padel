@@ -8,6 +8,24 @@ export type HomeEvent = Pick<
 >;
 export type HomeState = "live" | "upcoming" | "none";
 
+/** Nama saya di sesi ini; null = saya tidak (lagi) ikut main. */
+export function myNameIn(
+  e: Pick<DbEvent, "players" | "playerIds" | "inactiveIds">,
+  myId: string | null | undefined
+): string | null {
+  const i = myId && !e.inactiveIds.includes(myId) ? e.playerIds.indexOf(myId) : -1;
+  return e.players[i] ?? null;
+}
+
+/** Sesi yang saya buat atau masih saya mainkan; yang sudah diganti tidak dihitung. */
+export const mySessions = <
+  E extends Pick<DbEvent, "ownerId" | "players" | "playerIds" | "inactiveIds">,
+>(
+  events: readonly E[],
+  uid: string | null,
+  myId: string | null
+): E[] => events.filter((e) => e.ownerId === uid || myNameIn(e, myId) !== null);
+
 const DAY = 24 * 3600_000;
 const touched = (e: HomeEvent) =>
   Math.max(Date.parse(e.updatedAt) || e.createdAt, e.startAt ?? 0);

@@ -1221,7 +1221,8 @@ export async function latestEvents(limit: number): Promise<DbEvent[]> {
 export async function myInvolvedEvents(): Promise<DbEvent[]> {
   const uid = await currentUserId();
   if (!uid) return [];
-  const { data: pl } = await db().from("players").select("id").eq("user_id", uid);
+  const { data: pl, error: plErr } = await db().from("players").select("id").eq("user_id", uid);
+  if (plErr) throw plErr;
   const myPlayerIds = (pl ?? []).map((p: any) => p.id as string);
 
   const queries = [db().from("events").select(EVENT_COLS).eq("owner_id", uid)];
@@ -1458,12 +1459,13 @@ function buildNameById(events: DbEvent[]): Record<string, string> {
 export async function myPlayerId(): Promise<string | null> {
   const uid = await currentUserId();
   if (!uid) return null;
-  const { data } = await db()
+  const { data, error } = await db()
     .from("players")
     .select("id")
     .eq("user_id", uid)
     .limit(1)
     .maybeSingle();
+  if (error) throw error;
   return data?.id ?? null;
 }
 

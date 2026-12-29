@@ -58,13 +58,20 @@ export function createAutosave<T>(
   };
 }
 
-/** Simpan dulu sebelum pindah layar. Gagal → `ask`; setuju pergi = perubahannya dibuang. */
+/**
+ * Simpan dulu sebelum pindah layar. Gagal, atau belum selesai dalam 3 detik → `ask`.
+ * Setuju pergi: yang gagal dibuang, yang lambat tetap dikirim di belakang.
+ */
 export async function saveBeforeLeaving<T>(
   autosave: Autosave<T>,
-  ask: () => Promise<boolean>
+  ask: (reason: "failed" | "slow") => Promise<boolean>
 ): Promise<boolean> {
-  if (await autosave.flush()) return true;
-  if (!(await ask())) return false;
-  autosave.discard();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const slow = new Promise<"slow">((r) => (timer = setTimeout(() => r("slow"), 3000)));
+  const saved = await Promise.race([autosave.flush(), slow]);
+  clearTimeout(timer);
+  if (saved === true) return true;
+  if (!(await ask(saved === "slow" ? "slow" : "failed"))) return false;
+  if (saved !== "slow") autosave.discard();
   return true;
 }

@@ -2,6 +2,7 @@
  * Autentikasi (Supabase Auth) — user daftar & login sendiri.
  * Diisolasi di sini agar UI tidak bergantung langsung ke Supabase.
  */
+import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase, supabaseEnabled } from "./supabase";
@@ -218,13 +219,14 @@ function AuthModal({ onClose }: { onClose: () => void }) {
   const inputCls =
     "w-full bg-transparent py-2.5 text-sm text-on-surface placeholder:text-outline focus:outline-none";
 
-  return (
+  // Di luar header: di dalamnya, menu bawah menutupi tombol kirim di HP kecil.
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex overflow-y-auto bg-black/50 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm overflow-hidden rounded-3xl bg-surface-container-lowest text-on-surface shadow-2xl"
+        className="m-auto w-full max-w-sm shrink-0 overflow-hidden rounded-3xl bg-surface-container-lowest text-on-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header brand */}
@@ -439,6 +441,7 @@ function AuthModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
