@@ -21,7 +21,7 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 ## Prinsip
 
 1. **Engine bebas efek samping.** `@pedal/engine` tidak menyentuh DOM, jaringan, atau DB — hanya fungsi murni input→output. Karena itu mudah di-unit-test (39 test) dan dipakai ulang di web maupun mobile (Expo) nanti.
-2. **Tidak ada server sendiri.** Backend penuh (DB, Auth, Realtime) ditangani Supabase. UI bicara langsung ke Supabase lewat `supabase-js`; keamanan akses diatur **RLS** di Postgres, bukan kode middleware.
+2. **Tidak ada server sendiri.** Backend penuh (DB, Auth, Realtime) ditangani Supabase. Satu-satunya kode server adalah Edge Function `push`, yang hanya mengirim antrean notifikasi HP. UI bicara langsung ke Supabase lewat `supabase-js`; keamanan akses diatur **RLS** di Postgres, bukan kode middleware.
 3. **Engine = sumber kebenaran logika.** UI tidak mengulang aturan matchmaking/scoring; semua dihitung di engine agar konsisten lintas platform.
 
 ## Lapisan kode web
@@ -34,7 +34,7 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 | `apps/web/src/club-header.tsx`, `club-table.tsx`, `ranking-screen.tsx` | Kepala halaman club, ranking satu club, dan halaman Ranking (global atau club) |
 | `apps/web/src/invite-sheet.tsx`, `join-screen.tsx` | Undangan club: lembar untuk admin dan halaman `/join/<kode>` |
 | `apps/web/src/clubs-screen.tsx`, `explore-screen.tsx` | Club saya + gabung lewat kode; sesi dan club publik |
-| `apps/web/src/routes.ts` | `View` yang **tersinkron ke URL** via History API: `viewToPath`/`pathToView`, `useRoutedView` (`go`, `back`), `addLeaveGuard` untuk isian atau skor yang belum disimpan, `activeTab` untuk menu, dan `withTransition` untuk perpindahan halus. Alamat berbahasa Indonesia yang lama tetap dibaca |
+| `apps/web/src/routes.ts`, `paths.ts` | `View` yang **tersinkron ke URL** via History API: `viewToPath`/`pathToView` (di `paths.ts`, tanpa React, dipakai juga service worker), `useRoutedView` (`go`, `back`), `addLeaveGuard` untuk isian atau skor yang belum disimpan, `activeTab` untuk menu, dan `withTransition` untuk perpindahan halus. Alamat berbahasa Indonesia yang lama tetap dibaca |
 | `apps/web/src/league-screen.tsx`, `division-screen.tsx`, `league-settings.tsx` | Halaman liga bertab, halaman satu divisi, dan League settings |
 | `apps/web/src/league-view.ts` | Logika murni yang teruji: jenis sesi, klasemen satu divisi, pengelompokan riwayat |
 | `apps/web/src/session.ts` | State sesi di sisi klien (ronde, draf skor); `addRound()` menambah satu ronde lewat `pickRound` (engine) |
@@ -47,6 +47,9 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 | `apps/web/src/live.ts` | Tanda "sesi berubah": saluran Supabase, cadangan 10 detik, dan jeda |
 | `apps/web/src/board.ts`, `board-screen.tsx` | Papan skor `/session/<id>/board` |
 | `apps/web/src/notices.ts`, `notifications-screen.tsx` | Kalimat notifikasi, lonceng, dan halaman `/notifications` |
+| `apps/web/src/push.ts`, `push-card.tsx` | Notifikasi HP: izin dan langganan, kartu di Profile, tombol di sesi, pemasangan di Admin Panel |
+| `apps/web/src/sw.ts` | Service worker, hanya untuk notifikasi: tanpa cache dan tanpa `fetch`. Dibangun menjadi `dist/sw.js` oleh `vite.sw.config.ts`, jadi tidak ada di `npm run dev` |
+| `supabase/functions/push/index.ts` | Edge Function pengirim notifikasi HP (Deno, satu file) |
 | `apps/web/src/session-screen.tsx` | Layar satu sesi: ronde, pemilih skor, klasemen, Finish, ubah detail |
 | `apps/web/src/scores.ts`, `autosave.ts` | Logika murni yang teruji: skor sah, draf skor yang belum tersimpan, antrean simpan |
 | `apps/web/src/ui.tsx` | Komponen kecil yang dipakai lintas layar |
@@ -198,6 +201,25 @@ Tabel `notifications`, ditulis hanya oleh trigger dalam transaksi kejadiannya (`
 - Tiap trigger menangkap errornya sendiri: notifikasi yang gagal hanya menjadi `warning` di log, dan skor atau Join tetap tersimpan.
 - Baris lebih dari 60 hari dihapus saat orangnya mendapat kabar baru.
 - Lonceng tidak live: dihitung saat pindah halaman, saat aplikasi dibuka lagi, dan tiap 60 detik.
+
+### Notifikasi HP dan pengingat
+
+`notifications` → trigger `queue_push` → `push_jobs` (satu baris per HP) → `kick_push` membangunkan Edge Function `push` lewat `pg_net` → fungsi mengambil antrean dengan `push_take`, mengirim ke layanan push HP, lalu melapor dengan `push_done`.
+
+- Fungsinya tidak menerima isi apa pun, jadi memanggilnya dari luar hanya mengirim yang memang sudah waktunya.
+- Antrean diambil dengan "sewa" 2 menit dan dicoba paling banyak 3 kali. Yang sudah dibaca atau lebih dari 2 jam dibuang. HP yang ditolak permanen (404/410) dihapus.
+- `push_tick` berjalan tiap menit lewat `pg_cron`: membuat `reminder` 2 jam sebelum sesi, dan mengulang antrean yang tertinggal.
+- Kunci pengirim dibuat fungsi pada panggilan pertama dan disimpan di `push_config`. `push_key()` mengembalikan `null` sebelum dipasang, dan aplikasi tidak menawarkan apa pun.
+- `finished` hanya untuk orang yang satu club dengan pembuat sesi atau yang menekan Join sendiri (`session_joins`).
+- Pilihan jenis (`off`) milik HP, bukan akun: `sessions`, `clubs` (sesi baru), `admin` (permintaan masuk). Keluar akun melepas langganannya di HP lebih dulu, jadi tetap berhenti walau tanpa sinyal.
+- iPhone hanya mendukungnya dari Home Screen (iOS 16.4 ke atas).
+- Tanpa `pg_net`, `pg_cron`, atau fungsinya, skema tetap terpasang dan bagian lain tetap jalan.
+
+Tes fungsinya: `cd supabase/functions/push && deno test -A`.
+
+### Pratinjau link
+
+Perayap (WhatsApp, Facebook, Telegram, dan lainnya) yang membuka `/session/<id>`, `/club/<id>`, atau `/join/<kode>` diteruskan nginx ke RPC `link_preview(path)`. PostgREST menyajikannya sebagai halaman karena tipe hasilnya domain bernama `"text/html"`. Jam ditulis dalam WIB. Kalau database gagal menjawab dalam 3 detik, perayap mendapat `index.html` biasa.
 
 ### Skor live
 

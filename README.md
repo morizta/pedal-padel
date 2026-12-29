@@ -130,5 +130,6 @@ Produksi: image di-push ke Docker Hub **`akhaza/pedalpadel-client:latest`** (mul
 - [ ] Format King of the Hill di UI
 - [x] Hasil sesi: podium setelah Finish, dan gambar berbagi (podium, ranking, hasilku, promosi)
 - [x] Skor live (Supabase Realtime), papan skor layar penuh, dan notifikasi di aplikasi
+- [x] Notifikasi HP dan pengingat 2 jam sebelum main ([cara memasang](docs/deployment.md)), dan pratinjau link di WhatsApp
 
 Roadmap & status detail ada di [DESIGN.md §11 & §18](DESIGN.md).

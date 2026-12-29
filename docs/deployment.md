@@ -33,6 +33,18 @@ Kode tombol **"Lanjut dengan Google"** sudah ada di [`apps/web/src/auth.tsx`](..
 
 **Cara kerja:** klik tombol → redirect ke Google → balik ke `window.location.origin` → `onAuthStateChange` menangkap sesi. Trigger `handle_new_user` otomatis bikin profil + self-player untuk user Google baru (pakai `name` dari metadata Google).
 
+## 1c. Notifikasi HP (opsional)
+
+Sekali per project Supabase, setelah `schema.sql` dijalankan:
+
+1. **Edge Functions → Deploy a new function → Via Editor**. Nama: `push`. Tempel seluruh isi [`supabase/functions/push/index.ts`](../supabase/functions/push/index.ts) → **Deploy**.
+2. Buka `/admin` di aplikasi sebagai superadmin → **Turn on phone notifications**. Kunci pengirimnya dibuat otomatis.
+3. Di HP: Profile → **Turn on**, lalu di `/admin` → **Send me a test**.
+
+- Butuh alamat `https`. Di `npm run dev` tidak ada service worker, jadi notifikasi HP tidak bisa dinyalakan di sana.
+- Tidak sampai? Lihat log fungsi `push` di dashboard. `select * from cron.job` harus memuat `sicopa`; bila tidak, nyalakan `pg_cron` dan `pg_net` di **Database → Extensions**, lalu jalankan `schema.sql` lagi.
+- Kunci di `push_config` jangan dihapus: semua HP yang sudah menyala harus dinyalakan ulang.
+
 ## 2. Environment
 
 Vite meng-*inline* env saat **build**, jadi nilainya harus tersedia saat build (bukan runtime).
@@ -104,6 +116,7 @@ npm run build --workspace=@pedal/web   # output: apps/web/dist
 - **Output dir**: `apps/web/dist`
 - **Env**: set `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` di dashboard host.
 - SPA routing: arahkan semua path ke `index.html` (fallback). nginx sudah dikonfigurasi di [`apps/web/nginx.conf`](../apps/web/nginx.conf) untuk kasus Docker.
+- Pratinjau link per sesi dan club hanya ada di image Docker, karena dibuat lewat nginx. Di host statis, semua link memakai pratinjau umum. Alamat gambarnya tetap `https://sicopa.cloud`.
 
 ## Catatan
 
