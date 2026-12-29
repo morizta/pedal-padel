@@ -618,6 +618,7 @@ declare
   lid uuid := case when tg_op = 'DELETE' then old.league_id else new.league_id end;
 begin
   if pg_trigger_depth() = 1 and was is distinct from now_
+     and current_setting('sicopa.merge', true) is distinct from 'on' -- lihat bagian 13
      and not public.is_superadmin(auth.uid())
      and exists (
        select 1 from leagues l join events e on e.league_id = l.id
@@ -749,7 +750,7 @@ begin
     where lm.league_id = lid and lm.player_id = m.player_id;
   return cur + 1;
 end; $$;
-revoke execute on function public.confirm_stage(uuid, int, jsonb, jsonb) from public;
+revoke execute on function public.confirm_stage(uuid, int, jsonb, jsonb) from public, anon;
 grant execute on function public.confirm_stage(uuid, int, jsonb, jsonb) to authenticated;
 
 -- ────────────────────────────────────────────────────────────────────
@@ -841,7 +842,7 @@ begin
   returning * into ev;
   return jsonb_build_object('version', ev.rounds_version, 'scores', ev.scores);
 end; $$;
-revoke execute on function public.save_session(uuid, int, jsonb, text[], jsonb, jsonb) from public;
+revoke execute on function public.save_session(uuid, int, jsonb, text[], jsonb, jsonb) from public, anon;
 grant execute on function public.save_session(uuid, int, jsonb, text[], jsonb, jsonb) to authenticated;
 
 -- ────────────────────────────────────────────────────────────────────
@@ -872,6 +873,7 @@ create or replace function public.guard_roster_insert()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is not null and not public.is_superadmin(auth.uid())
+     and current_setting('sicopa.merge', true) is distinct from 'on'
      and not exists (select 1 from players
                      where id = new.player_id and owner_id = auth.uid())
      and not exists (select 1 from league_members
@@ -959,9 +961,9 @@ begin
   delete from league_users where league_id = lid and user_id = uid;
 end; $$;
 
-revoke execute on function public.update_league_player(uuid, uuid, text, text) from public;
+revoke execute on function public.update_league_player(uuid, uuid, text, text) from public, anon;
 grant execute on function public.update_league_player(uuid, uuid, text, text) to authenticated;
-revoke execute on function public.remove_from_league(uuid, uuid) from public;
+revoke execute on function public.remove_from_league(uuid, uuid) from public, anon;
 grant execute on function public.remove_from_league(uuid, uuid) to authenticated;
 
 -- ────────────────────────────────────────────────────────────────────
@@ -1047,7 +1049,7 @@ begin
   where id = eid;
   return jsonb_build_object('changed', changed);
 end; $$;
-revoke execute on function public.replace_player(uuid, int, uuid, uuid) from public;
+revoke execute on function public.replace_player(uuid, int, uuid, uuid) from public, anon;
 grant execute on function public.replace_player(uuid, int, uuid, uuid) to authenticated;
 
 -- ────────────────────────────────────────────────────────────────────
@@ -1195,3 +1197,285 @@ begin
     join players pl on pl.id = u.id and pl.user_id is not null
     order by 1;
 end; $$;
+
+-- ────────────────────────────────────────────────────────────────────
+-- 13. Merge pemain. Hanya ID yang ditukar; jadwal, skor, dan nama di sesi tetap.
+--     Yang berubah dicatat di player_merges supaya bisa dibatalkan. Tanda
+--     sicopa.merge menyala selama satu merge/undo: trigger roster melewatkannya.
+-- ────────────────────────────────────────────────────────────────────
+alter table public.players
+  add column if not exists merged_into uuid references public.players on delete set null;
+create index if not exists players_merged_into_idx on public.players (merged_into);
+
+create table if not exists public.player_merges (
+  id           uuid primary key default gen_random_uuid(),
+  from_player  uuid references public.players on delete set null,
+  to_player    uuid references public.players on delete set null,
+  league_id    uuid references public.leagues on delete set null,
+  event_ids    uuid[] not null,
+  -- [{league, division, how}]; how: moved = tempat tamu dipakai tujuan,
+  -- filled = divisi kosong tujuan diisi, kept = tujuan tetap di tempatnya.
+  roster       jsonb not null,
+  move_ids     uuid[] not null,
+  joined       boolean not null, -- tujuan menjadi anggota club karena klaim ini
+  started_by   uuid references auth.users on delete set null,
+  merged_by    uuid references auth.users on delete set null,
+  merged_at    timestamptz not null default now(),
+  undone_at    timestamptz,
+  undone_by    uuid references auth.users on delete set null
+);
+create index if not exists player_merges_from_idx on public.player_merges (from_player);
+create index if not exists player_merges_to_idx on public.player_merges (to_player);
+create index if not exists player_merges_league_idx on public.player_merges (league_id);
+alter table public.player_merges enable row level security;
+drop policy if exists merges_read on public.player_merges;
+create policy merges_read on public.player_merges for select using (true);
+revoke insert, update, delete, truncate on public.player_merges from anon, authenticated;
+
+-- merged_into hanya diisi oleh fungsi merge, dan tamu yang sudah digabung tidak
+-- bisa dihapus (undo membutuhkannya). Hapus akun/FK datang dari trigger: lolos.
+create or replace function public.guard_merged_row()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if pg_trigger_depth() = 1 and current_setting('sicopa.merge', true) is distinct from 'on' then
+    if tg_op = 'DELETE' then
+      if old.merged_into is not null then
+        raise exception 'This guest was merged. Undo the merge first.';
+      end if;
+    elsif new.merged_into is distinct from (case when tg_op = 'UPDATE' then old.merged_into end)
+       or (new.merged_into is not null and new.user_id is not null) then
+      raise exception 'A merged guest cannot be changed directly.';
+    end if;
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end; $$;
+drop trigger if exists guard_merged_row on public.players;
+create trigger guard_merged_row before insert or update or delete on public.players
+  for each row execute procedure public.guard_merged_row();
+
+-- Tab lama masih bisa menawarkan tamu yang sudah digabung. "for key share"
+-- menunggu merge yang sedang berjalan, jadi tidak ada sesi yang terselip.
+create or replace function public.reject_merged(ids uuid[])
+returns void language plpgsql security definer set search_path = public as $$
+declare gone record;
+begin
+  perform 1 from players where id = any(ids) order by id for key share;
+  select p.display_name as was, t.display_name as now_ into gone
+    from players p join players t on t.id = p.merged_into
+    where p.id = any(ids) limit 1;
+  if found then
+    raise exception '"%" is now "%". Reload and choose again.', gone.was, gone.now_;
+  end if;
+end; $$;
+
+create or replace function public.guard_merged_event()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if tg_op = 'INSERT' or new.player_ids is distinct from old.player_ids then
+    perform reject_merged(new.player_ids);
+  end if;
+  return new;
+end; $$;
+drop trigger if exists guard_merged_event on public.events;
+create trigger guard_merged_event before insert or update of player_ids on public.events
+  for each row execute procedure public.guard_merged_event();
+
+create or replace function public.guard_merged_member()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  perform reject_merged(array[new.player_id]);
+  return new;
+end; $$;
+drop trigger if exists guard_merged_member on public.league_members;
+create trigger guard_merged_member before insert or update of player_id on public.league_members
+  for each row execute procedure public.guard_merged_member();
+
+create or replace function public.matchday_running(lid uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from leagues l join events e on e.league_id = l.id
+                 where l.id = lid and e.division_id is not null and e.stage = l.current_stage);
+$$;
+
+-- Gagal dengan alasannya kalau dua orang ini tidak boleh digabung.
+create or replace function public.check_merge(from_id uuid, to_id uuid)
+returns void language plpgsql stable security definer set search_path = public as $$
+declare
+  a players;
+  b players;
+  shared text;
+begin
+  select * into a from players where id = from_id;
+  select * into b from players where id = to_id;
+  if a.id is null or b.id is null then raise exception 'Player not found.'; end if;
+  if from_id = to_id then raise exception 'Choose two different people.'; end if;
+  if a.merged_into is not null then
+    raise exception '"%" was already merged.', a.display_name;
+  end if;
+  if b.merged_into is not null then
+    raise exception '"%" was already merged.', b.display_name;
+  end if;
+  if a.user_id is not null then
+    raise exception 'Only a guest can be merged, not an account.';
+  end if;
+  select name into shared from events where player_ids @> array[from_id, to_id] limit 1;
+  if found then
+    raise exception '"%" and "%" both played in "%", so they are two different people.',
+      a.display_name, b.display_name, shared;
+  end if;
+end; $$;
+
+create or replace function public.do_merge(
+  from_id uuid, to_id uuid, lid uuid, starter uuid, joined boolean)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare
+  mid uuid;
+  seat record;
+  theirs league_members;
+  evs uuid[];
+  mvs uuid[];
+  places jsonb := '[]';
+  how text;
+begin
+  perform 1 from players where id in (from_id, to_id) order by id for update;
+  perform check_merge(from_id, to_id);
+  -- Menunggu confirm_stage yang sedang berjalan.
+  perform 1 from leagues where id in (
+    select league_id from league_members where player_id = from_id) order by id for share;
+  perform set_config('sicopa.merge', 'on', true);
+
+  with u as (
+    update events set
+      player_ids = array_replace(player_ids, from_id, to_id),
+      inactive_ids = array_replace(inactive_ids, from_id, to_id)
+    where player_ids @> array[from_id] returning id)
+  select coalesce(array_agg(id), '{}') into evs from u;
+
+  for seat in select league_id, division_id from league_members where player_id = from_id loop
+    select * into theirs from league_members
+      where league_id = seat.league_id and player_id = to_id;
+    if not found then
+      how := 'moved';
+      update league_members set player_id = to_id
+        where league_id = seat.league_id and player_id = from_id;
+    else
+      if theirs.division_id is not null and seat.division_id is not null
+         and matchday_running(seat.league_id) then
+        raise exception 'This matchday has started and both are in a division. Try again after promotion is confirmed.';
+      end if;
+      how := case when theirs.division_id is null and seat.division_id is not null
+                  then 'filled' else 'kept' end;
+      delete from league_members where league_id = seat.league_id and player_id = from_id;
+      if how = 'filled' then
+        update league_members set division_id = seat.division_id
+          where league_id = seat.league_id and player_id = to_id;
+      end if;
+    end if;
+    places := places || jsonb_build_object(
+      'league', seat.league_id, 'division', seat.division_id, 'how', how);
+  end loop;
+
+  with u as (update league_moves set player_id = to_id where player_id = from_id returning id)
+  select coalesce(array_agg(id), '{}') into mvs from u;
+
+  update players set merged_into = to_id where id = from_id;
+  insert into player_merges (from_player, to_player, league_id, event_ids, roster, move_ids,
+                             joined, started_by, merged_by)
+    values (from_id, to_id, lid, evs, places, mvs, joined, starter, auth.uid())
+    returning id into mid;
+  perform set_config('sicopa.merge', '', true);
+  return mid;
+end; $$;
+
+create or replace function public.undo_merge(mid uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  m player_merges;
+  a players;
+  b players;
+  seat record;
+  spot uuid; -- divisi yang diterima tamu
+begin
+  select * into m from player_merges where id = mid for update;
+  if not found then raise exception 'Merge not found.'; end if;
+  perform 1 from players where id in (m.from_player, m.to_player) order by id for update;
+  select * into a from players where id = m.from_player;
+  select * into b from players where id = m.to_player;
+  if (b.user_id = me or m.started_by = me or is_league_admin(m.league_id, me)
+      or is_superadmin(me)) is not true then
+    raise exception 'You can''t undo this merge.';
+  end if;
+  if m.undone_at is not null then raise exception 'This merge was already undone.'; end if;
+  if a.id is null or b.id is null then
+    raise exception 'One of these players was deleted, so this can''t be undone.';
+  end if;
+  if b.merged_into is not null then
+    raise exception 'Undo the merge into "%" first.',
+      (select display_name from players where id = b.merged_into);
+  end if;
+  perform 1 from leagues where id in (
+    select (x ->> 'league')::uuid from jsonb_array_elements(m.roster) x) order by id for share;
+  perform set_config('sicopa.merge', 'on', true);
+  update players set merged_into = null where id = a.id;
+
+  update events set
+    player_ids = array_replace(player_ids, b.id, a.id),
+    inactive_ids = array_replace(inactive_ids, b.id, a.id)
+  where id = any(m.event_ids) and player_ids @> array[b.id];
+
+  for seat in
+    select x.league, d.id as division, x.how
+    from jsonb_to_recordset(m.roster) x(league uuid, division uuid, how text)
+    join leagues l on l.id = x.league
+    left join league_divisions d on d.id = x.division
+  loop
+    -- Matchday berjalan: susunan divisi harus tetap sama dengan peserta sesinya.
+    if matchday_running(seat.league) and (
+      (seat.how = 'kept' and seat.division is not null)
+      or (seat.how <> 'kept' and exists (
+        select 1 from events e join leagues l on l.id = e.league_id
+        where l.id = seat.league and e.division_id is not null and e.stage = l.current_stage
+          and b.id = any(e.player_ids))))
+    then
+      raise exception 'This matchday has started. Undo this after promotion is confirmed.';
+    end if;
+    spot := seat.division;
+    if seat.how <> 'kept' then
+      -- Tempatnya mungkin sudah pindah divisi; kosong kalau tujuan sudah keluar.
+      select division_id into spot from league_members
+        where league_id = seat.league and player_id = b.id;
+      if seat.how = 'moved' then
+        delete from league_members where league_id = seat.league and player_id = b.id;
+      else
+        update league_members set division_id = null
+          where league_id = seat.league and player_id = b.id;
+      end if;
+    end if;
+    insert into league_members (league_id, player_id, division_id)
+      values (seat.league, a.id, spot);
+  end loop;
+
+  update league_moves set player_id = a.id where id = any(m.move_ids) and player_id = b.id;
+  if m.joined then
+    delete from league_users
+      where league_id = m.league_id and user_id = b.user_id and role = 'member';
+  end if;
+  update player_merges set undone_at = now(), undone_by = me where id = mid;
+  perform set_config('sicopa.merge', '', true);
+end; $$;
+
+create or replace function public.admin_merge(from_id uuid, to_id uuid)
+returns uuid language plpgsql security definer set search_path = public as $$
+begin
+  if not is_superadmin(auth.uid()) then raise exception 'Only superadmins can do this.'; end if;
+  return do_merge(from_id, to_id, null, auth.uid(), false);
+end; $$;
+
+-- Supabase memberi hak panggil ke semua orang untuk fungsi baru: cabut satu per satu.
+revoke execute on function public.do_merge(uuid, uuid, uuid, uuid, boolean) from public, anon, authenticated;
+revoke execute on function public.check_merge(uuid, uuid) from public, anon, authenticated;
+revoke execute on function public.undo_merge(uuid) from public, anon;
+grant execute on function public.undo_merge(uuid) to authenticated;
+revoke execute on function public.admin_merge(uuid, uuid) from public, anon;
+grant execute on function public.admin_merge(uuid, uuid) to authenticated;
