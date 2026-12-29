@@ -444,19 +444,26 @@ function mapLeague(r: any, myRole: League["myRole"] = null): League {
 }
 
 /** Liga yang user ikuti (sebagai anggota) — termasuk yang dibuat sendiri. */
+/** Sesi terakhir dulu; club yang belum punya sesi memakai tanggal dibuatnya. */
+export function recentFirst<T extends { leagues: any }>(rows: T[]): T[] {
+  const at = ({ leagues: l }: T) => Date.parse(l.events?.[0]?.created_at ?? l.created_at);
+  return [...rows].sort((a, b) => at(b) - at(a));
+}
+
 export async function listLeagues(): Promise<League[]> {
   const uid = await currentUserId();
   if (!uid) return [];
   const { data, error } = await db()
     .from("league_users")
-    .select(`role, leagues(${LEAGUE_COLS})`)
+    .select(`role, leagues(${LEAGUE_COLS},events!events_league_id_fkey(created_at))`)
     .eq("user_id", uid)
-    .eq("status", "member");
+    .eq("status", "member")
+    .order("created_at", { referencedTable: "leagues.events", ascending: false })
+    .limit(1, { referencedTable: "leagues.events" });
   if (error) throw error;
-  return (data ?? [])
-    .filter((r: any) => r.leagues)
-    .map((r: any) => mapLeague(r.leagues, r.role))
-    .sort((a, b) => b.createdAt - a.createdAt);
+  return recentFirst((data ?? []).filter((r: any) => r.leagues)).map((r: any) =>
+    mapLeague(r.leagues, r.role)
+  );
 }
 
 export async function getLeague(id: string): Promise<League | undefined> {

@@ -1582,14 +1582,10 @@ function LeaderboardScreen({
 
       {/* Strip ringkasan */}
       {rows.length > 0 && (
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           {[
             { label: "Ranked players", value: rows[0]!.total },
             { label: "Sessions", value: sessionsQ.data ?? "–" },
-            {
-              label: "Leader",
-              value: Math.round(rows[0]!.rating),
-            },
           ].map((s) => (
             <div
               key={s.label}
@@ -1624,7 +1620,11 @@ function LeaderboardScreen({
 
       {/* Podium — 3 kolom (juara di tengah & lebih tinggi), ringkas di mobile */}
       {!term && top3.length > 0 && (
-        <div className="grid grid-cols-3 items-end gap-2 sm:gap-4">
+        <div
+          className={`mx-auto grid items-end gap-2 sm:gap-4 ${
+            ["max-w-1/3 grid-cols-1", "max-w-2/3 grid-cols-2", "grid-cols-3"][top3.length - 1]
+          }`}
+        >
           {top3.map((r) => (
             <PodiumCard
               key={r.id}

@@ -10,7 +10,7 @@ import { LoadError } from "./league-screen";
 import { Chip } from "./match-fields";
 import { spotsLeft, waitNote } from "./plan";
 import type { View } from "./routes";
-import { errMsg, outlineBtn } from "./ui";
+import { errMsg, outlineBtn, SearchBox } from "./ui";
 import { useAsync } from "./useAsync";
 
 type Tab = "sessions" | "clubs";
@@ -81,19 +81,7 @@ export function ExploreScreen({
     <div className="mx-auto max-w-xl space-y-4">
       <h1 className="font-display text-[1.75rem] font-extrabold leading-tight tracking-tight">Explore</h1>
 
-      <div className="relative">
-        <span aria-hidden className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-outline">
-          search
-        </span>
-        <input
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          aria-label={`Search ${tab}`}
-          placeholder={`Search ${tab}`}
-          className="min-h-12 w-full rounded-xl border border-outline bg-surface-container-lowest pl-10 pr-3 text-base outline-none placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/30"
-        />
-      </div>
+      <SearchBox value={q} onChange={setQ} label={`Search ${tab}`} />
 
       <div role="group" aria-label="What to explore" className="grid grid-cols-2 rounded-xl bg-surface-container p-1">
         {TABS.map(([k, l]) => (

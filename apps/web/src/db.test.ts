@@ -38,3 +38,16 @@ it("filter daftar publik memakai kolom yang ada di tabelnya", async () => {
 });
 
 it("kode undangan tidak lagi lewat kolom publik leagues.join_code", () => expect(source).not.toMatch(/join_code\b/));
+
+it("club yang terakhir ada sesinya tampil paling atas", async () => {
+  const { recentFirst } = await import("./db");
+  const club = (id: string, created_at: string, session?: string) => ({
+    leagues: { id, created_at, events: session ? [{ created_at: session }] : [] },
+  });
+  const rows = [
+    club("lama", "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"),
+    club("baru-kosong", "2026-05-01T00:00:00Z"),
+    club("ramai", "2025-01-01T00:00:00Z", "2026-12-01T00:00:00Z"),
+  ];
+  expect(recentFirst(rows).map((r) => r.leagues.id)).toEqual(["ramai", "baru-kosong", "lama"]);
+});

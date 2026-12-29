@@ -1,9 +1,9 @@
 /** Halaman Ranking: global, atau salah satu club saya. */
 import type { ReactNode } from "react";
+import { ClubPicker } from "./club-picker";
 import { ClubRanking } from "./club-table";
 import { getLeague, listLeagues, myPlayerId } from "./db";
 import { LoadError } from "./league-screen";
-import { Chip } from "./match-fields";
 import type { View } from "./routes";
 import { outlineBtn } from "./ui";
 import { useAsync } from "./useAsync";
@@ -28,17 +28,18 @@ export function RankingScreen({
   const clubQ = useAsync(() => (club ? getLeague(club) : Promise.resolve(undefined)), [club]);
   const shown = clubQ.data?.id === club ? clubQ.data : undefined;
   const mine = mineQ.data ?? [];
-  const chips = shown && !mine.some((c) => c.id === shown.id) ? [shown, ...mine] : mine;
+  const other = shown && !mine.some((c) => c.id === shown.id) ? shown : undefined;
 
   return (
     <div className="space-y-6">
-      {chips.length > 0 && (
-        <div role="group" aria-label="Whose ranking" className="flex flex-wrap gap-2">
-          <Chip active={!club} label="Global" onClick={() => onClub(undefined)} />
-          {chips.map((c) => (
-            <Chip key={c.id} active={club === c.id} label={c.name} onClick={() => onClub(c.id)} />
-          ))}
-        </div>
+      {(mine.length > 0 || club) && (
+        <ClubPicker
+          label={club ? (shown ?? mine.find((c) => c.id === club))?.name ?? "Choose a ranking" : "Everyone"}
+          mine={mine}
+          other={other}
+          current={club}
+          onPick={onClub}
+        />
       )}
       {mineQ.error && <LoadError error={mineQ.error} onRetry={mineQ.reload} />}
       {!club ? (

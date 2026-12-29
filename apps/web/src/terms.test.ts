@@ -27,6 +27,7 @@ function screenText(name: string, code: string): string[] {
     if (ts.isJsxAttribute(n) && n.name.getText() === "className") return;
     // Kolom untuk database, bukan teks layar.
     if (ts.isVariableDeclaration(n) && /_COLS$/.test(n.name.getText())) return;
+    if (ts.isPropertyAssignment(n) && n.name.getText() === "referencedTable") return;
     if (ts.isCallExpression(n) && /\.(select|or|rpc|from)$/.test(n.expression.getText())) {
       visit(n.expression);
       return;

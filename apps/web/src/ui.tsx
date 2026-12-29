@@ -86,6 +86,32 @@ export function Modal({
   );
 }
 
+export function SearchBox({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label: string;
+}) {
+  return (
+    <div className="relative">
+      <span aria-hidden className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-outline">
+        search
+      </span>
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label={label}
+        placeholder={label}
+        className="min-h-12 w-full rounded-xl border border-outline bg-surface-container-lowest pl-10 pr-3 text-base outline-none placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-primary/30"
+      />
+    </div>
+  );
+}
+
 /* Status turunan sesi: scheduled = "live" dengan start_at masa depan (sesi lama). */
 type SessionStatus = "planned" | "scheduled" | "live" | "finished" | "cancelled";
 

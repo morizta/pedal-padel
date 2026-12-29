@@ -1,11 +1,12 @@
 /** Clubs: club saya, masuk lewat kode, dan buat club baru. */
 import { useState, type FormEvent } from "react";
 import { openSignIn, useAuth } from "./auth";
+import { findClubs, SEARCH_OVER } from "./club-picker";
 import { joinWithCode, listLeagues } from "./db";
 import { ClubMark } from "./home-screen";
 import { LoadError } from "./league-screen";
 import type { View } from "./routes";
-import { errMsg, outlineBtn, primaryBtn } from "./ui";
+import { errMsg, outlineBtn, primaryBtn, SearchBox } from "./ui";
 import { useAsync } from "./useAsync";
 
 const ROLE = { owner: "Owner", admin: "Admin", member: "Member" } as const;
@@ -14,6 +15,9 @@ export function ClubsScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
   const { user, loading } = useAuth();
   const uid = user?.id ?? null;
   const q = useAsync(() => (uid ? listLeagues() : Promise.resolve([])), [uid]);
+  const [term, setTerm] = useState("");
+  const search = (q.data?.length ?? 0) > SEARCH_OVER;
+  const shown = search ? findClubs(q.data ?? [], term) : q.data ?? [];
   const find = (
     <button onClick={() => onNavigate({ t: "leagues", tab: "clubs" })} className={outlineBtn}>
       Find a club
@@ -43,29 +47,35 @@ export function ClubsScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
           ) : loading || !q.data || (q.loading && !q.data.length) ? (
             <div role="status" aria-label="Loading your clubs" className="h-20 animate-pulse rounded-2xl bg-surface-container" />
           ) : q.data.length ? (
-            <ul className="divide-y divide-surface-container overflow-hidden rounded-2xl bg-surface-container-lowest shadow-sm">
-              {q.data.map((l) => (
-                <li key={l.id}>
-                  <button
-                    onClick={() => onNavigate({ t: "league", id: l.id })}
-                    className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-surface-container-low"
-                  >
-                    <ClubMark name={l.name} photo={l.photoUrl} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block break-words font-semibold">{l.name}</span>
-                      <span className="text-sm text-on-surface-variant">
-                        {`${l.visibility === "private" ? "Private" : "Public"}${
-                          l.myRole ? `, ${ROLE[l.myRole].toLowerCase()}` : ""
-                        }`}
+            <div className="space-y-3">
+              {search && <SearchBox value={term} onChange={setTerm} label="Search your clubs" />}
+              {!shown.length && (
+                <p role="status" className="text-on-surface-variant">{`No club called "${term.trim()}".`}</p>
+              )}
+              <ul className="divide-y divide-surface-container overflow-hidden rounded-2xl bg-surface-container-lowest shadow-sm">
+                {shown.map((l) => (
+                  <li key={l.id}>
+                    <button
+                      onClick={() => onNavigate({ t: "league", id: l.id })}
+                      className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-surface-container-low"
+                    >
+                      <ClubMark name={l.name} photo={l.photoUrl} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block break-words font-semibold">{l.name}</span>
+                        <span className="text-sm text-on-surface-variant">
+                          {`${l.visibility === "private" ? "Private" : "Public"}${
+                            l.myRole ? `, ${ROLE[l.myRole].toLowerCase()}` : ""
+                          }`}
+                        </span>
                       </span>
-                    </span>
-                    <span aria-hidden className="material-symbols-outlined text-[20px] text-outline">
-                      chevron_right
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+                      <span aria-hidden className="material-symbols-outlined text-[20px] text-outline">
+                        chevron_right
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : (
             <p className="text-on-surface-variant">
               You're not in a club yet. Create one, join with a code, or find a public club.
