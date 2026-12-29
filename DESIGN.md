@@ -479,7 +479,7 @@ Selalu ada jalur **invite oleh owner/admin** di kedua mode.
 
 ### 15.1 Layar "Pemain & Ranking" (Home → kartu 🏅)
 - Ranking ELO **gabungan dari semua sesi** user (dihitung ulang client-side via
-  `globalStats` + engine `computeRatings`/`computeStandings`; rating awal 1000).
+  `global_ranking()` di database; rating awal 1000).
 - Tiap baris: **badge peringkat** (emas/perak/perunggu untuk top-3), avatar
   inisial berwarna, **rating ELO**, **keandalan %**, dan `match · W-L(-seri) ·
   % menang`.
@@ -645,7 +645,7 @@ hasil. Tulis tetap hanya owner (`events_write`).
 
 Fungsi data baru di `db.ts`:
 - `listVisibleEvents()` — semua event yang boleh dibaca (RLS menyaring); dipakai
-  `globalStats()` (leaderboard) & `playerHistory()`.
+  `globalRanking()` & `playerHistory()`.
 - `latestLeagues()` — semua liga terbaru (private + public) untuk Beranda.
 - `myInvolvedEvents()` — turnamen yang **kubuat ATAU kuikuti** (owner_id = aku
   **atau** `player_ids` overlap self-player-ku); dua query digabung.

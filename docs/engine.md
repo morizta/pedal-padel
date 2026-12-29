@@ -73,7 +73,7 @@ const rounds = generateAmericano(ids);        // 3 ronde
 const standings = computeStandings(results);  // leaderboard event
 for (const match of results) {
   const deltas = rateMatch(match, players);   // delta ELO per pemain
-  // simpan deltas ke RatingHistory untuk leaderboard global
+  // ranking global memakai rumus yang sama di database: global_ranking()
 }
 ```
 
