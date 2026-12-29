@@ -6,7 +6,7 @@ Pedal Padel = SPA statis (web) + Supabase (data). Web bisa di-deploy lewat Docke
 
 1. Buat project gratis di https://supabase.com (Region **Singapore** agar dekat).
 2. **SQL Editor → New query** → tempel isi [`supabase/schema.sql`](../supabase/schema.sql) → **Run**. Aman dijalankan ulang (pakai `if not exists`).
-   **Saat skema berubah:** jalankan di **semua** project (dev dan produksi) *sebelum* merilis aplikasi. Kolom yang belum ada membuat semua query event/liga gagal.
+   **Saat skema berubah:** jalankan di **semua** project (dev dan produksi) *sebelum* merilis aplikasi. Kolom yang belum ada membuat semua query event/liga gagal. Setelah rilis fitur divisi, minta admin memuat ulang tab lama sebelum mengisi divisi: versi lama menulis ulang seluruh roster dan menghapus penempatan.
 3. Aktifkan **Auth → Email** (atau Magic Link).
 4. Ambil **Project URL** + **anon public key** dari **Settings → API**.
 

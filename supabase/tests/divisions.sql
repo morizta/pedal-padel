@@ -125,10 +125,32 @@ update events set scores = '{"0-1":{"a":1,"b":2}}', status = 'finished' where id
 update events set status = 'live' where id = u(40);
 delete from events where id = u(40);
 
+-- Orang luar tak boleh menempati slot event divisi liga lain
+do $$ begin
+  perform login(2);
+  insert into events (id, owner_id, name, format, courts, scoring, status)
+    values (u(41), u(2), 'Lepas', 'americano', 1, '{}', 'finished');
+  perform rejects('update events set league_id = u(10), division_id = u(21), stage = 2 where id = u(41)', 'admin');
+  delete from events where id = u(41);
+  perform login(1);
+end $$;
+
 -- Superadmin bukan anggota liga boleh konfirmasi
 select add_event(51, 21, 2, array[101, 102, 104]);
 select add_event(52, 22, 2, array[103, 105, 107]);
 select add_event(53, 23, 2, array[106, 108, 109]);
+-- Penempatan dibekukan selama putaran sudah punya event
+do $$ begin
+  perform rejects('delete from league_members where league_id = u(10) and player_id = u(101)', 'already has an event');
+  perform rejects('update league_members set division_id = null where league_id = u(10) and player_id = u(101)', 'already has an event');
+  perform rejects('insert into league_members (league_id, player_id, division_id) values (u(10), u(110), u(21))', 'already has an event');
+  insert into league_members (league_id, player_id) values (u(10), u(110)); -- roster biasa tetap boleh
+  delete from league_members where league_id = u(10) and player_id = u(110);
+  -- Merge tamu (superadmin) memindahkan divisi, lalu menghapus tamu
+  perform login(3);
+  insert into league_members (league_id, player_id, division_id) values (u(10), u(110), u(23));
+  delete from league_members where league_id = u(10) and player_id = u(110);
+end $$;
 do $$ begin
   perform login(3);
   assert confirm_stage(u(10), 2, mv(101,22, 103,21, 105,23, 106,22)) = 3;

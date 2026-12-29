@@ -17,7 +17,18 @@ export function duplicateName(names: readonly string[]): string | null {
 }
 
 export const duplicateNameMessage = (name: string) =>
-  `Two players are both named "${name}". Rename one of them first.`;
+  `Two players are both named "${name}". Names must differ: add one of them again under another name, or change the account's name in Profile.`;
+
+/** Nama dibandingkan di SEMUA divisi: naik/turun bisa mempertemukan keduanya. */
+export function placementClash(
+  players: readonly { id: string; name: string; divisionId: string | null }[],
+  playerId: string
+): boolean {
+  const name = players.find((p) => p.id === playerId)?.name ?? "";
+  return players.some(
+    (p) => p.id !== playerId && p.divisionId && norm(p.name) === norm(name)
+  );
+}
 
 export function rosterDiff(
   current: readonly string[],

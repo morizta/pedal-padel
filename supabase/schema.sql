@@ -573,6 +573,11 @@ begin
           or (new.stage, new.division_id, new.league_id)
              is distinct from (old.stage, old.division_id, old.league_id))
   then
+    -- events_update mengizinkan pemilik event; slot divisi khusus admin liga.
+    if not (public.is_league_admin(new.league_id, auth.uid())
+            or public.is_superadmin(auth.uid())) then
+      raise exception 'Only league admins can run a division event.';
+    end if;
     -- "for share" menunggu confirm_stage yang sedang berjalan.
     perform 1 from leagues l
       join league_divisions d on d.league_id = l.id
@@ -588,6 +593,30 @@ end; $$;
 drop trigger if exists guard_stage_event on public.events;
 create trigger guard_stage_event before insert or update or delete on public.events
   for each row execute procedure public.guard_stage_event();
+
+-- Bekukan penempatan divisi selama putaran berjalan sudah punya event.
+-- Superadmin dikecualikan: merge tamu memindahkan divisi tamu ke akun.
+create or replace function public.guard_division_member()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  was uuid := case when tg_op <> 'INSERT' then old.division_id end;
+  now_ uuid := case when tg_op <> 'DELETE' then new.division_id end;
+  lid uuid := case when tg_op = 'DELETE' then old.league_id else new.league_id end;
+begin
+  if pg_trigger_depth() = 1 and was is distinct from now_
+     and not public.is_superadmin(auth.uid())
+     and exists (
+       select 1 from leagues l join events e on e.league_id = l.id
+       where l.id = lid and e.division_id is not null and e.stage = l.current_stage)
+  then
+    raise exception 'This round already has an event, so division players cannot change until it is confirmed.';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end; $$;
+drop trigger if exists guard_division_member on public.league_members;
+create trigger guard_division_member before insert or update or delete on public.league_members
+  for each row execute procedure public.guard_division_member();
 
 -- Terapkan naik/turun satu putaran secara atomik. moves =
 -- [{"player_id": uuid, "to_division_id": uuid}]. Mengembalikan putaran baru.
@@ -654,10 +683,11 @@ begin
     raise exception 'The number of players moving up and down must match the league setting.';
   end if;
 
+  -- Putaran maju dulu: guard_division_member membekukan putaran yang punya event.
+  update leagues set current_stage = cur + 1 where id = lid;
   update league_members lm set division_id = m.to_division_id
     from jsonb_to_recordset(moves) as m(player_id uuid, to_division_id uuid)
     where lm.league_id = lid and lm.player_id = m.player_id;
-  update leagues set current_stage = cur + 1 where id = lid;
   return cur + 1;
 end; $$;
 revoke execute on function public.confirm_stage(uuid, int, jsonb) from public;

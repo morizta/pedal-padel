@@ -16,7 +16,7 @@ import {
   type League,
 } from "./db";
 import { alertDialog, confirmDialog } from "./dialog";
-import { duplicateName, duplicateNameMessage } from "./players";
+import { duplicateNameMessage, placementClash } from "./players";
 import {
   divisionResults,
   initialPicks,
@@ -239,15 +239,9 @@ function ManageDivisions({
   }
 
   function place(playerId: string, divisionId: string | null) {
-    const dup =
-      divisionId &&
-      duplicateName(
-        players
-          .filter((p) => p.id === playerId || p.divisionId === divisionId)
-          .map((p) => p.name)
-      );
-    if (dup) {
-      void alertDialog(duplicateNameMessage(dup), { title: "Same name" });
+    if (divisionId && placementClash(players, playerId)) {
+      const name = players.find((p) => p.id === playerId)!.name;
+      void alertDialog(duplicateNameMessage(name), { title: "Same name" });
       return;
     }
     void act(() => placePlayer(league.id, playerId, divisionId));

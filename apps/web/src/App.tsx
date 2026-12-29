@@ -4003,7 +4003,14 @@ function LeagueScreen({
       </div>
 
       <div className={tab === "members" ? "" : "hidden lg:block"}>
-        <LeaguePeople leagueId={leagueId} isAdmin={isAdmin} />
+        <LeaguePeople
+          league={league}
+          isAdmin={isAdmin}
+          onChanged={() => {
+            leagueQ.reload();
+            standingsQ.reload();
+          }}
+        />
       </div>
       {editing && (
         <EditLeagueModal
@@ -4208,17 +4215,18 @@ function EditLeagueModal({
 }
 
 function LeaguePeople({
-  leagueId,
+  league,
   isAdmin,
+  onChanged,
 }: {
-  leagueId: string;
+  league: League;
   isAdmin: boolean;
+  onChanged: () => void;
 }) {
+  const leagueId = league.id;
   const membersQ = useAsync(() => listLeagueMembers(leagueId), [leagueId]);
-  const leagueQ = useAsync(() => getLeague(leagueId), [leagueId]);
   const playersQ = useAsync(() => listPlayers(), []);
 
-  const [roster, setRoster] = useState<string[] | null>(null);
   const [inviteQ, setInviteQ] = useState("");
   const [hits, setHits] = useState<AccountUser[]>([]);
   const [addQ, setAddQ] = useState("");
@@ -4230,7 +4238,7 @@ function LeaguePeople({
   const accountNames = new Set(activeAccounts.map((a) => a.name.toLowerCase()));
 
   const allPlayers = playersQ.data ?? [];
-  const rosterIds = roster ?? leagueQ.data?.memberIds ?? [];
+  const rosterIds = league.memberIds;
   const extraPlayers = allPlayers
     .filter((p) => rosterIds.includes(p.id))
     .filter((p) => !accountNames.has(p.name.toLowerCase())); // hindari dobel
@@ -4277,7 +4285,18 @@ function LeaguePeople({
         username: null as string | null,
         badge: p.isGuest ? "guest" : "account",
         canRemove: isAdmin,
-        onRemove: async () => setR(rosterIds.filter((x) => x !== p.id)),
+        onRemove: async () => {
+          const d = league.divisions.find((x) => x.memberIds.includes(p.id));
+          if (
+            d &&
+            !(await confirmDialog(
+              `Remove ${p.name} from the league? They also lose their place in ${d.name}.`,
+              { title: "Remove player", confirmText: "Remove", tone: "danger" }
+            ))
+          )
+            return;
+          await setR(rosterIds.filter((x) => x !== p.id));
+        },
         isAdminRole: false,
         canSetRole: false,
         onToggleRole: undefined as (() => Promise<void>) | undefined,
@@ -4314,13 +4333,12 @@ function LeaguePeople({
     try {
       await fn();
       membersQ.reload();
-      leagueQ.reload();
+      onChanged();
     } catch (e) {
       void alertDialog("Failed: " + errMsg(e), { title: "Failed", tone: "danger" });
     }
   }
   async function setR(next: string[]) {
-    setRoster(next);
     await setLeagueMembers(leagueId, rosterIds, next);
   }
 
@@ -4439,7 +4457,7 @@ function LeaguePeople({
                     <li key={p.id}>
                       <button
                         onClick={() => {
-                          setR([...rosterIds, p.id]);
+                          void act(() => setR([...rosterIds, p.id]));
                           setAddQ("");
                         }}
                         className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-primary-container/40"
@@ -5777,12 +5795,16 @@ function CreateScreen({
 
   const dupName = duplicateName(names);
   const rosterLoading = !!leagueId && (leagueQ.loading || rosterQ.loading);
+  const loadError = leagueQ.error ?? (leagueId ? rosterQ.error : null);
   const canStart =
     !rosterLoading &&
+    !loadError &&
     !dupName &&
     names.length >= 4 && evenOk && manualComplete && mixOk && !busy;
   const startLabel = busy
     ? "Creating…"
+    : loadError
+      ? "Couldn't load the league players. Reload the page."
     : dupName
       ? duplicateNameMessage(dupName)
     : !evenOk
@@ -5849,7 +5871,7 @@ function CreateScreen({
   }
 
   // Jangan diam-diam membuat event biasa bila divisinya sudah dihapus.
-  if (divisionId && !leagueQ.loading && !division)
+  if (divisionId && !leagueQ.loading && !leagueQ.error && !division)
     return <p>Division not found.</p>;
 
   return (
