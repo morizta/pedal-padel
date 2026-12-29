@@ -1,6 +1,10 @@
 import { Fragment, type ReactNode } from "react";
 import type { Standing } from "@pedal/engine";
 
+/** Nama di klasemen yang membuka halaman pemain: target 44px tanpa meninggikan baris. */
+export const playerLink =
+  "-my-3 min-h-11 text-left underline decoration-outline-variant underline-offset-4 hover:decoration-current";
+
 /** Tabel klasemen liga. `names`: ID → nama bila playerId berisi ID. */
 export function StandingsTable({
   standings,
@@ -11,6 +15,7 @@ export function StandingsTable({
   undecidedDown = false,
   note,
   compensated = false,
+  onOpen,
 }: {
   standings: Standing[];
   names?: Record<string, string>;
@@ -23,6 +28,8 @@ export function StandingsTable({
   note?: (playerId: string) => string | null;
   /** Urutannya memakai poin + kompensasi (+M): tampilkan jumlah itu. */
   compensated?: boolean;
+  /** Buka halaman pemain. Hanya untuk baris yang ID-nya ada di `names`. */
+  onOpen?: (playerId: string) => void;
 }) {
   // Pemain belum cukup: garisnya akan bertumpuk dan menyesatkan.
   const lines = up + down > 0 && up + down <= standings.length;
@@ -70,7 +77,13 @@ export function StandingsTable({
               </span>
             </td>
             <td className="break-words py-2 font-semibold">
-              {names[s.playerId] ?? s.playerId}
+              {onOpen && names[s.playerId] ? (
+                <button onClick={() => onOpen(s.playerId)} className={playerLink}>
+                  {names[s.playerId]}
+                </button>
+              ) : (
+                (names[s.playerId] ?? s.playerId)
+              )}
               {note?.(s.playerId) && (
                 <span className="block text-xs font-normal text-on-surface-variant">
                   {note(s.playerId)}

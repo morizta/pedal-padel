@@ -507,14 +507,26 @@ export function StateText({
   error,
   empty,
   emptyText,
+  onRetry,
 }: {
   loading: boolean;
   error: string | null;
   empty: boolean;
   emptyText: string;
+  onRetry?: () => void;
 }) {
   if (loading) return <p className="text-sm text-on-surface-variant">Loading…</p>;
-  if (error) return <p className="text-sm text-red-600">Failed: {error}</p>;
+  if (error)
+    return (
+      <p role="alert" className="text-sm text-error">
+        Couldn't load this: {error}{" "}
+        {onRetry && (
+          <button onClick={onRetry} className="min-h-11 font-semibold underline">
+            Try again
+          </button>
+        )}
+      </p>
+    );
   if (empty) return <p className="text-sm text-on-surface-variant">{emptyText}</p>;
   return null;
 }

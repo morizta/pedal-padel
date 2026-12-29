@@ -61,14 +61,18 @@ export function playerMatch(r: ResultRow, playerId: string): PlayerMatch {
   };
 }
 
-/** Tamu tidak punya ranking, jadi angkanya dihitung dari riwayatnya. */
+export const winPct = (wins: number, played: number) =>
+  played ? Math.round((wins / played) * 100) : 0;
+
+/** Tamu tidak punya ranking, jadi dihitung dari riwayatnya. Null = belum tahu (memuat atau gagal). */
 export function playerStats(
-  ranked: Ranked | null,
-  history: readonly Pick<PlayerMatch, "result">[]
-): { played: number; wins: number; winPct: number } {
-  const played = ranked?.matches ?? history.length;
-  const wins = ranked?.wins ?? history.filter((m) => m.result === "win").length;
-  return { played, wins, winPct: played ? Math.round((wins / played) * 100) : 0 };
+  ranked: Ranked | null | undefined,
+  history: readonly Pick<PlayerMatch, "result">[] | undefined
+): { played: number; wins: number; winPct: number } | null {
+  if (!ranked && !history) return null;
+  const played = ranked?.matches ?? history!.length;
+  const wins = ranked?.wins ?? history!.filter((m) => m.result === "win").length;
+  return { played, wins, winPct: winPct(wins, played) };
 }
 
 export function searchRanking(rows: readonly Ranked[], term: string): Ranked[] {

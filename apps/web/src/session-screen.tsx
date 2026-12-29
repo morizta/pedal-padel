@@ -12,6 +12,7 @@ import {
   type TeamStanding,
 } from "@pedal/engine";
 import { useAuth } from "./auth";
+import { playerLink } from "./standings-table";
 import { createAutosave, saveBeforeLeaving, type SaveStatus } from "./autosave";
 import { addLeaveGuard } from "./routes";
 import {
@@ -79,9 +80,11 @@ const LoadingSession = () => (
 export function SessionScreen({
   eventId,
   onExit,
+  onOpenPlayer,
 }: {
   eventId: string;
   onExit: (ev: DbEvent | undefined) => void;
+  onOpenPlayer: (id: string) => void;
 }) {
   // Gender dimuat BERSAMA sesinya: jadwal Mix disusun saat layar pertama tampil.
   const carry = useRef<Unsaved | null>(null);
@@ -159,6 +162,7 @@ export function SessionScreen({
       event={ev}
       genders={genders}
       onExit={onExit}
+      onOpenPlayer={onOpenPlayer}
       dirty={eventQ.data?.dirty}
       onReload={(unsaved) => {
         if (unsaved) carry.current = unsaved;
@@ -181,12 +185,14 @@ function SessionInner({
   event,
   genders,
   onExit,
+  onOpenPlayer,
   dirty,
   onReload,
 }: {
   event: DbEvent;
   genders: Record<string, "male" | "female">;
   onExit: (ev: DbEvent | undefined) => void;
+  onOpenPlayer: (id: string) => void;
   dirty?: ScoreDraft["dirty"];
   onReload: (unsaved?: Unsaved) => void;
 }) {
@@ -555,6 +561,10 @@ function SessionInner({
             sortBy={event.standingsSort}
             rankMode={event.tiebreak}
             compensate={event.compensate}
+            onOpen={(name) => {
+              const id = event.playerIds[event.players.indexOf(name)];
+              return id ? () => onOpenPlayer(id) : undefined;
+            }}
           />
         </div>
         <div className={mobileTab === "rounds" ? "" : "hidden lg:block"}>
@@ -1244,12 +1254,15 @@ function Leaderboard({
   sortBy,
   rankMode,
   compensate = true,
+  onOpen,
 }: {
   session: Session;
   sortBy: SortBy;
   rankMode: RankMode;
   /** false = tanpa poin +M, klasemen memakai poin mentah. */
   compensate?: boolean;
+  /** Pembuka halaman pemain; undefined = sesi lama tanpa ID. */
+  onOpen: (name: string) => (() => void) | undefined;
 }) {
   if (isTeamFormat(session.config.format)) {
     return (
@@ -1303,11 +1316,19 @@ function Leaderboard({
               </tr>
             </thead>
             <tbody>
-              {standings.map((s, i) => (
+              {standings.map((s, i) => {
+                const open = onOpen(s.playerId);
+                return (
                 <tr key={s.playerId} className="border-b border-outline-variant/15 last:border-0">
                   <td className="py-2 pr-2 text-on-surface-variant">{ranks[i]}</td>
                   <td className="py-2 font-semibold">
-                    {s.playerId}
+                    {open ? (
+                      <button onClick={open} className={playerLink}>
+                        {s.playerId}
+                      </button>
+                    ) : (
+                      s.playerId
+                    )}
                     {left(s.playerId) && (
                       <span className="block text-xs font-normal text-on-surface-variant">
                         Left
@@ -1332,7 +1353,8 @@ function Leaderboard({
                     {s.gamesDiff > 0 ? `+${s.gamesDiff}` : s.gamesDiff}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

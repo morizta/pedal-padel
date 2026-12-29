@@ -33,6 +33,7 @@ export function DivisionScreen({
   const eventsQ = useAsync(() => listEvents(leagueId), [leagueId]);
   const namesQ = useAsync(() => leagueStandings(leagueId), [leagueId]);
   const movesQ = useAsync(() => leagueMoves(leagueId), [leagueId]);
+  const openPlayer = (id: string) => onNavigate({ t: "player", id });
   const reload = () => {
     for (const q of [leagueQ, eventsQ, namesQ, movesQ]) q.reload();
   };
@@ -144,6 +145,7 @@ export function DivisionScreen({
                 undecidedUp={table.undecidedUp}
                 undecidedDown={table.undecidedDown}
                 note={midwayNote}
+                onOpen={openPlayer}
               />
             ) : (
               <p className="text-sm text-on-surface-variant">No scores yet.</p>
@@ -174,7 +176,7 @@ export function DivisionScreen({
           or down.
         </p>
         {points.length ? (
-          <StandingsTable standings={points} names={names} note={whereNow} />
+          <StandingsTable standings={points} names={names} note={whereNow} onOpen={openPlayer} />
         ) : (
           <p className="text-sm text-on-surface-variant">No scores yet.</p>
         )}

@@ -16,7 +16,7 @@ import {
   mergeConflict,
   playerIndex,
 } from "./players";
-import { playerStats, searchRanking, type PlayerMatch, type Ranked } from "./ranking";
+import { playerStats, searchRanking, winPct, type PlayerMatch, type Ranked } from "./ranking";
 import { PlayerStats } from "./player-stats";
 import { DivisionScreen } from "./division-screen";
 import { LoadError, LeagueScreen } from "./league-screen";
@@ -67,6 +67,8 @@ import {
   deleteEvent,
   globalRanking,
   playerRank,
+  myRank,
+  myHistory,
   countSessions,
   playerHistory,
   eventResultsById,
@@ -190,6 +192,7 @@ export function App() {
               ev?.leagueId ? { t: "league", id: ev.leagueId } : { t: "home" }
             )
           }
+          onOpenPlayer={(id) => go({ t: "player", id })}
         />
       )}
       {view.t === "leaderboard" && (
@@ -444,12 +447,7 @@ function MyMatchesScreen({
   user: User | null;
   onBack: () => void;
 }) {
-  const myIdQ = useAsync(() => (user ? myPlayerId() : Promise.resolve(null)), [user]);
-  const myId = myIdQ.data ?? null;
-  const q = useAsync(
-    () => (myId ? playerHistory(myId) : Promise.resolve([])),
-    [myId]
-  );
+  const q = useAsync(async () => (user ? myHistory() : undefined), [user]);
   const history = q.data ?? [];
 
   return (
@@ -475,13 +473,14 @@ function MyMatchesScreen({
           All Matches
         </h2>
         <p className="mt-1 text-sm text-on-surface-variant">
-          {history.length} {history.length === 1 ? "match" : "matches"}, most recent first.
+          {q.data && `${history.length} ${history.length === 1 ? "match" : "matches"}, `}most recent first.
         </p>
       </div>
 
       <StateText
         loading={q.loading}
         error={q.error}
+        onRetry={q.reload}
         empty={!q.loading && history.length === 0}
         emptyText="No matches yet."
       />
@@ -1009,11 +1008,9 @@ function ProfileScreen({
   const profile = profileQ.data;
   const myIdQ = useAsync(() => (user ? myPlayerId() : Promise.resolve(null)), [user]);
   const myId = myIdQ.data ?? null;
-  const rankQ = useAsync(() => (myId ? playerRank(myId) : Promise.resolve(null)), [myId]);
-  const histQ = useAsync(
-    () => (myId ? playerHistory(myId) : Promise.resolve([])),
-    [myId]
-  );
+  // undefined = belum tahu: status login dibaca dulu, dan nol akan tampil sebagai fakta.
+  const rankQ = useAsync(async () => (user ? myRank() : undefined), [user]);
+  const histQ = useAsync(async () => (user ? myHistory() : undefined), [user]);
   const eventsQ = useAsync(
     () => (user ? myInvolvedEvents() : Promise.resolve([])),
     [user]
@@ -1060,6 +1057,7 @@ function ProfileScreen({
 
   const history = histQ.data ?? [];
   const me = rankQ.data;
+  const stats = playerStats(me, histQ.data);
   // Turnamen yang kuikuti — ongoing dulu, lalu terbaru.
   const myTournaments = [...(eventsQ.data ?? [])].sort((a, b) => {
     const ao = a.status !== "finished" ? 0 : 1;
@@ -1235,20 +1233,24 @@ function ProfileScreen({
                 </h1>
                 <div className="text-sm text-white/60">@{shownUser}</div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
+                  {me !== undefined && (
                   <span className="rounded border border-primary-fixed/30 bg-primary-fixed/10 px-2 py-1 font-label-caps text-label-caps text-primary-fixed">
                     {Math.round(me?.rating ?? 1000)} Rating
                   </span>
+                  )}
                   {me && (
                     <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
                       #{me.rank} GLOBAL
                     </span>
                   )}
+                  {stats && (
                   <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
-                    {me?.matches ?? 0} {me?.matches === 1 ? "MATCH" : "MATCHES"}
+                    {stats.played} {stats.played === 1 ? "MATCH" : "MATCHES"}
                   </span>
-                  {me && (
+                  )}
+                  {stats && stats.played > 0 && (
                     <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
-                      {playerStats(me, history).winPct}% WIN
+                      {stats.winPct}% WIN
                     </span>
                   )}
                 </div>
@@ -1265,7 +1267,7 @@ function ProfileScreen({
         )}
       </section>
 
-      <PlayerStats rank={rankQ} history={history}>
+      <PlayerStats rank={rankQ} history={histQ}>
         <button onClick={() => onNavigate({ t: "leaderboard" })} className={`${outlineBtn} mt-3 w-full`}>
           See the global ranking
         </button>
@@ -1388,6 +1390,7 @@ function ProfileScreen({
         <StateText
           loading={histQ.loading}
           error={histQ.error}
+          onRetry={histQ.reload}
           empty={!histQ.loading && !histQ.error && history.length === 0}
           emptyText="No matches yet."
         />
@@ -1487,10 +1490,7 @@ function MatchRow({ m }: { m: PlayerMatch }) {
   );
 }
 
-/**
- * Pemain & Ranking (revamp): header + podium top-3 + tabel + daftar/hapus pemain.
- * Rating dihitung ulang dari hasil match (keyed by nama).
- */
+/** Ranking global: podium tiga teratas, lalu daftar dan pencarian. */
 function LeaderboardScreen({
   user,
   onOpenPlayer,
@@ -1630,7 +1630,7 @@ function LeaderboardScreen({
                     <span className="min-w-0">
                       <span className="block truncate font-semibold">{r.name}</span>
                       <span className="text-xs text-on-surface-variant">
-                        {`${r.matches} ${r.matches === 1 ? "match" : "matches"} · ${wl} · ${playerStats(r, []).winPct}% wins`}
+                        {`${r.matches} ${r.matches === 1 ? "match" : "matches"} · ${wl} · ${winPct(r.wins, r.matches)}% wins`}
                       </span>
                     </span>
                   </button>
@@ -1679,7 +1679,7 @@ function PodiumCard({
   // Susunan podium: perak (kiri) · juara (tengah) · perunggu (kanan).
   const order =
     rank === 1 ? "order-2" : rank === 2 ? "order-1" : "order-3";
-  const wr = playerStats(r, []).winPct;
+  const wr = winPct(r.wins, r.matches);
 
   const accent =
     rank === 1
@@ -1786,10 +1786,10 @@ function PlayerProfileScreen({
   const hist = useAsync(() => playerHistory(id), [id]);
   const avatarsQ = useAsync(() => globalAvatars(), []);
   const avatar = avatarsQ.data?.[id] ?? null;
-  const name = player?.name ?? (playerQ.loading ? "…" : "Unknown player");
+  const name = player?.name ?? (playerQ.loading ? "…" : playerQ.error ? "Player" : "Unknown player");
 
   const history = hist.data ?? [];
-  const { played } = playerStats(rankQ.data ?? null, history);
+  const played = playerStats(rankQ.data, hist.data)?.played;
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
@@ -1827,15 +1827,18 @@ function PlayerProfileScreen({
                   #{rankQ.data.rank} GLOBAL
                 </span>
               )}
+              {played !== undefined && (
               <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
                 {played} {played === 1 ? "MATCH" : "MATCHES"}
               </span>
+              )}
             </div>
           </div>
         </div>
       </section>
 
-      <PlayerStats rank={rankQ} history={history} isGuest={player?.isGuest} />
+      {playerQ.error && <LoadError error={playerQ.error} onRetry={playerQ.reload} />}
+      <PlayerStats rank={rankQ} history={hist} isGuest={player?.isGuest} />
 
       <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
         <h3 className="mb-3 flex items-center gap-2 font-display text-base font-bold">
@@ -1847,6 +1850,7 @@ function PlayerProfileScreen({
         <StateText
           loading={hist.loading}
           error={hist.error}
+          onRetry={hist.reload}
           empty={!hist.loading && !hist.error && history.length === 0}
           emptyText="No matches yet."
         />

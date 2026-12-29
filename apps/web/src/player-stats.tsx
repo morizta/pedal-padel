@@ -24,19 +24,28 @@ function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: Re
   );
 }
 
+interface Query<T> {
+  data: T | undefined;
+  loading: boolean;
+  error: string | null;
+  reload: () => void;
+}
+
 export function PlayerStats({
   rank,
   history,
   isGuest = false,
   children,
 }: {
-  rank: { data: Ranked | null | undefined; loading: boolean; error: string | null; reload: () => void };
-  history: readonly PlayerMatch[];
+  rank: Query<Ranked | null>;
+  history: Query<PlayerMatch[]>;
   isGuest?: boolean;
   children?: ReactNode;
 }) {
   const r = rank.data ?? null;
-  const s = playerStats(r, history);
+  const s = playerStats(r, history.data);
+  const unknown = rank.loading || history.loading ? "…" : "–";
+  const form = history.data ?? [];
   const none = rank.loading ? "…" : isGuest ? "guest" : "not played";
   return (
     <div className="grid gap-5 md:grid-cols-2">
@@ -72,15 +81,15 @@ export function PlayerStats({
           Stats
         </h3>
         <div className="grid grid-cols-3 gap-2">
-          <Stat label="Played" value={s.played} />
-          <Stat label="Wins" value={s.wins} />
-          <Stat label="Win %" value={`${s.winPct}%`} />
+          <Stat label="Played" value={s?.played ?? unknown} />
+          <Stat label="Wins" value={s?.wins ?? unknown} />
+          <Stat label="Win %" value={s ? `${s.winPct}%` : unknown} />
         </div>
-        {history.length > 0 && (
+        {form.length > 0 && (
           <div className="mt-3 flex items-center justify-between">
             <span className="font-label-caps text-label-caps text-on-surface-variant">RECENT FORM</span>
             <div className="flex gap-1">
-              {history.slice(0, 5).map((m, i) => (
+              {form.slice(0, 5).map((m, i) => (
                 <span
                   key={i}
                   className={`grid h-6 w-6 place-items-center rounded text-[10px] font-bold ${FORM[m.result][1]}`}

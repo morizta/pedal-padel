@@ -23,3 +23,9 @@ it("garis naik/turun menyebut bila admin yang menentukan", () => {
   expect(t).toMatch(/Top 1 goes up, admin decides/);
   expect(t).toMatch(/Bottom 1 goes down(?!, admin)/);
 });
+
+it("nama jadi tombol ke halaman pemain hanya bila ID-nya dikenal", () => {
+  const html = renderToStaticMarkup(<StandingsTable standings={rows} names={{ a: "Andi" }} onOpen={() => {}} />);
+  expect(html).toMatch(/<button[^>]*>Andi<\/button>/);
+  expect(html.match(/<button/g)).toHaveLength(1);
+});

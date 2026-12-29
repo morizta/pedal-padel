@@ -86,6 +86,7 @@ export function LeagueScreen({
   const names = standingsQ.data?.names ?? {};
   const last = groupMoves(movesQ.data ?? [])[0];
   const openSession = (id: string) => onNavigate({ t: "session", id });
+  const openPlayer = (id: string) => onNavigate({ t: "player", id });
   const loadError = leagueQ.error ?? eventsQ.error ?? standingsQ.error ?? movesQ.error;
 
   return (
@@ -143,7 +144,7 @@ export function LeagueScreen({
         {(tab === "matchday" || tab === "standings") && (
           <>
             {standingsQ.data ? (
-              <TotalsCard league={league} data={standingsQ.data} />
+              <TotalsCard league={league} data={standingsQ.data} onOpenPlayer={openPlayer} />
             ) : (
               standingsQ.loading && <p className="text-on-surface-variant">Loading…</p>
             )}
@@ -291,7 +292,15 @@ function LeagueHeader({
 }
 
 /** Poin total semua sesi; per divisi saat ini bila liganya berdivisi. */
-function TotalsCard({ league, data }: { league: League; data: LeagueStandings }) {
+function TotalsCard({
+  league,
+  data,
+  onOpenPlayer,
+}: {
+  league: League;
+  data: LeagueStandings;
+  onOpenPlayer: (id: string) => void;
+}) {
   const { standings, groups, names } = data;
   const share = (title: string, rows: typeof standings) =>
     rows.length > 0 && (
@@ -317,7 +326,7 @@ function TotalsCard({ league, data }: { league: League; data: LeagueStandings })
                 {share(`${league.name} – ${g.name}`, g.standings)}
               </div>
               {g.standings.length ? (
-                <StandingsTable standings={g.standings} names={names} />
+                <StandingsTable standings={g.standings} names={names} onOpen={onOpenPlayer} />
               ) : (
                 <p className="text-sm text-on-surface-variant">No players yet.</p>
               )}
@@ -325,7 +334,7 @@ function TotalsCard({ league, data }: { league: League; data: LeagueStandings })
           ))}
         </div>
       ) : standings.length ? (
-        <StandingsTable standings={standings} names={names} />
+        <StandingsTable standings={standings} names={names} onOpen={onOpenPlayer} />
       ) : (
         <p className="text-sm text-on-surface-variant">
           No scores yet. Start a session and enter scores to fill the ranking.

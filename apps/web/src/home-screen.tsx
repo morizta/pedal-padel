@@ -7,7 +7,7 @@ import {
   listLeagues,
   myInvolvedEvents,
   myPlayerId,
-  playerRank,
+  myRank,
   type DbEvent,
 } from "./db";
 import { homeSessions, homeTitle, myNameIn, mySessions, whenLabel } from "./home";
@@ -171,10 +171,7 @@ function YourRanking({
   uid: string;
   onNavigate: (v: View) => void;
 }) {
-  const q = useAsync(async () => {
-    const id = await myPlayerId();
-    return id ? playerRank(id) : null;
-  }, [uid]);
+  const q = useAsync(() => myRank(), [uid]);
   if (q.data === null && !q.error) return null; // belum pernah main
   return (
     <Section title="Your ranking">

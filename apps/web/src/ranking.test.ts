@@ -35,8 +35,11 @@ describe("playerMatch", () => {
     }));
 });
 
-it("playerStats: dari ranking; tamu tidak punya ranking, jadi dari riwayatnya", () => {
-  expect(playerStats(r("Andi", 1), [])).toEqual({ played: 10, wins: 4, winPct: 40 });
+it("playerStats: dari ranking atau riwayat; belum dimuat = tidak tahu, bukan nol", () => {
+  expect(playerStats(r("Andi", 1), undefined)).toEqual({ played: 10, wins: 4, winPct: 40 });
+  // tamu tidak punya ranking
   expect(playerStats(null, [{ result: "win" }, { result: "tie" }, { result: "win" }])).toEqual({ played: 3, wins: 2, winPct: 67 });
   expect(playerStats(null, [])).toEqual({ played: 0, wins: 0, winPct: 0 });
+  expect(playerStats(undefined, undefined)).toBeNull();
+  expect(playerStats(null, undefined)).toBeNull();
 });

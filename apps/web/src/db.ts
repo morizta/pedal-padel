@@ -1170,8 +1170,8 @@ export async function listEvents(
 
 /**
  * Semua sesi yang BOLEH dilihat user (RLS yang menyaring): sesi sendiri +
- * turnamen publik + sesi liga yang diikuti. Dipakai leaderboard & riwayat
- * pemain global — beda dari listEvents() tanpa arg yang hanya sesi sendiri.
+ * sesi publik + sesi club yang diikuti. Dipakai panel admin dan merge tamu;
+ * beda dari listEvents() tanpa arg yang hanya sesi sendiri.
  */
 export async function listVisibleEvents(): Promise<DbEvent[]> {
   const { data, error } = await db()
@@ -1530,4 +1530,15 @@ export async function playerHistory(playerId: string): Promise<PlayerMatch[]> {
     .order("round", { ascending: false });
   if (error) throw error;
   return (data ?? []).map((r) => playerMatch(r as unknown as ResultRow, playerId));
+}
+
+/** Posisi dan riwayat saya; null dan kosong bila akun ini belum punya pemain. */
+export async function myRank(): Promise<Ranked | null> {
+  const id = await myPlayerId();
+  return id ? playerRank(id) : null;
+}
+
+export async function myHistory(): Promise<PlayerMatch[]> {
+  const id = await myPlayerId();
+  return id ? playerHistory(id) : [];
 }
