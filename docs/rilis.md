@@ -7,7 +7,7 @@ Urutannya penting: **database dulu, aplikasi sesudahnya**. Aplikasi baru tidak j
 | Project Supabase | `acjqfppyonojajvwxzbv` | `mifmwoynxhtmungtlpjd` |
 | Dipakai oleh | `.env` di laptop | sicopa.cloud |
 
-## A. Uji di database uji coba
+## A. Uji di database uji coba (catatan dan hasilnya: [uji-coba.md](uji-coba.md))
 
 1. SQL Editor → tempel [`supabase/schema.sql`](../supabase/schema.sql) → **Run**.
 2. Realtime → Settings: **Allow public access to channels** menyala.
