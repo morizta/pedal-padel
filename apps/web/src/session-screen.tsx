@@ -73,7 +73,7 @@ import {
 } from "./ui";
 import { ReplacePlayer, type Swap } from "./replace-player";
 import { resultText, subsOf } from "./replace";
-import { watchSession } from "./live";
+import { inOrder, watchSession } from "./live";
 import { useAsync } from "./useAsync";
 
 /** Kepala navy sudah ada saat memuat, supaya kartu sesi punya tujuan membesar. */
@@ -322,11 +322,15 @@ function SessionInner({
     )
   );
 
+  const [startRefresh] = useState(inOrder);
   /** Ambil skor pencatat lain. false = sesi berubah dan sedang dimuat ulang. */
   async function refresh(): Promise<boolean> {
     if (autosave.unsaved()) return true; // simpanan sendiri membawa yang terbaru
     const before = server.current;
+    const usable = startRefresh();
     const now = await sessionState(event.id);
+    if (conflicted.current) return false; // permintaan lain sudah memuat ulang
+    if (left.current || !usable()) return true;
     // Ada simpanan sejak permintaan ini: jawabannya sudah basi.
     if (!now || autosave.unsaved() || server.current !== before) return true;
     if (now.version !== before.version || now.status !== event.status) {

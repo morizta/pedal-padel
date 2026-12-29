@@ -193,7 +193,7 @@ Tabel `notifications`, ditulis hanya oleh trigger dalam transaksi kejadiannya (`
 | `claim` | Akun yang ditanya "Is this you?" | klaim |
 | `moved` | Pemain yang naik atau turun | `club:putaran` |
 
-- Paling banyak satu baris belum dibaca per `(user_id, kind, ref)`; kejadian berikutnya memperbaruinya.
+- Paling banyak satu baris belum dibaca per `(user_id, kind, ref)`; kejadian berikutnya memperbaruinya. Saat jadwal berubah, `new_session` dan `spot` yang belum dibaca ikut memuat jadwal baru.
 - Pelakunya (`auth.uid()`) dan tamu tanpa akun dilewati. Merge dan Undo tidak menulis apa pun.
 - Tiap trigger menangkap errornya sendiri: notifikasi yang gagal hanya menjadi `warning` di log, dan skor atau Join tetap tersimpan.
 - Baris lebih dari 60 hari dihapus saat orangnya mendapat kabar baru.

@@ -1,8 +1,8 @@
 /** Papan skor layar penuh untuk TV, tablet, atau HP penonton. Hanya untuk dilihat. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { boardRows, boardState } from "./board";
 import { avatarsOf, getEvent, type DbEvent } from "./db";
-import { watchSession } from "./live";
+import { inOrder, watchSession } from "./live";
 import { SessionPodium } from "./session-podium";
 import { useAsync } from "./useAsync";
 
@@ -160,20 +160,21 @@ export function BoardScreen({ id, onClose }: { id: string; onClose: () => void }
   useWakeLock();
   // Gagal mengambil: skor terakhir tetap tampil.
   const [s, setS] = useState<{ event?: DbEvent | null; failed: boolean }>({ failed: false });
-  const asked = useRef(0);
   useEffect(() => {
+    const start = inOrder();
+    let gone = false;
     const load = () => {
-      const n = ++asked.current; // jawaban lama yang datang belakangan dibuang
+      const usable = start();
       getEvent(id).then(
-        (event) => n === asked.current && setS({ event: event ?? null, failed: false }),
-        () => n === asked.current && setS((old) => ({ ...old, failed: true }))
+        (event) => !gone && usable() && setS({ event: event ?? null, failed: false }),
+        () => !gone && usable() && setS((old) => ({ ...old, failed: true }))
       );
     };
     load();
     const stop = watchSession(id, load);
     return () => {
       stop();
-      asked.current++;
+      gone = true;
     };
   }, [id]);
   const e = s.event;

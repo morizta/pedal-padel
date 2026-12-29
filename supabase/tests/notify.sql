@@ -31,6 +31,13 @@ begin
   perform login(7); perform leave_session(u(801));
   assert kabar(8) = 'spot' and kabar(7) = '' and kabar(1) = '', kabar(8) || '/' || kabar(7);
 
+  -- Diubah sebelum dibaca: kabar lama ikut benar, tanpa kabar kedua
+  perform login(1);
+  perform edit_plan(u(801), jsonb_build_object('place', 'Z', 'start_at', t + interval '1 hour'));
+  assert kabar(8) = 'spot' and isi_kabar(8, 'spot') @> '{"place":"Z"}'
+     and (isi_kabar(8, 'spot') ->> 'start_at')::timestamptz = t + interval '1 hour', kabar(8);
+  perform login(8); perform read_notifications(array(select id from notifications));
+
   -- Perubahan beruntun memperbarui satu baris
   perform login(1);
   perform edit_plan(u(801), '{"place":"A"}');
@@ -41,7 +48,7 @@ begin
   perform edit_plan(u(801), '{"place":"C"}');
   assert isi_kabar(8, 'changed') @> '{"place":"C","time":true}', 'jam yang belum dibaca';
   perform edit_plan(u(801), '{"notes":"x"}');
-  assert kabar(8) = 'changed,spot';
+  assert kabar(8) = 'changed';
 
   -- Hak: hanya miliknya, tanpa tulis langsung
   perform login(7);
@@ -63,8 +70,22 @@ begin
   -- Dikeluarkan: kabar lama tentang tempatnya tidak berlaku lagi
   perform remove_from_session(u(801), pid(8));
   assert kabar(8) = 'removed', kabar(8);
+  -- Kembali ikut, lewat cara apa pun: "removed" tidak berlaku lagi
+  perform add_to_session(u(801), pid(8));
+  assert kabar(8) = '', 'ditambahkan lagi: ' || kabar(8);
+  perform remove_from_session(u(801), pid(8));
+  perform login(8); perform join_session(u(801));
+  assert kabar(8) = '', 'join lagi: ' || kabar(8);
+  perform login(1); perform remove_from_session(u(801), pid(8));
   perform cancel_plan(u(801));
   assert kabar(8) = 'removed' and kabar(1) = '';
+
+  -- Anggota yang belum ikut: ajakannya mengikuti jadwal terbaru
+  perform kosongkan();
+  perform rencana(807, 4, 'anyone');
+  perform edit_plan(u(807), jsonb_build_object('place', 'Baru', 'start_at', t));
+  assert kabar(2) = 'new_session' and isi_kabar(2, 'new_session') @> '{"place":"Baru","club":"Rencana"}'
+     and (isi_kabar(2, 'new_session') ->> 'start_at')::timestamptz = t, 'ajakan lama';
 
   -- Tambah tempat dan ubah jam sekaligus: satu kabar saja
   perform kosongkan();

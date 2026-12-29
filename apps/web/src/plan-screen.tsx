@@ -192,7 +192,7 @@ export function PlanScreen({
     const n = e.playerIds.length + e.waitIds.length;
     if (
       await confirmDialog(
-        `${n === 0 ? "Nobody has joined yet." : `${n} ${n === 1 ? "person" : "people"} joined or waiting. Tell them yourself, SICOPA doesn't send messages yet.`} You can't undo this.`,
+        `${n === 0 ? "Nobody has joined yet." : `${n} ${n === 1 ? "person" : "people"} joined or waiting. Anyone with an account sees this in their SICOPA notifications. Tell guests yourself.`} You can't undo this.`,
         { title: "Cancel this session?", confirmText: "Cancel session", cancelText: "Keep it", tone: "danger" }
       )
     )

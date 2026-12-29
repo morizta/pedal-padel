@@ -22,6 +22,17 @@ export function throttle(cb: () => void, ms: number): (() => void) & { cancel():
   });
 }
 
+/** Permintaan yang bisa saling menyusul. `const usable = start()` sebelum meminta;
+ *  sesudahnya usable() false = jawaban yang lebih baru sudah dipakai. */
+export function inOrder(): () => () => boolean {
+  let asked = 0;
+  let used = 0;
+  return () => {
+    const n = ++asked;
+    return () => n > used && !!(used = n);
+  };
+}
+
 /** Satu saluran per sesi. Dilepas dengan jeda: Supabase tidak bisa membuka lagi
  *  saluran yang sedang ditutup, dan layar rencana berganti ke layar sesi seketika. */
 const channels = new Map<

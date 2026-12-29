@@ -1767,15 +1767,16 @@ export interface Notice {
   read: boolean;
 }
 
-/** 50 terbaru milik akun ini. */
+/** 50 milik akun ini, yang belum dibaca lebih dulu; terurut dari yang terbaru. */
 export async function myNotices(): Promise<Notice[]> {
   const { data, error } = await db()
     .from("notifications")
     .select("id,kind,event_id,league_id,data,created_at,read_at")
+    .order("read_at", { ascending: false, nullsFirst: true }) // yang belum dibaca selalu ikut
     .order("created_at", { ascending: false })
     .limit(50);
   if (error) throw error;
-  return (data ?? []).map((r) => ({
+  const list = (data ?? []).map((r) => ({
     id: r.id,
     kind: r.kind,
     eventId: r.event_id,
@@ -1784,6 +1785,7 @@ export async function myNotices(): Promise<Notice[]> {
     at: Date.parse(r.created_at),
     read: r.read_at !== null,
   }));
+  return list.sort((a, b) => b.at - a.at);
 }
 
 export async function countUnread(): Promise<number> {

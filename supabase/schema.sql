@@ -2287,12 +2287,19 @@ begin
     gone := users_of(array(select x from unnest(was) x where x <> all(still)));
     delete from notifications where ref = about and read_at is null
       and ((user_id = any(gone) and kind in ('spot', 'changed'))
-           or (user_id = any(users_of(up)) and kind in ('removed', 'changed')));
+           or (user_id = any(users_of(up)) and kind = 'changed')
+           -- Kembali ikut, lewat cara apa pun.
+           or (user_id = any(users_of(array(select x from unnest(still) x where x <> all(was)) || up))
+               and kind = 'removed'));
     perform notify_users(gone, 'removed', about, new.id, new.league_id, info);
     perform notify_users(users_of(up), 'spot', about, new.id, new.league_id, info);
     if (old.start_at, old.place) is distinct from (new.start_at, new.place) then
+      -- Yang belum dibaca memuat jadwal lama; "You're in" yang sudah benar tidak perlu kabar kedua.
+      update notifications set data = info
+        where ref = about and read_at is null and kind in ('new_session', 'spot');
       perform notify_users(
-        users_of(array(select x from unnest(still) x where x = any(was) and x <> all(up))),
+        array(select unnest(users_of(array(select x from unnest(still) x where x = any(was) and x <> all(up))))
+              except select user_id from notifications where ref = about and read_at is null and kind = 'spot'),
         'changed', about, new.id, new.league_id,
         info || jsonb_build_object('time', old.start_at is distinct from new.start_at));
     end if;

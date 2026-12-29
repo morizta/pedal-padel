@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { throttle } from "./live";
+import { inOrder, throttle } from "./live";
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -30,4 +30,12 @@ it("cancel menghentikan yang tertunda", () => {
   t.cancel();
   vi.advanceTimersByTime(5000);
   expect(cb).toHaveBeenCalledTimes(1);
+});
+
+it("jawaban lama yang datang belakangan dibuang; yang lambat tetap dipakai", () => {
+  const start = inOrder();
+  const [a, b, c] = [start(), start(), start()];
+  expect(a()).toBe(true); // b dan c masih di jalan: jangan menunggu
+  expect(c()).toBe(true);
+  expect(b()).toBe(false);
 });
