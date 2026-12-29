@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import {
   useAuth,
@@ -84,134 +84,9 @@ import {
   type Player,
 } from "./db";
 import { useAsync } from "./useAsync";
+import { useRoutedView, type View } from "./routes";
 import { confirmDialog, alertDialog, DialogHost } from "./dialog";
 import { ShareButton, buildShareRows } from "./share";
-
-type View =
-  | { t: "home" }
-  | { t: "leagues" }
-  | { t: "league"; id: string }
-  | { t: "createLeague" }
-  | { t: "create"; leagueId: string | null; divisionId?: string }
-  | { t: "myEvents" }
-  | { t: "myLeagues" }
-  | { t: "myMatches" }
-  | { t: "admin" }
-  | { t: "session"; id: string }
-  | { t: "leaderboard" }
-  | { t: "player"; id: string }
-  | { t: "discover" }
-  | { t: "profile" };
-
-/* ---------- Routing: petakan View ↔ URL path (back/forward + link share) ---------- */
-
-function viewToPath(v: View): string {
-  switch (v.t) {
-    case "home":
-      return "/";
-    case "leagues":
-      return "/jelajah";
-    case "league":
-      return `/liga/${v.id}`;
-    case "createLeague":
-      return "/liga/baru";
-    case "create":
-      if (!v.leagueId) return "/main/baru";
-      return (
-        `/main/baru?liga=${v.leagueId}` +
-        (v.divisionId ? `&divisi=${v.divisionId}` : "")
-      );
-    case "myEvents":
-      return "/turnamen-saya";
-    case "myLeagues":
-      return "/liga-saya";
-    case "myMatches":
-      return "/pertandingan-saya";
-    case "admin":
-      return "/admin";
-    case "session":
-      return `/main/${v.id}`;
-    case "leaderboard":
-      return "/ranking";
-    case "player":
-      return `/pemain/${encodeURIComponent(v.id)}`;
-    case "discover":
-      return "/temukan";
-    case "profile":
-      return "/profil";
-  }
-}
-
-function pathToView(pathname: string, search: string): View {
-  const [a, b] = pathname.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
-  switch (a) {
-    case undefined:
-      return { t: "home" };
-    case "jelajah":
-      return { t: "leagues" };
-    case "liga":
-      if (!b) return { t: "leagues" };
-      if (b === "baru") return { t: "createLeague" };
-      return { t: "league", id: b };
-    case "main":
-      if (!b || b === "baru") {
-        const q = new URLSearchParams(search);
-        return {
-          t: "create",
-          leagueId: q.get("liga"),
-          divisionId: q.get("divisi") ?? undefined,
-        };
-      }
-      return { t: "session", id: b };
-    case "turnamen-saya":
-      return { t: "myEvents" };
-    case "liga-saya":
-      return { t: "myLeagues" };
-    case "pertandingan-saya":
-      return { t: "myMatches" };
-    case "admin":
-      return { t: "admin" };
-    case "ranking":
-      return { t: "leaderboard" };
-    case "pemain":
-      return b ? { t: "player", id: decodeURIComponent(b) } : { t: "leaderboard" };
-    case "temukan":
-      return { t: "discover" };
-    case "profil":
-      return { t: "profile" };
-    default:
-      return { t: "home" };
-  }
-}
-
-// Navigasi berbasis state, tapi tersinkron ke URL: setView push history baru,
-// tombol back/forward browser update view, dan URL bisa di-share / di-refresh.
-function useRoutedView(): [View, (v: View) => void] {
-  const [view, setViewState] = useState<View>(() =>
-    pathToView(window.location.pathname, window.location.search)
-  );
-
-  const setView = useCallback((v: View) => {
-    setViewState(v);
-    const path = viewToPath(v);
-    if (path !== window.location.pathname + window.location.search)
-      window.history.pushState(null, "", path);
-  }, []);
-
-  useEffect(() => {
-    const onPop = () =>
-      setViewState(pathToView(window.location.pathname, window.location.search));
-    window.addEventListener("popstate", onPop);
-    // Normalkan URL awal agar cocok dengan view awal (mis. path tak dikenal → "/").
-    const path = viewToPath(view);
-    if (path !== window.location.pathname + window.location.search)
-      window.history.replaceState(null, "", path);
-    return () => window.removeEventListener("popstate", onPop);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  return [view, setView];
-}
 
 type TabKey = "home" | "leagues" | "main" | "rank" | "profile";
 
@@ -227,6 +102,8 @@ function activeTab(v: View): TabKey {
   switch (v.t) {
     case "leagues":
     case "league":
+    case "division":
+    case "leagueSettings":
     case "createLeague":
     case "myLeagues":
     case "discover":
@@ -248,7 +125,7 @@ function activeTab(v: View): TabKey {
 }
 
 export function App() {
-  const [view, setView] = useRoutedView();
+  const { view, go, back } = useRoutedView();
   const { user } = useAuth();
 
   // Saat login: pastikan user punya "self-player" (jadi bisa dicari & di-add).
@@ -258,30 +135,30 @@ export function App() {
 
   return (
     <>
-      <AppShell view={view} user={user} onNavigate={setView}>
+      <AppShell view={view} user={user} onNavigate={go}>
       {view.t === "home" && (
-        <DashboardScreen user={user} onNavigate={setView} />
+        <DashboardScreen user={user} onNavigate={go} />
       )}
       {view.t === "leagues" && (
-        <ExploreScreen user={user} onNavigate={setView} />
+        <ExploreScreen user={user} onNavigate={go} />
       )}
       {view.t === "createLeague" && (
         <CreateLeagueScreen
-          onCreated={(id) => setView({ t: "league", id })}
-          onCancel={() => setView({ t: "leagues" })}
+          onCreated={(id) => go({ t: "league", id }, { replace: true })}
+          onCancel={() => back({ t: "leagues" })}
         />
       )}
       {view.t === "league" && (
-        <LeagueScreen key={view.id} leagueId={view.id} onNavigate={setView} />
+        <LeagueScreen key={view.id} leagueId={view.id} onNavigate={go} />
       )}
       {view.t === "create" && (
         <NewSessionScreen
           key={`${view.leagueId}|${view.divisionId}`}
           leagueId={view.leagueId}
           divisionId={view.divisionId}
-          onCreated={(id) => setView({ t: "session", id })}
+          onCreated={(id) => go({ t: "session", id }, { replace: true })}
           onCancel={() =>
-            setView(
+            back(
               view.leagueId ? { t: "league", id: view.leagueId } : { t: "home" }
             )
           }
@@ -290,20 +167,20 @@ export function App() {
       {view.t === "myEvents" && (
         <MyEventsScreen
           user={user}
-          onNavigate={setView}
-          onBack={() => setView({ t: "home" })}
+          onNavigate={go}
+          onBack={() => back({ t: "home" })}
         />
       )}
       {view.t === "myMatches" && (
         <MyMatchesScreen
           user={user}
-          onBack={() => setView({ t: "profile" })}
+          onBack={() => back({ t: "profile" })}
         />
       )}
       {view.t === "myLeagues" && (
         <MyLeaguesScreen
-          onNavigate={setView}
-          onBack={() => setView({ t: "home" })}
+          onNavigate={go}
+          onBack={() => back({ t: "home" })}
         />
       )}
       {view.t === "session" && (
@@ -311,7 +188,7 @@ export function App() {
           key={view.id}
           eventId={view.id}
           onExit={(ev) =>
-            setView(
+            back(
               ev?.leagueId ? { t: "league", id: ev.leagueId } : { t: "home" }
             )
           }
@@ -320,31 +197,31 @@ export function App() {
       {view.t === "leaderboard" && (
         <LeaderboardScreen
           user={user}
-          onOpenPlayer={(id) => setView({ t: "player", id })}
+          onOpenPlayer={(id) => go({ t: "player", id })}
         />
       )}
       {view.t === "player" && (
         <PlayerProfileScreen
           key={view.id}
           id={view.id}
-          onBack={() => setView({ t: "leaderboard" })}
+          onBack={() => back({ t: "leaderboard" })}
         />
       )}
       {view.t === "discover" && (
         <DiscoverScreen
-          onBack={() => setView({ t: "home" })}
-          onOpenLeague={(id) => setView({ t: "league", id })}
+          onBack={() => back({ t: "home" })}
+          onOpenLeague={(id) => go({ t: "league", id })}
         />
       )}
       {view.t === "profile" && (
         <ProfileScreen
           user={user}
-          onNavigate={setView}
-          onBack={() => setView({ t: "home" })}
+          onNavigate={go}
+          onBack={() => back({ t: "home" })}
         />
       )}
       {view.t === "admin" && (
-        <AdminPanel onNavigate={setView} onBack={() => setView({ t: "home" })} />
+        <AdminPanel onNavigate={go} onBack={() => back({ t: "home" })} />
       )}
       </AppShell>
       <DialogHost />
