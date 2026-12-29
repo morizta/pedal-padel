@@ -14,7 +14,7 @@ const ev = (divisionId: string | null, stage: number | null, patch: Partial<DbEv
   ({
     id: `${divisionId}${stage}`, divisionId, stage, status: "finished", format: "americano",
     standingsSort: "points", compensate: true,
-    players: ["A", "B", "X", "Y"], playerIds: ["a", "b", "x", "y"],
+    players: ["A", "B", "X", "Y"], playerIds: ["a", "b", "x", "y"], inactiveIds: [],
     rounds: [{ index: 0, resting: [], matches: [{ court: 1, teamA: ["A", "X"], teamB: ["B", "Y"] }] }],
     scores: { "0-1": { a: 10, b: 4 } }, ...patch,
   }) as DbEvent;
@@ -37,6 +37,13 @@ describe("divisionTable", () => {
   it("divisi tengah punya dua garis, terbawah hanya naik", () => {
     expect(divisionTable(league, [ev("M", 2)], "M")).toMatchObject({ up: 1, down: 3 });
     expect(divisionTable(league, [ev("L", 2)], "L")).toMatchObject({ up: 3, down: 0 });
+  });
+  it("seri di garis = admin yang menentukan", () => {
+    const tie = { scores: { "0-1": { a: 7, b: 7 } } };
+    expect(divisionTable(league, [ev("U", 2)], "U")).toMatchObject({ undecidedUp: false, undecidedDown: false });
+    expect(divisionTable(league, [ev("U", 2, tie)], "U")).toMatchObject({ undecidedUp: false, undecidedDown: true });
+    const lower = { ...league, currentStage: 2, divisions: [league.divisions[0]!, { ...league.divisions[1]!, memberIds: ["a", "b"] }] } as League;
+    expect(divisionTable(lower, [ev("M", 2, tie)], "M")).toMatchObject({ undecidedUp: true, undecidedDown: false });
   });
   it("belum mulai → Matchday terakhir, semua peserta, tanpa garis", () => {
     const t = divisionTable(league, [ev("U", null), ev("U", 1)], "U")!;

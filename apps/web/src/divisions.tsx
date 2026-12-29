@@ -5,6 +5,7 @@ import {
   confirmStage,
   createDivision,
   deleteDivision,
+  eventResultsById,
   getLeague,
   isConflict,
   listEvents,
@@ -29,6 +30,7 @@ import {
   tierLabel,
   type Picks,
 } from "./stage";
+import { midway } from "./replace";
 import { addLeaveGuard, type View } from "./routes";
 import {
   FormatPicker,
@@ -537,9 +539,25 @@ function ReviewStage({
 
   const side = (i: number, dir: "down" | "up") => {
     const b = plan.boundaries[i]!;
-    const tied = dir === "down" ? b.openDown : b.openUp;
+    const open = dir === "down" ? b.openDown : b.openUp;
+    const event = stageEvent(league, events, dir === "down" ? b.upperId : b.lowerId);
+    const label = (id: string) => {
+      const n = event
+        ? eventResultsById(event).filter(({ match: m }) =>
+            [...m.teamA, ...m.teamB].includes(id)
+          ).length
+        : 0;
+      return [
+        nameOf(id),
+        `${n} ${n === 1 ? "match" : "matches"}`,
+        event && midway(event, id),
+      ]
+        .filter(Boolean)
+        .join(", ");
+    };
+    const partial = !!event && open.some((id) => midway(event, id));
     const chosen = picks[i]![dir];
-    const fixed = chosen.filter((id) => !tied.includes(id));
+    const fixed = chosen.filter((id) => !open.includes(id));
     return (
       <div className="rounded-xl border border-outline-variant/50 p-3">
         <p
@@ -552,19 +570,20 @@ function ReviewStage({
         <ul className="mt-1 text-sm">
           {fixed.map((id) => (
             <li key={id} className="py-0.5">
-              {nameOf(id)}
+              {label(id)}
             </li>
           ))}
         </ul>
         {b.swap === 0 && (
           <p className="text-sm text-on-surface-variant">Nobody moves.</p>
         )}
-        {tied.length > 0 && (
+        {open.length > 0 && (
           <fieldset className="mt-2">
             <legend className="text-xs text-on-surface-variant">
-              Exact tie: pick {b.swap - fixed.length}
+              {partial ? "Not everyone played the whole session" : "Exact tie"}: pick{" "}
+              {b.swap - fixed.length}
             </legend>
-            {tied.map((id) => (
+            {open.map((id) => (
               <label key={id} className="flex min-h-10 items-center gap-2 text-sm">
                 <input
                   type="checkbox"
@@ -573,7 +592,7 @@ function ReviewStage({
                   disabled={busy}
                   className="h-4 w-4"
                 />
-                {nameOf(id)}
+                {label(id)}
               </label>
             ))}
           </fieldset>

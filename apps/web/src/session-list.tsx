@@ -61,7 +61,7 @@ function EventList({
                   </span>
                 )}
                 <span className="text-xs text-on-surface-variant">
-                  {FORMAT_LABEL[e.format]} · {e.players.length} players ·{" "}
+                  {FORMAT_LABEL[e.format]} · {e.players.length - e.inactiveIds.length} players ·{" "}
                   {fmtDate(e.startAt ?? e.createdAt)}
                 </span>
             </button>

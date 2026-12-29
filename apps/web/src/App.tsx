@@ -836,7 +836,7 @@ function DashEventList({
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold">{e.name}</span>
               <span className="text-xs text-on-surface-variant">
-                {FORMAT_LABEL[e.format]} · {e.players.length} players ·{" "}
+                {FORMAT_LABEL[e.format]} · {e.players.length - e.inactiveIds.length} players ·{" "}
                 {e.startAt ? `🗓 ${fmtDate(e.startAt)}` : fmtDate(e.createdAt)}
               </span>
             </span>
@@ -950,7 +950,7 @@ function MyEventsScreen({
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{e.name}</span>
           <span className="text-xs text-on-surface-variant">
-            {FORMAT_LABEL[e.format]} · {e.players.length} players ·{" "}
+            {FORMAT_LABEL[e.format]} · {e.players.length - e.inactiveIds.length} players ·{" "}
             {r ? `Rank #${r.rank}/${r.total}` : "No results yet"}
           </span>
         </span>
@@ -1415,7 +1415,7 @@ function AdminPanel({
               >
                 <span className="block truncate font-semibold">{e.name}</span>
                 <span className="text-xs text-on-surface-variant">
-                  {FORMAT_LABEL[e.format]} · {e.players.length} players ·{" "}
+                  {FORMAT_LABEL[e.format]} · {e.players.length - e.inactiveIds.length} players ·{" "}
                   {eventStatus(e)}
                 </span>
               </button>
@@ -2120,7 +2120,7 @@ function ProfileScreen({
                       {e.name}
                     </span>
                     <span className="text-xs text-on-surface-variant">
-                      {FORMAT_LABEL[e.format]} · {e.players.length} players ·{" "}
+                      {FORMAT_LABEL[e.format]} · {e.players.length - e.inactiveIds.length} players ·{" "}
                       {r ? `Rank #${r.rank}/${r.total}` : "No results yet"}
                     </span>
                   </span>
@@ -2568,7 +2568,7 @@ function ExploreScreen({
                       {e.name}
                     </span>
                     <span className="text-xs text-on-surface-variant">
-                      {FORMAT_LABEL[e.format]} · {e.players.length} players ·{" "}
+                      {FORMAT_LABEL[e.format]} · {e.players.length - e.inactiveIds.length} players ·{" "}
                       {fmtDate(e.startAt ?? e.createdAt)}
                     </span>
                   </span>

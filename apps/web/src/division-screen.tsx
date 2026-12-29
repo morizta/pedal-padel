@@ -10,6 +10,7 @@ import {
   sessionLabel,
 } from "./league-view";
 import { MoveList } from "./move-list";
+import { midway } from "./replace";
 import type { View } from "./routes";
 import { SessionsCard } from "./session-list";
 import { StandingsTable } from "./standings-table";
@@ -86,6 +87,10 @@ export function DivisionScreen({
   const running = table?.stage === league.currentStage;
   const points = divisionPoints(events, divisionId);
   const history = groupMoves(movesQ.data ?? [], divisionId);
+  const midwayNote = (id: string) => {
+    const how = midway(table!.event, id);
+    return how && (how === "left midway" ? "Left midway" : "Joined midway");
+  };
   const whereNow = (id: string) => {
     if (division.memberIds.includes(id)) return null;
     const now = league.divisions.find((d) => d.memberIds.includes(id));
@@ -136,6 +141,9 @@ export function DivisionScreen({
                 compensated
                 up={table.up}
                 down={table.down}
+                undecidedUp={table.undecidedUp}
+                undecidedDown={table.undecidedDown}
+                note={midwayNote}
               />
             ) : (
               <p className="text-sm text-on-surface-variant">No scores yet.</p>

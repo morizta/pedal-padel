@@ -7,6 +7,8 @@ export function StandingsTable({
   names = {},
   up = 0,
   down = 0,
+  undecidedUp = false,
+  undecidedDown = false,
   note,
   compensated = false,
 }: {
@@ -15,6 +17,8 @@ export function StandingsTable({
   /** Garis naik/turun setelah `up` teratas dan sebelum `down` terbawah. */
   up?: number;
   down?: number;
+  undecidedUp?: boolean;
+  undecidedDown?: boolean;
   /** Keterangan kecil di bawah nama. */
   note?: (playerId: string) => string | null;
   /** Urutannya memakai poin + kompensasi (+M): tampilkan jumlah itu. */
@@ -46,6 +50,7 @@ export function StandingsTable({
           {lines && down > 0 && i === standings.length - down && (
             <Line icon="arrow_downward" className="text-loss-red">
               Bottom {down} {down === 1 ? "goes" : "go"} down
+              {undecidedDown && ", admin decides"}
             </Line>
           )}
           <tr className="border-b border-outline-variant/15 last:border-0">
@@ -93,6 +98,7 @@ export function StandingsTable({
           {lines && up > 0 && i === up - 1 && (
             <Line icon="arrow_upward" className="text-win-green">
               Top {up} {up === 1 ? "goes" : "go"} up
+              {undecidedUp && ", admin decides"}
             </Line>
           )}
           </Fragment>

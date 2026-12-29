@@ -17,3 +17,9 @@ it("compensated: P yang tampil sama dengan yang menentukan urutan", () => {
 
 it("klasemen total tetap poin mentah", () =>
   expect(text(<StandingsTable standings={rows} />)).toMatch(/a\s+40\s+0-0-0/));
+
+it("garis naik/turun menyebut bila admin yang menentukan", () => {
+  const t = text(<StandingsTable standings={rows} up={1} down={1} undecidedUp />);
+  expect(t).toMatch(/Top 1 goes up, admin decides/);
+  expect(t).toMatch(/Bottom 1 goes down(?!, admin)/);
+});

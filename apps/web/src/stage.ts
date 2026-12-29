@@ -1,6 +1,7 @@
 /** Logika murni satu putaran divisi (teruji di stage.test.ts). */
 import type { DivisionPlan, DivisionResult } from "@pedal/engine";
 import { eventResultsById, type DbEvent, type Division, type League } from "./db";
+import { partialIds } from "./replace";
 import { isTeamFormat } from "./session";
 
 /** Pilihan admin per batas divisi (urut sama dengan plan.boundaries). */
@@ -69,6 +70,7 @@ export function divisionResult(
     sortBy: e?.standingsSort ?? "points",
     // Klasemen tim yang tampil tidak memakai +M.
     compensate: !!e && e.compensate && !isTeamFormat(e.format),
+    partial: e ? partialIds(e) : [],
   };
 }
 
@@ -82,7 +84,7 @@ export function stageKey(league: League, events: DbEvent[]): string {
         d.id,
         d.swapDown,
         [...d.memberIds].sort(),
-        e && [e.id, e.status, e.rounds, e.scores, e.playerIds],
+        e && [e.id, e.status, e.rounds, e.scores, e.playerIds, e.inactiveIds],
       ];
     }),
   ]);

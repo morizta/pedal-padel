@@ -22,6 +22,7 @@ const event = (divisionId: string, patch: Partial<DbEvent> = {}) =>
     compensate: true,
     players: ["A", "B", "X", "Y"],
     playerIds: ["a", "b", "x", "y"],
+    inactiveIds: [],
     rounds: [
       { index: 0, resting: [], matches: [{ court: 1, teamA: ["A", "X"], teamB: ["B", "Y"] }] },
     ],
@@ -46,6 +47,19 @@ describe("divisionResults", () => {
     expect(u!.results).toHaveLength(1);
     expect(u!.results[0]!.match.teamA).toEqual(["a", "x"]);
   });
+  it("menandai yang main sebagian", () => {
+    const rounds = [
+      event("U").rounds[0]!,
+      { index: 1, resting: [], matches: [{ court: 1, teamA: ["B", "X"], teamB: ["Y", "Z"] }] },
+    ] as DbEvent["rounds"];
+    const swapped = event("U", {
+      players: ["A", "B", "X", "Y", "Z"], playerIds: ["a", "b", "x", "y", "z"], inactiveIds: ["a"],
+      rounds, scores: { "0-1": { a: 10, b: 4 }, "1-1": { a: 10, b: 4 } },
+    });
+    const [u, l] = divisionResults(league, [swapped, events[1]!]);
+    expect(u!.partial).toEqual(["a", "z"]);
+    expect(l!.partial).toEqual([]);
+  });
   it("format tim tanpa kompensasi, seperti klasemen yang tampil", () => {
     const [u] = divisionResults(league, [event("U", { format: "team_americano" }), events[1]!]);
     expect(u!.compensate).toBe(false);
@@ -57,6 +71,7 @@ describe("stageKey", () => {
     const key = stageKey(league, events);
     expect(stageKey(league, [...events].reverse())).toBe(key);
     expect(stageKey(league, [event("U", { scores: { "0-1": { a: 4, b: 10 } } }), events[1]!])).not.toBe(key);
+    expect(stageKey(league, [event("U", { inactiveIds: ["a"] }), events[1]!])).not.toBe(key);
     const [u, l] = league.divisions;
     expect(stageKey({ ...league, divisions: [{ ...u!, swapDown: 2 }, l!] }, events)).not.toBe(key);
     expect(stageKey({ ...league, divisions: [{ ...u!, memberIds: ["a"] }, l!] }, events)).not.toBe(key);

@@ -743,7 +743,7 @@ function MetaBar({
   const items = [
     FORMAT_LABEL[config.format],
     scoreSpec(config.scoring).label,
-    `${session.players.length} players`,
+    `${session.active.length} players`,
     `${rounds.length} rounds`,
     `${config.courts} courts`,
   ];
@@ -1250,7 +1250,10 @@ function Leaderboard({
   const byId = new Map(
     computeStandings(session.results, { compensate }).map((s) => [s.playerId, s])
   );
+  // Yang sudah diganti tetap tampil bila punya hasil.
+  const left = (p: string) => !session.active.includes(p);
   const standings = session.players
+    .filter((p) => byId.has(p) || !left(p))
     .map((p) => byId.get(p) ?? zeroStanding(p))
     .sort(sortStandings(sortBy));
   const ranks = computeRanks(standings, rankMode, tieKey);
@@ -1293,7 +1296,14 @@ function Leaderboard({
               {standings.map((s, i) => (
                 <tr key={s.playerId} className="border-b border-outline-variant/15 last:border-0">
                   <td className="py-2 pr-2 text-on-surface-variant">{ranks[i]}</td>
-                  <td className="py-2 font-semibold">{s.playerId}</td>
+                  <td className="py-2 font-semibold">
+                    {s.playerId}
+                    {left(s.playerId) && (
+                      <span className="block text-xs font-normal text-on-surface-variant">
+                        Left
+                      </span>
+                    )}
+                  </td>
                   <td className="py-2 text-right font-data-mono font-bold tabular-nums">
                     {s.adjustedPoints}
                   </td>

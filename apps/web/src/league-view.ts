@@ -1,7 +1,12 @@
 /** Yang ditampilkan halaman liga & divisi (teruji di league-view.test.ts). */
-import { computeStandings, rankDivision, type Standing } from "@pedal/engine";
+import {
+  computeStandings,
+  planDivisionMoves,
+  rankDivision,
+  type Standing,
+} from "@pedal/engine";
 import { eventResultsById, type DbEvent, type League, type LeagueMove } from "./db";
-import { divisionResult } from "./stage";
+import { divisionResult, divisionResults } from "./stage";
 
 /** matchday = menentukan naik/turun; division = hanya poin divisi itu. */
 export type SessionKind = "matchday" | "division" | "mixed";
@@ -30,6 +35,9 @@ export interface DivisionTable {
   /** Banyaknya baris teratas yang naik dan terbawah yang turun. */
   up: number;
   down: number;
+  /** Seri di garisnya atau ada yang main sebagian: admin yang memilih. */
+  undecidedUp: boolean;
+  undecidedDown: boolean;
   /** Peserta dari luar divisi: tidak ada di standings, tidak bisa naik/turun. */
   substitutes: number;
 }
@@ -50,12 +58,17 @@ export function divisionTable(
   const running = stage === league.currentStage;
   // Anggota bisa sudah berubah sejak Matchday lama: tampilkan semua pesertanya.
   const memberIds = running ? division.memberIds : event.playerIds;
+  const { boundaries } = planDivisionMoves(
+    running ? divisionResults(league, [event]) : []
+  );
   return {
     stage,
     event,
     standings: rankDivision(divisionResult({ ...division, memberIds }, event)),
     up: running && i > 0 ? league.divisions[i - 1]!.swapDown : 0,
     down: running && i < league.divisions.length - 1 ? division.swapDown : 0,
+    undecidedUp: !!boundaries[i - 1]?.openUp.length,
+    undecidedDown: !!boundaries[i]?.openDown.length,
     substitutes: event.playerIds.filter((id) => !memberIds.includes(id)).length,
   };
 }
