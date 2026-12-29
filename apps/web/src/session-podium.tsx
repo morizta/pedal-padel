@@ -1,5 +1,5 @@
 /** Penutup sesi: podium, hasilmu, dan siapa yang naik atau turun. */
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { podium, type ResultRow } from "./session-result";
 import { avatarColor, Card, initialsOf } from "./ui";
 
@@ -13,8 +13,9 @@ const STEP: Record<number, string> = {
 
 function Face({ name, src, small }: { name: string; src?: string; small: boolean }) {
   const box = `${small ? "h-9 w-9 text-xs" : "h-12 w-12 text-sm"} rounded-full ring-2 ring-navy`;
-  return src ? (
-    <img src={src} alt="" className={`${box} object-cover`} />
+  const [broken, setBroken] = useState(false);
+  return src && !broken ? (
+    <img src={src} alt="" onError={() => setBroken(true)} className={`${box} object-cover`} />
   ) : (
     <span aria-hidden className={`${box} grid place-items-center font-display font-bold ${avatarColor(name)}`}>
       {initialsOf(name)}

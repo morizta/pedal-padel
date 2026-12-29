@@ -128,6 +128,7 @@ Produksi: image di-push ke Docker Hub **`akhaza/pedalpadel-client:latest`** (mul
 - [x] Lanjut ronde tanpa sesi baru (Tambah ronde) untuk format terjadwal
 - [x] Kolom audit (`created_at/by`, `updated_at/by`) di semua tabel
 - [ ] Format King of the Hill di UI
+- [x] Hasil sesi: podium setelah Finish, dan gambar berbagi (podium, ranking, hasilku, promosi)
 - [ ] Live scoreboard + share link publik (Supabase Realtime)
 
 Roadmap & status detail ada di [DESIGN.md §11 & §18](DESIGN.md).

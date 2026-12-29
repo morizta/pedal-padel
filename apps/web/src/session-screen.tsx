@@ -563,7 +563,7 @@ function SessionInner({
           {event.locked
             ? "Matchday confirmed — results are locked."
             : "Session finished. Results are locked."}
-          {canManage && !event.locked && " Use Reopen (top right) to edit again."}
+          {canManage && !event.locked && " Reopen it to edit again."}
         </div>
       )}
       {canEdit && save.status === "error" && (
@@ -1089,16 +1089,16 @@ function RoundsPanel({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 sm:gap-2">
                   {/* Sisi kiri: klik → pilih skor tim A */}
                   <button
                     onClick={() => setPicking({ court: m.court, side: "a" })}
                     disabled={!canEdit}
-                    className="flex flex-1 items-center justify-between gap-2 rounded-lg p-1 text-left transition enabled:hover:bg-surface-container-high disabled:cursor-default"
+                    className="flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-lg py-1 sm:gap-2 sm:px-1 text-left transition enabled:hover:bg-surface-container-high disabled:cursor-default"
                   >
-                    <span className={`flex items-center gap-1 ${nameCls(aWin, bWin)}`}>
-                      {aWin && <span aria-hidden className="material-symbols-outlined fill text-[16px]">emoji_events</span>}
-                      {m.teamA.join(" & ")}
+                    <span className={`min-w-0 flex items-center gap-1 ${nameCls(aWin, bWin)}`}>
+                      {aWin && <span aria-hidden className="material-symbols-outlined fill max-sm:!hidden text-[16px]">emoji_events</span>}
+                      <span className="min-w-0 break-words">{m.teamA.join(" & ")}</span>
                     </span>
                     <ScoreChip value={s?.a} win={aWin} />
                   </button>
@@ -1107,14 +1107,14 @@ function RoundsPanel({
                   <button
                     onClick={() => setPicking({ court: m.court, side: "b" })}
                     disabled={!canEdit}
-                    className="flex flex-1 items-center justify-between gap-2 rounded-lg p-1 text-right transition enabled:hover:bg-surface-container-high disabled:cursor-default"
+                    className="flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-lg py-1 sm:gap-2 sm:px-1 text-right transition enabled:hover:bg-surface-container-high disabled:cursor-default"
                   >
                     <ScoreChip value={s?.b} win={bWin} />
                     <span
-                      className={`flex items-center justify-end gap-1 ${nameCls(bWin, aWin)}`}
+                      className={`min-w-0 flex items-center justify-end gap-1 ${nameCls(bWin, aWin)}`}
                     >
-                      {m.teamB.join(" & ")}
-                      {bWin && <span aria-hidden className="material-symbols-outlined fill text-[16px]">emoji_events</span>}
+                      <span className="min-w-0 break-words">{m.teamB.join(" & ")}</span>
+                      {bWin && <span aria-hidden className="material-symbols-outlined fill max-sm:!hidden text-[16px]">emoji_events</span>}
                     </span>
                   </button>
                 </div>
@@ -1179,7 +1179,7 @@ function RoundsPanel({
 function ScoreChip({ value, win = false }: { value?: number; win?: boolean }) {
   return (
     <span
-      className={`grid h-11 w-12 place-items-center rounded-lg font-data-mono text-lg font-bold tabular-nums ${
+      className={`grid h-11 w-10 shrink-0 sm:w-12 place-items-center rounded-lg font-data-mono text-lg font-bold tabular-nums ${
         win
           ? "bg-primary-fixed text-on-primary-fixed"
           : "bg-navy text-primary-fixed"
@@ -1368,19 +1368,19 @@ function Leaderboard({
               <tr className="border-b border-outline-variant/30 text-left font-label-caps text-label-caps text-on-surface-variant">
                 <th className="pb-2 pr-2">#</th>
                 <th className="pb-2">Player</th>
-                <th className="pb-2 text-right">P</th>
+                <th className="pb-2 pl-2 text-right">P</th>
                 {compensate && (
-                  <th className="pb-2 text-right" title="Compensation (+M)">
+                  <th className="pb-2 pl-2 text-right" title="Compensation (+M)">
                     +M
                   </th>
                 )}
-                <th className="pb-2 text-right" title="Wins-Losses-Ties">
+                <th className="pb-2 pl-2 text-right" title="Wins-Losses-Ties">
                   W-L-T
                 </th>
-                <th className="pb-2 text-right" title="Matches played">
+                <th className="pb-2 pl-2 text-right" title="Matches played">
                   Played
                 </th>
-                <th className="pb-2 text-right" title="Point difference">
+                <th className="pb-2 pl-2 text-right" title="Point difference">
                   Diff
                 </th>
               </tr>
@@ -1405,21 +1405,21 @@ function Leaderboard({
                       </span>
                     )}
                   </td>
-                  <td className="py-2 text-right font-data-mono font-bold tabular-nums">
+                  <td className="py-2 pl-2 text-right font-data-mono font-bold tabular-nums">
                     {s.points}
                   </td>
                   {compensate && (
-                    <td className="py-2 text-right text-win-green">
+                    <td className="py-2 pl-2 text-right text-win-green">
                       {s.plusM > 0 ? `+${s.plusM}` : "–"}
                     </td>
                   )}
-                  <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
+                  <td className="py-2 pl-2 text-right font-data-mono tabular-nums text-on-surface-variant">
                     {s.wins}-{s.losses}-{s.ties}
                   </td>
-                  <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
+                  <td className="py-2 pl-2 text-right font-data-mono tabular-nums text-on-surface-variant">
                     {s.played}
                   </td>
-                  <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
+                  <td className="py-2 pl-2 text-right font-data-mono tabular-nums text-on-surface-variant">
                     {s.diff > 0 ? `+${s.diff}` : s.diff}
                   </td>
                 </tr>
@@ -1470,14 +1470,14 @@ function TeamLeaderboard({
               <tr className="border-b border-outline-variant/30 text-left font-label-caps text-label-caps text-on-surface-variant">
                 <th className="pb-2 pr-2">#</th>
                 <th className="pb-2">Team</th>
-                <th className="pb-2 text-right">P</th>
-                <th className="pb-2 text-right" title="Wins-Losses-Ties">
+                <th className="pb-2 pl-2 text-right">P</th>
+                <th className="pb-2 pl-2 text-right" title="Wins-Losses-Ties">
                   W-L-T
                 </th>
-                <th className="pb-2 text-right" title="Matches played">
+                <th className="pb-2 pl-2 text-right" title="Matches played">
                   Played
                 </th>
-                <th className="pb-2 text-right" title="Point difference">
+                <th className="pb-2 pl-2 text-right" title="Point difference">
                   Diff
                 </th>
               </tr>
@@ -1490,16 +1490,16 @@ function TeamLeaderboard({
                 >
                   <td className="py-2 pr-2 text-on-surface-variant">{s.rank}</td>
                   <td className="py-2 font-semibold">{s.name}</td>
-                  <td className="py-2 text-right font-data-mono font-bold tabular-nums">
+                  <td className="py-2 pl-2 text-right font-data-mono font-bold tabular-nums">
                     {s.points}
                   </td>
-                  <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
+                  <td className="py-2 pl-2 text-right font-data-mono tabular-nums text-on-surface-variant">
                     {s.wins}-{s.losses}-{s.ties}
                   </td>
-                  <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
+                  <td className="py-2 pl-2 text-right font-data-mono tabular-nums text-on-surface-variant">
                     {s.played}
                   </td>
-                  <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
+                  <td className="py-2 pl-2 text-right font-data-mono tabular-nums text-on-surface-variant">
                     {s.diff > 0 ? `+${s.diff}` : s.diff}
                   </td>
                 </tr>

@@ -38,6 +38,12 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 | `apps/web/src/league-screen.tsx`, `division-screen.tsx`, `league-settings.tsx` | Halaman liga bertab, halaman satu divisi, dan League settings |
 | `apps/web/src/league-view.ts` | Logika murni yang teruji: jenis sesi, klasemen satu divisi, pengelompokan riwayat |
 | `apps/web/src/session.ts` | State sesi di sisi klien (ronde, draf skor); `addRound()` menambah satu ronde lewat `pickRound` (engine) |
+| `apps/web/src/session-result.ts` | Urutan satu sesi untuk tabel, podium, dan gambar (`sessionResult`, `podium`, `myResult`) |
+| `apps/web/src/session-podium.tsx` | Hasil sesi yang selesai: podium dan siapa yang naik/turun |
+| `apps/web/src/share-data.ts` | Isi gambar berbagi: podium, ranking, hasilku, promosi |
+| `apps/web/src/share-card.tsx` | Tampilan gambarnya, ukuran asli (1080×1080 atau 1080×1920) |
+| `apps/web/src/share-image.ts` | Kartu → PNG di HP, termasuk penanganan khusus iPhone |
+| `apps/web/src/share.tsx` | Tombol dan lembar Share |
 | `apps/web/src/session-screen.tsx` | Layar satu sesi: ronde, pemilih skor, klasemen, Finish, ubah detail |
 | `apps/web/src/scores.ts`, `autosave.ts` | Logika murni yang teruji: skor sah, draf skor yang belum tersimpan, antrean simpan |
 | `apps/web/src/ui.tsx` | Komponen kecil yang dipakai lintas layar |
@@ -64,6 +70,15 @@ Di layar hanya dipakai **Club, Session, Ranking, Rating**. Di kode dan database 
 4. Database menyalin tiap match berskor ke `match_results`, dan `global_ranking()` menghitung rating darinya.
 
 Detail algoritma di [engine.md](engine.md). Model data lengkap di [../DESIGN.md §4 & §13](../DESIGN.md).
+
+## Gambar berbagi
+
+Semuanya dibuat di HP, tanpa server. Aturan yang perlu dijaga:
+
+- `navigator.share()` dipanggil langsung di dalam ketukan. Karena itu gambar dibuat saat lembar terbuka dan setiap pilihan berubah, dan tombolnya nonaktif sampai gambar untuk pilihan yang sedang tampil siap.
+- Foto profil diubah ke data URL lebih dulu. Yang gagal dimuat menjadi inisial, jadi satu foto rusak tidak menggagalkan gambarnya.
+- Foto latar digambar langsung ke canvas, bukan lewat `html-to-image`: di HP, foto besar sering hilang di sana.
+- Gaya kartu ditulis inline dengan warna tetap, dan ikonnya SVG, bukan font ikon.
 
 ## Database (Supabase)
 
