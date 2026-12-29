@@ -13,7 +13,7 @@ import {
   type Standing,
 } from "@pedal/engine";
 import type { Format, ScoringConfig, Scores } from "./session";
-import type { ScoreDraft } from "./scores";
+import { scorePatch, type ScoreDraft } from "./scores";
 import {
   duplicateName,
   duplicateNameMessage,
@@ -1238,6 +1238,25 @@ export async function createEvent(input: NewEvent): Promise<DbEvent> {
   return mapEvent(data!);
 }
 
+/** Keadaan ringkas sesi untuk menyegarkan layar yang sedang terbuka. */
+export async function sessionState(
+  id: string
+): Promise<{ version: number; status: string; scores: Scores } | null> {
+  const { data, error } = await db()
+    .from("events")
+    .select("rounds_version,status,scores")
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return (
+    data && {
+      version: data.rounds_version,
+      status: data.status,
+      scores: data.scores ?? {},
+    }
+  );
+}
+
 /**
  * Simpan skor yang disentuh dan (opsional) jadwal baru dalam satu transaksi.
  * Mengembalikan skor terbaru, termasuk dari pencatat lain.
@@ -1248,12 +1267,10 @@ export async function saveSession(
   dirty: ScoreDraft["dirty"],
   schedule?: { rounds: Round[]; teams: Pair[] }
 ): Promise<{ version: number; scores: Scores }> {
-  const entries = Object.entries(dirty);
   const { data, error } = await db().rpc("save_session", {
     eid: id,
     version,
-    changed: Object.fromEntries(entries.filter(([, s]) => s)),
-    removed: entries.filter(([, s]) => !s).map(([key]) => key),
+    ...scorePatch(dirty),
     new_rounds: schedule?.rounds ?? null,
     new_teams: schedule?.teams ?? null,
   });

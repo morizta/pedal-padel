@@ -182,6 +182,8 @@ export interface SessionRestore {
   rounds: Round[];
   scores: Scores;
   teams: Pair[];
+  /** Skor lokal yang dipertahankan setelah sesi dimuat ulang. */
+  dirty?: ScoreDraft["dirty"];
 }
 
 export function useSession(
@@ -253,7 +255,7 @@ export function useSession(
   const [rounds, setRounds] = useState<Round[]>(initRef.current.first);
   const [draft, setDraft] = useState<ScoreDraft>({
     remote: restore?.scores ?? {},
-    dirty: {},
+    dirty: restore?.dirty ?? {},
   });
   const scores = useMemo(() => viewScores(draft), [draft]);
   const teamsRef = useRef<Pair[]>(initRef.current.teams);

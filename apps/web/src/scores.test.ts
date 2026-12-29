@@ -3,9 +3,11 @@ import type { Round } from "@pedal/engine";
 import type { ScoringConfig } from "./session";
 import {
   ackScores,
+  carryOver,
   enterScore,
   firstOpenRound,
   isScored,
+  scorePatch,
   scoreProblem,
   setScore,
   unscoredCount,
@@ -111,5 +113,40 @@ describe("ronde", () => {
   it("0-0 dihitung belum ada skor", () => {
     expect(isScored({ "0-1": { a: 0, b: 0 } }, "0-1")).toBe(false);
     expect(unscoredCount(rounds, { ...full(0), "1-1": { a: 0, b: 0 } })).toBe(4);
+  });
+});
+
+describe("scorePatch", () => {
+  it("setiap kunci yang disentuh ikut dibuang dulu di server", () => {
+    // Ronde dihapus lalu dibuat lagi memakai kunci yang sama: skor lama harus hilang.
+    expect(scorePatch({ "2-1": { a: 15, b: 9 }, "1-1": null })).toEqual({
+      changed: { "2-1": { a: 15, b: 9 } },
+      removed: ["2-1", "1-1"],
+    });
+  });
+});
+
+describe("carryOver", () => {
+  const r = (index: number, a: string, b: string): Round => ({
+    index,
+    resting: [],
+    matches: [{ court: 1, teamA: [a, b], teamB: ["C", "D"] }],
+  });
+  const dirty = { "0-1": { a: 15, b: 9 }, "1-1": { a: 10, b: 14 }, "2-1": null };
+
+  it("mempertahankan skor yang rondenya sama persis", () => {
+    const before = [r(0, "A", "B"), r(1, "A", "B"), r(2, "A", "B")];
+    const now = [r(0, "A", "B"), r(1, "X", "B")];
+    expect(carryOver(dirty, before, now)).toEqual({
+      dirty: { "0-1": { a: 15, b: 9 } },
+      lost: ["Round 2, court 1 (10-14)"],
+    });
+  });
+
+  it("urutan properti dari server tidak dianggap beda", () => {
+    const now = [
+      { resting: [], matches: [{ teamB: ["C", "D"], teamA: ["A", "B"], court: 1 }], index: 0 },
+    ] as unknown as Round[];
+    expect(carryOver({ "0-1": { a: 1, b: 2 } }, [r(0, "A", "B")], now).lost).toEqual([]);
   });
 });

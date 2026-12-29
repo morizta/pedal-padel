@@ -84,6 +84,42 @@ export function ackScores(
   };
 }
 
+/**
+ * Isi simpanan. Server membuang `removed` dulu lalu memasang `changed`, jadi
+ * semua kunci ikut dibuang: ronde bisa dihapus lalu dibuat lagi di nomor sama.
+ */
+export function scorePatch(dirty: ScoreDraft["dirty"]): {
+  changed: Scores;
+  removed: string[];
+} {
+  const changed: Scores = {};
+  for (const [key, s] of Object.entries(dirty)) if (s) changed[key] = s;
+  return { changed, removed: Object.keys(dirty) };
+}
+
+const sameRound = (x: Round, y: Round): boolean => {
+  const id = (r: Round) =>
+    JSON.stringify([r.index, r.matches.map((m) => [m.court, m.teamA, m.teamB])]);
+  return id(x) === id(y);
+};
+
+/** Setelah jadwal dimuat ulang: skor lokal mana yang masih berlaku. */
+export function carryOver(
+  dirty: ScoreDraft["dirty"],
+  before: readonly Round[],
+  now: readonly Round[]
+): { dirty: ScoreDraft["dirty"]; lost: string[] } {
+  const keep: ScoreDraft["dirty"] = {};
+  const lost: string[] = [];
+  for (const [key, s] of Object.entries(dirty)) {
+    const [index, court] = key.split("-").map(Number);
+    const old = before.find((r) => r.index === index);
+    if (old && now.some((r) => sameRound(r, old))) keep[key] = s;
+    else if (s) lost.push(`Round ${index! + 1}, court ${court} (${s.a}-${s.b})`);
+  }
+  return { dirty: keep, lost };
+}
+
 export function isScored(scores: Scores, key: string): boolean {
   const s = scores[key];
   return !!s && s.a + s.b > 0;

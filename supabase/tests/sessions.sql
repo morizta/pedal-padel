@@ -49,26 +49,32 @@ begin
   r := save_session(u(60), 3, '{}', '{}', jsonb_build_array(r0, r1x), '[]');
   assert r->'scores' = sc('0-1', 15, 9), '0-0 ikut dibuang';
 
+  -- Hapus skor + ronde, tambah ronde baru di nomor yang sama, langsung diisi
+  r := save_session(u(60), 4, sc('1-1', 3, 5), '{}');
+  r := save_session(u(60), 4, sc('1-1', 20, 4), '{1-1}', jsonb_build_array(r0, r1), '[]');
+  assert r->'scores' = sc('0-1', 15, 9) || sc('1-1', 20, 4), 'skor ronde baru';
+  r := save_session(u(60), 5, '{}', '{1-1}', jsonb_build_array(r0, r1x), '[]');
+
   -- Cara simpan aplikasi lama
   update events set rounds = jsonb_build_array(r0, r1), scores = sc('0-1', 15, 9) where id = u(60);
-  assert (ses()).rounds_version = 5, 'cara lama menaikkan versi';
+  assert (ses()).rounds_version = 7, 'cara lama menaikkan versi';
   update events set rounds_version = 99, name = 'S2' where id = u(60);
-  assert (ses()).rounds_version = 5, 'versi tak bisa diatur dari luar';
+  assert (ses()).rounds_version = 7, 'versi tak bisa diatur dari luar';
 
   -- Bukan admin
   perform login(2);
-  perform rejects($q$select save_session(u(60), 5, sc('0-1', 1, 2), '{}')$q$, 'no longer have access');
+  perform rejects($q$select save_session(u(60), 7, sc('0-1', 1, 2), '{}')$q$, 'no longer have access');
   perform login(1);
 
   -- Selesai = terkunci sampai Reopen
   update events set status = 'finished' where id = u(60);
-  perform rejects($q$select save_session(u(60), 5, sc('0-1', 1, 2), '{}')$q$, 'finished');
+  perform rejects($q$select save_session(u(60), 7, sc('0-1', 1, 2), '{}')$q$, 'finished');
   perform rejects($q$update events set scores = '{}' where id = u(60)$q$, 'finished');
   perform rejects($q$update events set rounds = '[]' where id = u(60)$q$, 'finished');
   update events set name = 'Nama', notes = 'x' where id = u(60);
   update events set rounds = jsonb_build_array(r0), player_ids = array[u(110), u(102)] where id = u(60); -- merge
   update events set status = 'live' where id = u(60);
-  r := save_session(u(60), 6, sc('0-1', 1, 2), '{}');
+  r := save_session(u(60), 8, sc('0-1', 1, 2), '{}');
   assert r->'scores' = sc('0-1', 1, 2);
 end $$;
 reset role;

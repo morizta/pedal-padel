@@ -7,6 +7,7 @@ import {
   teamKey,
   type Match,
   type Pair,
+  type Round,
   type Standing,
   type TeamStanding,
 } from "@pedal/engine";
@@ -18,6 +19,7 @@ import {
   getLeague,
   isConflict,
   saveSession,
+  sessionState,
   updateEvent,
   uploadImage,
   type DbEvent,
@@ -25,13 +27,16 @@ import {
 import { alertDialog, confirmDialog } from "./dialog";
 import {
   ackScores,
+  carryOver,
   enterScore,
   firstOpenRound,
   roundDone,
   scoreProblem,
   unscoredCount,
   type PartialScore,
+  viewScores,
   type Score,
+  type ScoreDraft,
 } from "./scores";
 import {
   isMixFormat,
@@ -67,20 +72,45 @@ export function SessionScreen({
   onExit: (ev: DbEvent | undefined) => void;
 }) {
   // Gender dimuat BERSAMA sesinya: jadwal Mix disusun saat layar pertama tampil.
+  const carry = useRef<Unsaved | null>(null);
   const eventQ = useAsync(async () => {
     const ev = await getEvent(eventId);
     const byId =
       ev && isMixFormat(ev.format) ? await gendersForPlayers(ev.playerIds) : {};
-    return { ev, byId };
+    const unsaved = carry.current;
+    carry.current = null; // hanya setelah semua berhasil dimuat
+    if (!unsaved || !ev) return { ev, byId };
+    const open = ev.status !== "finished" && !ev.locked;
+    const { dirty, lost } = carryOver(
+      unsaved.dirty,
+      unsaved.rounds,
+      open ? ev.rounds : []
+    );
+    void alertDialog(
+      (open
+        ? "The schedule was changed on another device."
+        : "This session was finished on another device.") +
+        (lost.length
+          ? ` Not saved: ${lost.join("; ")}.${open ? " Check the new schedule and enter them again." : ""}`
+          : " Your scores were kept."),
+      { title: "Session reloaded" }
+    );
+    return { ev, byId, dirty };
   }, [eventId]);
   const ev = eventQ.data?.ev;
   if (eventQ.loading)
     return <p className="text-on-surface-variant">Loading session…</p>;
   if (eventQ.error)
     return (
-      <p role="alert" className="text-error">
-        Couldn't load this session. {eventQ.error}
-      </p>
+      <div role="alert" className="space-y-3">
+        <p className="text-error">Couldn't load this session. {eventQ.error}</p>
+        <button
+          onClick={eventQ.reload}
+          className="min-h-11 rounded-xl border border-outline-variant px-4 font-semibold"
+        >
+          Try again
+        </button>
+      </div>
     );
   if (!ev) return <p>Session not found.</p>;
 
@@ -117,21 +147,36 @@ export function SessionScreen({
       event={ev}
       genders={genders}
       onExit={onExit}
-      onReload={eventQ.reload}
+      dirty={eventQ.data?.dirty}
+      onReload={(unsaved) => {
+        if (unsaved) carry.current = unsaved;
+        eventQ.reload();
+      }}
     />
   );
 }
+
+/** Skor yang ditolak server karena jadwalnya berubah, beserta jadwal lamanya. */
+interface Unsaved {
+  dirty: ScoreDraft["dirty"];
+  rounds: Round[];
+}
+
+/** Jeda menyegarkan skor pencatat lain selama sesi terbuka. */
+const REFRESH_MS = 10_000;
 
 function SessionInner({
   event,
   genders,
   onExit,
+  dirty,
   onReload,
 }: {
   event: DbEvent;
   genders: Record<string, "male" | "female">;
   onExit: (ev: DbEvent | undefined) => void;
-  onReload: () => void;
+  dirty?: ScoreDraft["dirty"];
+  onReload: (unsaved?: Unsaved) => void;
 }) {
   const config: SessionConfig = {
     name: event.name,
@@ -142,7 +187,7 @@ function SessionInner({
   };
   const restore =
     event.rounds.length > 0
-      ? { rounds: event.rounds, scores: event.scores, teams: event.teams }
+      ? { rounds: event.rounds, scores: event.scores, teams: event.teams, dirty }
       : undefined;
   // Mobile: tampilkan satu panel (Rounds / Leaderboard); desktop dua kolom.
   const [mobileTab, setMobileTab] = useState<"rounds" | "leaderboard">("rounds");
@@ -176,6 +221,7 @@ function SessionInner({
   latest.current = session;
   const server = useRef({ version: event.roundsVersion, rounds: event.rounds });
   const conflicted = useRef(false);
+  const left = useRef(false);
 
   const [autosave] = useState(() =>
     createAutosave<void>(
@@ -202,16 +248,53 @@ function SessionInner({
           if (!isConflict(e)) throw e;
           // Mengulang tidak akan berhasil: tampilkan keadaan server.
           conflicted.current = true;
-          void alertDialog(
-            "This session changed on another device. Check your last score and enter it again if it's missing.",
-            { title: "Session reloaded" }
-          );
-          onReload();
+          if (left.current) {
+            const { lost } = carryOver(draft.dirty, rounds, []);
+            void alertDialog(
+              `"${event.name}" changed on another device. Not saved: ${lost.join("; ") || "your last change"}.`,
+              { title: "Scores not saved", tone: "danger" }
+            );
+          } else onReload({ dirty: latest.current.draft.dirty, rounds });
         }
       },
       (status, error) => setSave({ status, error })
     )
   );
+
+  /** Ambil skor pencatat lain. false = sesi berubah dan sedang dimuat ulang. */
+  async function refresh(): Promise<boolean> {
+    if (autosave.unsaved()) return true; // simpanan sendiri membawa yang terbaru
+    const before = server.current;
+    const now = await sessionState(event.id);
+    // Ada simpanan sejak permintaan ini: jawabannya sudah basi.
+    if (!now || autosave.unsaved() || server.current !== before) return true;
+    if (now.version !== before.version || now.status !== event.status) {
+      conflicted.current = true;
+      onReload();
+      return false;
+    }
+    latest.current = {
+      ...latest.current,
+      draft: ackScores(latest.current.draft, {}, now.scores),
+    };
+    session.ackScores({}, now.scores);
+    return true;
+  }
+
+  useEffect(() => {
+    if (event.status === "finished") return;
+    const tick = () => {
+      if (document.visibilityState === "visible" && !left.current)
+        void refresh().catch(() => {}); // gagal sesaat: dicoba lagi berikutnya
+    };
+    const timer = setInterval(tick, REFRESH_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [event.id, event.status]);
 
   // Hanya perubahan yang ditulis: membuka sesi tidak menyimpan apa pun.
   useEffect(() => {
@@ -225,6 +308,7 @@ function SessionInner({
 
   // Pindah layar, aplikasi disembunyikan, atau koneksi pulih → simpan segera.
   useEffect(() => {
+    left.current = false;
     const flush = () => void autosave.flush();
     const warn = (e: BeforeUnloadEvent) => {
       if (autosave.unsaved()) e.preventDefault();
@@ -236,6 +320,7 @@ function SessionInner({
       document.removeEventListener("visibilitychange", flush);
       window.removeEventListener("online", flush);
       window.removeEventListener("beforeunload", warn);
+      left.current = true;
       void autosave.flush().then((ok) => {
         if (!ok)
           void alertDialog(
@@ -260,8 +345,41 @@ function SessionInner({
       );
       if (!leave) return;
       autosave.discard();
-    }
+    } else if (conflicted.current) return; // sedang dimuat ulang + pesannya
     onExit(event);
+  }
+
+  async function finish() {
+    try {
+      if (!(await autosave.flush()))
+        throw new Error("Your latest scores are not saved yet. Try again.");
+      if (conflicted.current || !(await refresh())) return;
+    } catch (e) {
+      void alertDialog(errMsg(e), { title: "Failed", tone: "danger" });
+      return;
+    }
+    const { rounds, draft } = latest.current;
+    const total = rounds.reduce((n, r) => n + r.matches.length, 0);
+    const open = unscoredCount(rounds, viewScores(draft));
+    if (event.stage !== null && open === total) {
+      void alertDialog("Enter at least one score first.", {
+        title: "Can't finish yet",
+      });
+      return;
+    }
+    if (
+      await confirmDialog(
+        open
+          ? `${open} of ${total} matches have no score. They won't count.`
+          : "Every match has a score.",
+        {
+          title: "Finish this session?",
+          confirmText: "Finish",
+          cancelText: "Keep playing",
+        }
+      )
+    )
+      await patchAndExit({ status: "finished" });
   }
 
   /** Ubah status sesi; skor terakhir harus sudah tersimpan lebih dulu. */
@@ -291,6 +409,7 @@ function SessionInner({
         onBack={() => void exit()}
         onPatch={patchAndExit}
         onEdit={() => setEditing(true)}
+        onFinish={() => void finish()}
         canEdit={canManage && !event.locked}
       />
       {editing && (
@@ -549,6 +668,7 @@ function MetaBar({
   onBack,
   onPatch,
   onEdit,
+  onFinish,
   canEdit,
 }: {
   session: Session;
@@ -556,6 +676,7 @@ function MetaBar({
   onBack: () => void;
   onPatch: (patch: Parameters<typeof updateEvent>[1]) => Promise<void>;
   onEdit: () => void;
+  onFinish: () => void;
   canEdit: boolean;
 }) {
   const { config, rounds } = session;
@@ -633,30 +754,7 @@ function MetaBar({
           ) : (
             // Berlangsung → tombol selesai (dengan konfirmasi).
             <button
-              onClick={async () => {
-                const total = rounds.reduce((n, r) => n + r.matches.length, 0);
-                const left = unscoredCount(rounds, session.scores);
-                if (event.stage !== null && left === total) {
-                  void alertDialog("Enter at least one score first.", {
-                    title: "Can't finish yet",
-                  });
-                  return;
-                }
-                if (
-                  !(await confirmDialog(
-                    left
-                      ? `${left} of ${total} matches have no score. They won't count.`
-                      : "Every match has a score.",
-                    {
-                      title: "Finish this session?",
-                      confirmText: "Finish",
-                      cancelText: "Keep playing",
-                    }
-                  ))
-                )
-                  return;
-                await onPatch({ status: "finished" });
-              }}
+              onClick={onFinish}
               className="flex items-center gap-1.5 rounded-xl bg-primary-fixed px-4 py-2.5 font-semibold text-on-primary-fixed transition hover:bg-primary-fixed-dim active:scale-95"
             >
               <span className="material-symbols-outlined text-[20px]">
