@@ -14,7 +14,8 @@ import {
 import { useAuth } from "./auth";
 import { playerLink } from "./standings-table";
 import { createAutosave, saveBeforeLeaving, type SaveStatus } from "./autosave";
-import { addLeaveGuard } from "./routes";
+import { PlanScreen } from "./plan-screen";
+import { addLeaveGuard, type View } from "./routes";
 import {
   gendersForPlayers,
   getEvent,
@@ -79,11 +80,15 @@ const LoadingSession = () => (
 
 export function SessionScreen({
   eventId,
+  invite,
   onExit,
+  onNavigate,
   onOpenPlayer,
 }: {
   eventId: string;
+  invite?: boolean;
   onExit: (ev: DbEvent | undefined) => void;
+  onNavigate: (v: View) => void;
   onOpenPlayer: (id: string) => void;
 }) {
   // Gender dimuat BERSAMA sesinya: jadwal Mix disusun saat layar pertama tampil.
@@ -113,6 +118,19 @@ export function SessionScreen({
     return { ev, byId, dirty };
   }, [eventId]);
   const ev = eventQ.data?.ev;
+  // Rencana tidak pernah sampai ke SessionInner: di sana jadwal langsung dibuat.
+  // Penyegarannya berjalan di belakang layar, jadi tanpa layar memuat.
+  if (ev && (ev.status === "planned" || ev.status === "cancelled"))
+    return (
+      <PlanScreen
+        event={ev}
+        invite={invite}
+        loadError={eventQ.error}
+        onReload={eventQ.reload}
+        onExit={() => onExit(ev)}
+        onNavigate={onNavigate}
+      />
+    );
   if (eventQ.loading)
     return <LoadingSession />;
   if (eventQ.error)

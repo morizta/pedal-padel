@@ -93,6 +93,10 @@ export const dayOf = (t: number) => {
 const timeOf = (t: number | null) =>
   t === null ? "" : `${pad(new Date(t).getHours())}:${pad(new Date(t).getMinutes())}`;
 
+/** `when` = label jam mulainya. */
+export const planTimeRange = (e: Pick<DbEvent, "endAt">, when: string) =>
+  e.endAt ? `${when} to ${timeOf(e.endAt)}` : when;
+
 export const draftOf = (
   e: Pick<
     DbEvent,

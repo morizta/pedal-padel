@@ -1,14 +1,17 @@
 /** Memulai sesi: 1) siapa yang main, 2) aturan pertandingan. */
 import { useEffect, useRef, useState } from "react";
+import { AddPeople } from "./add-people";
 import {
   createEvent,
   getLeague,
+  isConflict,
   leaguePeople,
   listEvents,
   listPlayers,
   playersByIds,
   setLeagueMembers,
   setPlayerGender,
+  startPlan,
   updateLeaguePlayer,
   uploadImage,
   type DbEvent,
@@ -139,6 +142,74 @@ export function NewSessionScreen(props: Props) {
   );
 }
 
+/** Memulai sesi terencana: periksa siapa yang datang, lalu aturan pertandingan. */
+export function StartPlan({
+  plan,
+  league,
+  onReload,
+  onCancel,
+}: {
+  plan: DbEvent;
+  league: League | undefined;
+  /** Muat ulang sesinya: sudah dimulai, atau pesertanya berubah. */
+  onReload: () => void;
+  onCancel: () => void;
+}) {
+  const eventsQ = useAsync(() => listEvents(plan.leagueId), [plan.leagueId]);
+  const playersQ = useAsync(() => playersByIds(plan.playerIds), [plan.playerIds.join()]);
+  const error = eventsQ.error ?? playersQ.error;
+  const reload = () => {
+    eventsQ.reload();
+    playersQ.reload();
+  };
+  // Nama mengikuti sesinya ("Budi 2"), bukan akunnya: jadwal memakai nama itu.
+  const people: Person[] = plan.playerIds.map((id, i) => {
+    const p = playersQ.data?.find((x) => x.id === id);
+    return {
+      playerId: id,
+      userId: p && !p.isGuest ? id : null, // hanya penanda "punya akun"
+      name: plan.players[i]!,
+      username: null,
+      role: null,
+      gender: p?.gender ?? null,
+      divisionId: null,
+    };
+  });
+  return (
+    <div className="mx-auto max-w-2xl space-y-4">
+      {error && (
+        <p role="alert" className="text-sm text-error">
+          Couldn't load the players: {error}{" "}
+          <button onClick={reload} className="min-h-11 font-semibold underline">
+            Try again
+          </button>
+        </p>
+      )}
+      {eventsQ.data && playersQ.data ? (
+        <NewSession
+          leagueId={plan.leagueId}
+          league={league}
+          division={undefined}
+          matchday={false}
+          people={people}
+          events={eventsQ.data}
+          plan={plan}
+          onLeagueChanged={onReload}
+          onCreated={onReload}
+          onCancel={onCancel}
+        />
+      ) : (
+        <>
+          <button onClick={onCancel} className={outline}>
+            Back
+          </button>
+          {!error && <p role="status" className="text-sm text-on-surface-variant">Loading…</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
 const divisionNote = (name: string) =>
   `Just for ${name}. Adds points, but nobody moves up or down.`;
 const MIXED_NOTE = "Anyone in the club can play. Adds to the club ranking only, and nobody moves up or down.";
@@ -219,6 +290,7 @@ function NewSession({
   matchday,
   people,
   events,
+  plan,
   onLeagueChanged,
   onCreated,
   onCancel,
@@ -230,6 +302,8 @@ function NewSession({
   matchday: boolean;
   people: Person[];
   events: DbEvent[];
+  /** Sesi terencana yang dimulai; pesertanya hanya dari sini. */
+  plan?: DbEvent;
   onLeagueChanged: () => void;
 }) {
   const [step, setStep] = useState<1 | 2>(1);
@@ -237,13 +311,25 @@ function NewSession({
   const [opened, setOpened] = useState(league);
   const moved = matchday && league!.currentStage !== opened!.currentStage;
   const stage = opened?.currentStage;
-  const [initial] = useState(() => initialSettings(events));
+  const [initial] = useState(() => ({
+    ...initialSettings(events),
+    ...(plan && { format: plan.format, courts: plan.courts }),
+  }));
   // Matchday & sesi divisi: anggota divisi sudah tercentang. Selain itu mulai dari kosong.
   const [picked, setPicked] = useState<string[]>(() =>
     division
       ? people.filter((p) => p.divisionId === division.id).map((p) => p.playerId)
-      : []
+      : (plan?.playerIds ?? [])
   );
+  // Peserta berubah sejak diperiksa: yang baru tercentang, yang sudah dilepas tetap lepas.
+  const known = useRef(plan?.playerIds ?? []);
+  useEffect(() => {
+    if (!plan) return;
+    const before = known.current;
+    known.current = plan.playerIds;
+    setPicked((cur) => plan.playerIds.filter((id) => cur.includes(id) || !before.includes(id)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan?.playerIds]);
   const [outside, setOutside] = useState<Person[]>([]); // sesi di luar liga
   const [genders, setGenders] = useState<Record<string, Gender>>({});
   const [genderProblem, setGenderProblem] = useState<string | null>(null);
@@ -275,7 +361,7 @@ function NewSession({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  const pool = league ? people : outside;
+  const pool = league || plan ? people : outside;
   const players = picked
     .map((id) => pool.find((p) => p.playerId === id))
     .filter((p): p is Person => !!p)
@@ -316,7 +402,9 @@ function NewSession({
     teamsReady: teams.length * 2 === players.length,
   });
 
-  const title = !division
+  const title = plan
+    ? plan.name
+    : !division
     ? league?.divisions.length
       ? "Everyone together"
       : "New session"
@@ -338,7 +426,8 @@ function NewSession({
     setGenderProblem(null);
     setGenders((cur) => ({ ...cur, [p.playerId]: g }));
     try {
-      await (league
+      // Tamu di sesi terbuka belum tentu ada di club.
+      await (league && (!plan || league.memberIds.includes(p.playerId))
         ? updateLeaguePlayer(league.id, p.playerId, { gender: g })
         : setPlayerGender(p.playerId, g));
     } catch (e) {
@@ -365,6 +454,19 @@ function NewSession({
           return;
         }
       }
+      const teamNames = isTeam
+        ? teams.map((t) => [t[0]!.name, t[1]!.name] as [string, string])
+        : [];
+      if (plan) {
+        await startPlan(plan.id, plan.playerIds, picked, {
+          ...own,
+          courts: Math.min(courts, maxCourts),
+          randomize,
+          teams: teamNames,
+        });
+        onCreated(plan.id);
+        return;
+      }
       const event = await createEvent({
         leagueId,
         divisionId: division?.id,
@@ -374,9 +476,7 @@ function NewSession({
         courts: Math.min(courts, maxCourts),
         randomizeStart: randomize,
         participants: refs,
-        teams: isTeam
-          ? teams.map((t) => [t[0]!.name, t[1]!.name] as [string, string])
-          : undefined,
+        teams: teamNames,
         visibility,
         description,
         notes,
@@ -384,10 +484,17 @@ function NewSession({
       });
       onCreated(event.id);
     } catch (e) {
+      if (plan && isConflict(e)) {
+        go(1);
+        setProblem("The players changed while you were checking. Look again, then start.");
+        onLeagueChanged();
+        setBusy(false);
+        return;
+      }
       setProblem(
         (e as { code?: string }).code === "23505"
           ? "This division already has a session for this matchday. Go back and open it."
-          : "Couldn't create the session: " + errMsg(e)
+          : "Couldn't start the session: " + errMsg(e)
       );
       setBusy(false);
     }
@@ -400,7 +507,7 @@ function NewSession({
         className="flex min-h-11 items-center gap-1 text-sm font-semibold text-on-surface-variant hover:text-on-surface"
       >
         <span className="material-symbols-outlined text-[18px]">arrow_back</span>
-        {step === 1 ? "Cancel" : "Who's playing?"}
+        {step === 1 ? (plan ? "Back" : "Cancel") : plan ? "Who's here?" : "Who's playing?"}
       </button>
       <div>
         <h2 className="break-words font-display text-2xl font-bold">{title}</h2>
@@ -411,7 +518,17 @@ function NewSession({
         )}
       </div>
 
-      {step === 1 ? (
+      {step === 1 && plan ? (
+        <WhoIsHere
+          plan={plan}
+          league={league}
+          picked={picked}
+          problem={problem}
+          onPick={setPicked}
+          onAdded={onLeagueChanged}
+          onNext={() => go(2)}
+        />
+      ) : step === 1 ? (
         <WhoIsPlaying
           league={league}
           division={division}
@@ -545,6 +662,16 @@ function NewSession({
                 onChange={(patch) => setOwn({ ...own, ...patch })}
               />
             )}
+            {plan ? (
+              <Field label="Player order">
+                <Toggle
+                  value={randomize}
+                  onChange={setRandomize}
+                  onLabel="Shuffle"
+                  offLabel="As joined"
+                />
+              </Field>
+            ) : (
             <Fold
               title="Name and details"
               summary={name.trim() || "Untitled Session"}
@@ -641,6 +768,7 @@ function NewSession({
                 </div>
               </Field>
             </Fold>
+            )}
           </div>
 
           <div className="mt-5 space-y-2">
@@ -665,7 +793,7 @@ function NewSession({
                 disabled={busy || uploading || moved || !!cannotStart}
                 className={`${primary} flex-1`}
               >
-                {busy ? "Creating…" : startLabel}
+                {busy ? (plan ? "Starting…" : "Creating…") : startLabel}
               </button>
             </div>
           </div>
@@ -683,6 +811,72 @@ function NewSession({
           onClose={() => setShowSim(false)}
         />
       )}
+    </>
+  );
+}
+
+/** Peserta rencana; yang tidak datang dilepas centangnya. */
+function WhoIsHere({
+  plan,
+  league,
+  picked,
+  problem,
+  onPick,
+  onAdded,
+  onNext,
+}: {
+  plan: DbEvent;
+  league: League | undefined;
+  picked: string[];
+  problem: string | null;
+  onPick: (fn: (cur: string[]) => string[]) => void;
+  onAdded: () => void;
+  onNext: () => void;
+}) {
+  return (
+    <>
+      {problem && (
+        <p role="alert" className="rounded-xl bg-error-container p-3 text-sm text-on-error-container">
+          {problem}
+        </p>
+      )}
+      <Card title="Who's here?">
+        <p className="mb-2 text-sm text-on-surface-variant">Untick anyone who didn't come.</p>
+        <ul>
+          {plan.playerIds.map((id, i) => (
+            <li key={id} className="border-b border-outline-variant/30">
+              <label className="flex min-h-14 cursor-pointer items-center gap-3 py-2">
+                <input
+                  type="checkbox"
+                  checked={picked.includes(id)}
+                  onChange={() =>
+                    onPick((cur) =>
+                      cur.includes(id)
+                        ? cur.filter((x) => x !== id)
+                        : plan.playerIds.filter((x) => x === id || cur.includes(x))
+                    )
+                  }
+                  className="h-5 w-5 shrink-0"
+                />
+                <span className="min-w-0 break-words font-semibold">{plan.players[i]}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <Card title="Someone else came?">
+        <AddPeople event={plan} league={league} onAdded={onAdded} />
+      </Card>
+      <div className="sticky bottom-20 z-10 rounded-2xl border border-outline-variant/60 bg-surface-container-lowest p-3 shadow-lg md:bottom-4">
+        {picked.length < 4 && (
+          <p className="mb-2 text-sm text-on-surface-variant">
+            {`You need at least 4 players (${picked.length} so far).`}
+          </p>
+        )}
+        <button onClick={onNext} disabled={picked.length < 4} className={`${primary} w-full`}>
+          Next: match settings ({picked.length})
+        </button>
+      </div>
     </>
   );
 }

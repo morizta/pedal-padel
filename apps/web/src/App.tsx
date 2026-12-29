@@ -211,6 +211,8 @@ export function App() {
         <SessionScreen
           key={view.id}
           eventId={view.id}
+          invite={view.invite}
+          onNavigate={go}
           onExit={(ev) =>
             back(
               ev?.leagueId ? { t: "league", id: ev.leagueId } : { t: "home" }

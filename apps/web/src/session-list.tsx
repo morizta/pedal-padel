@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { deleteEvent, type DbEvent } from "./db";
 import { alertDialog, confirmDialog } from "./dialog";
+import { whenLabel } from "./home";
+import { openPlans, spotsLabel } from "./plan";
 import { Card, errMsg, fmtDate, FORMAT_LABEL, outlineBtn, StatusBadge } from "./ui";
 
 function EventList({
@@ -61,8 +63,9 @@ function EventList({
                   </span>
                 )}
                 <span className="text-xs text-on-surface-variant">
-                  {FORMAT_LABEL[e.format]} · {e.players.length - e.inactiveIds.length} players ·{" "}
-                  {fmtDate(e.startAt ?? e.createdAt)}
+                  {e.status === "planned"
+                    ? `${whenLabel(e.startAt!, Date.now())} · ${spotsLabel(e)}`
+                    : `${FORMAT_LABEL[e.format]} · ${e.players.length - e.inactiveIds.length} players · ${fmtDate(e.startAt ?? e.createdAt)}`}
                 </span>
             </button>
             {!e.locked && (canManage || (meId && e.ownerId === meId)) && (
@@ -94,7 +97,7 @@ function EventList({
 
 const PREVIEW = 6;
 
-/** Kartu daftar sesi, terbaru dulu. */
+/** Kartu daftar sesi: rencana terdekat dulu, lalu yang terbaru. */
 export function SessionsCard({
   title = "Sessions",
   events,
@@ -113,9 +116,13 @@ export function SessionsCard({
   label?: (e: DbEvent) => string;
 }) {
   const [all, setAll] = useState(false);
-  const sorted = [...events].sort(
-    (a, b) => (b.startAt ?? b.createdAt) - (a.startAt ?? a.createdAt)
-  );
+  const soon = openPlans(events, Date.now());
+  const sorted = [
+    ...soon,
+    ...events
+      .filter((e) => !soon.includes(e))
+      .sort((a, b) => (b.startAt ?? b.createdAt) - (a.startAt ?? a.createdAt)),
+  ];
   return (
     <Card title={events.length ? `${title} (${events.length})` : title}>
       <div className="space-y-3">

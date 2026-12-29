@@ -1383,6 +1383,18 @@ function buildNameById(events: DbEvent[]): Record<string, string> {
   return nameById;
 }
 
+/** Nama pemain milik sebuah akun, mis. pembuat sesi. */
+export async function accountName(userId: string): Promise<string | null> {
+  const { data, error } = await db()
+    .from("players")
+    .select("display_name")
+    .eq("user_id", userId)
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.display_name ?? null;
+}
+
 /** ID self-player user saat ini (untuk deteksi "saya" di ranking). */
 export async function myPlayerId(): Promise<string | null> {
   const uid = await currentUserId();

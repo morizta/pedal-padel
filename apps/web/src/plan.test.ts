@@ -8,6 +8,7 @@ import {
   planProblem,
   planTimes,
   spotsLabel,
+  planTimeRange,
   waitNote,
 } from "./plan";
 
@@ -83,6 +84,11 @@ it("draftOf mengembalikan isian yang sama", () => {
   const { startAt, endAt } = planTimes({ ...draft, end: "21:00" });
   const e = { name: "Friday", startAt, endAt, place: null, capacity: 8, access: "anyone" as const, format: "americano" as const, notes: null };
   expect(draftOf(e)).toEqual({ ...draft, end: "21:00" });
+});
+
+it("jam selesai menyusul jam mulai", () => {
+  expect(planTimeRange({ endAt: null }, "Today, 19:00")).toBe("Today, 19:00");
+  expect(planTimeRange({ endAt: new Date(2026, 11, 31, 21).getTime() }, "Today, 19:00")).toBe("Today, 19:00 to 21:00");
 });
 
 it("alamat peta aman dari karakter khusus", () => {

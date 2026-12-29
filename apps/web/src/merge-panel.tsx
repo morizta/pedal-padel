@@ -12,7 +12,7 @@ import {
 } from "./db";
 import { confirmDialog } from "./dialog";
 import type { Person } from "./people";
-import { errMsg, outlineBtn, primaryBtn, TeamAvatar } from "./ui";
+import { errMsg, outlineBtn, ShareLink, TeamAvatar } from "./ui";
 
 const matches = (n: number) => `${n} ${n === 1 ? "match" : "matches"}`;
 
@@ -28,7 +28,6 @@ export function ClaimLink({
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   async function make() {
@@ -42,15 +41,6 @@ export function ClaimLink({
       setBusy(false);
     }
   }
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url!);
-      setNote("Link copied.");
-    } catch {
-      setNote("Couldn't copy. Select the link above and copy it yourself.");
-    }
-  }
-
   return (
     <div className="space-y-2">
       {!url ? (
@@ -58,41 +48,18 @@ export function ClaimLink({
           {busy ? "Making a link…" : "Invite to claim"}
         </button>
       ) : (
-        <>
-          <input
-            readOnly
-            value={url}
-            aria-label={`Claim link for ${name}`}
-            onFocus={(e) => e.target.select()}
-            className="input min-h-11 w-full"
-          />
-          <div className="flex gap-2">
-            <button onClick={() => void copy()} className={`${primaryBtn} flex-1`}>
-              Copy link
-            </button>
-            {"share" in navigator && (
-              <button
-                onClick={() =>
-                  // Menutup lembar berbagi juga dilaporkan sebagai error: abaikan.
-                  void navigator
-                    .share({ text: `${name}, is this you? Add your padel results to your account:`, url })
-                    .catch(() => {})
-                }
-                className={`${outlineBtn} flex-1`}
-              >
-                Share
-              </button>
-            )}
-          </div>
-        </>
+        <ShareLink
+          url={url}
+          label={`Claim link for ${name}`}
+          text={`${name}, is this you? Add your padel results to your account:`}
+        />
       )}
-      <p role="status" className="text-xs text-on-surface-variant">
-        {note ??
-          (url
-            ? `Works once, for 30 days. Only ${name} should get it.`
-            : `${name} opens the link and signs in to get these results.${
-                leagueId ? " They also join this club." : ""
-              } A new link turns off the old one.`)}
+      <p className="text-xs text-on-surface-variant">
+        {url
+          ? `Works once, for 30 days. Only ${name} should get it.`
+          : `${name} opens the link and signs in to get these results.${
+              leagueId ? " They also join this club." : ""
+            } A new link turns off the old one.`}
       </p>
       {problem && (
         <p role="alert" className="text-sm text-error">

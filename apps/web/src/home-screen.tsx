@@ -9,10 +9,12 @@ import {
   myInvolvedEvents,
   myPlayerId,
   myRank,
+  upcomingPlans,
   type DbEvent,
 } from "./db";
 import { homeSessions, homeTitle, myNameIn, mySessions, whenLabel } from "./home";
 import { LoadError } from "./league-screen";
+import { myPlace, openPlans, spotsLabel, spotsLeft, waitNote } from "./plan";
 import type { View } from "./routes";
 import { FORMAT_LABEL, outlineBtn, primaryBtn } from "./ui";
 import { useAsync } from "./useAsync";
@@ -62,16 +64,22 @@ export function HomeScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
     () => (uid ? Promise.all([myInvolvedEvents(), myPlayerId()]) : Promise.resolve(null)),
     [uid]
   );
+  const plansQ = useAsync(() => upcomingPlans(20), []);
   const recentQ = useAsync(() => latestEvents(8), []);
   // Naik setelah klaim diterima: ranking dan club memuat ulang.
   const [merged, setMerged] = useState(0);
   const now = Date.now();
   const [events = [], myId = null] = mineQ.data ?? [];
   const { next, state, later } = homeSessions(mySessions(events, uid, myId), now);
+  const queued = openPlans(events, now).filter((e) => waitNote(e, myId));
+  const plans = (plansQ.data ?? [])
+    .filter((e) => spotsLeft(e) && e.ownerId !== uid && myPlace(e, myId) === "out")
+    .slice(0, 3);
+  const coming = [...later, ...queued.filter((e) => e.ownerId !== uid)];
   const waiting = authLoading || (!!uid && mineQ.loading && !mineQ.data);
   const open = (id: string) => onNavigate({ t: "session", id });
   const card = (e: DbEvent) => (
-    <SessionCard key={e.id} event={e} me={myNameIn(e, myId)} now={now} onOpen={() => open(e.id)} />
+    <SessionCard key={e.id} event={e} me={myNameIn(e, myId)} now={now} note={waitNote(e, myId)} onOpen={() => open(e.id)} />
   );
   const mine = new Set([next, ...later].map((e) => e?.id));
   const recent = (recentQ.data ?? []).filter((e) => !mine.has(e.id)).slice(0, 5);
@@ -104,12 +112,20 @@ export function HomeScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
           ) : next ? (
             <NextSession event={next} me={myNameIn(next, myId)} now={now} onOpen={() => open(next.id)} />
           ) : (
-            <button
-              onClick={() => onNavigate({ t: "create", leagueId: null })}
-              className={`${primaryBtn} w-full`}
-            >
-              Start a session
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => onNavigate({ t: "create", leagueId: null })}
+                className={`${primaryBtn} flex-1`}
+              >
+                Play now
+              </button>
+              <button
+                onClick={() => onNavigate({ t: "plan", leagueId: null })}
+                className={`${outlineBtn} flex-1`}
+              >
+                Plan a session
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -124,9 +140,19 @@ export function HomeScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
         />
       )}
 
-      {later.length > 0 && (
-        <Section title="Also coming up" onAll={later.length > 3 ? () => onNavigate({ t: "myEvents" }) : undefined}>
-          <div className="space-y-2.5">{later.slice(0, 3).map(card)}</div>
+      {coming.length > 0 && (
+        <Section title="Also coming up" onAll={coming.length > 3 ? () => onNavigate({ t: "myEvents" }) : undefined}>
+          <div className="space-y-2.5">{coming.slice(0, 3).map(card)}</div>
+        </Section>
+      )}
+
+      {(plansQ.error || plans.length > 0) && (
+        <Section title="Sessions you can join" onAll={() => onNavigate({ t: "leagues" })}>
+          {plansQ.error ? (
+            <LoadError error={plansQ.error} onRetry={plansQ.reload} />
+          ) : (
+            <div className="space-y-2.5">{plans.map(card)}</div>
+          )}
         </Section>
       )}
 
@@ -165,8 +191,10 @@ function NextSession({
         <h2 className="break-words font-display text-lg font-bold">{e.name}</h2>
         <p className="text-sm text-white/75">
           {`${e.startAt ? `${whenLabel(e.startAt, now)}. ` : ""}${FORMAT_LABEL[e.format]}, ${
-            e.players.length - e.inactiveIds.length
-          } players`}
+            e.status === "planned"
+              ? spotsLabel(e).toLowerCase()
+              : `${e.players.length - e.inactiveIds.length} players`
+          }`}
         </p>
       </div>
       <CourtPreview courts={courtSlots(e)} me={me} />

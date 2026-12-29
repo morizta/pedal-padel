@@ -540,3 +540,46 @@ const btnBase =
   "min-h-11 rounded-xl px-4 text-sm font-semibold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40";
 export const primaryBtn = `${btnBase} bg-primary-fixed text-on-primary-fixed hover:bg-primary-fixed-dim`;
 export const outlineBtn = `${btnBase} border border-outline-variant text-on-surface hover:bg-surface-container-low`;
+
+/** Salin atau bagikan link. Menyalin butuh ketukan tersendiri di iPhone. */
+export function ShareLink({ url, label, text }: { url: string; label: string; text: string }) {
+  const [note, setNote] = useState<string | null>(null);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setNote("Link copied.");
+    } catch {
+      setNote("Couldn't copy. Select the link above and copy it yourself.");
+    }
+  }
+  return (
+    <div className="space-y-2">
+      <input
+        readOnly
+        value={url}
+        aria-label={label}
+        onFocus={(e) => e.target.select()}
+        className="input min-h-11 w-full"
+      />
+      <div className="flex gap-2">
+        <button onClick={() => void copy()} className={`${primaryBtn} flex-1`}>
+          Copy link
+        </button>
+        {"share" in navigator && (
+          <button
+            onClick={() =>
+              // Menutup lembar berbagi juga dilaporkan sebagai error: abaikan.
+              void navigator.share({ text, url }).catch(() => {})
+            }
+            className={`${outlineBtn} flex-1`}
+          >
+            Share
+          </button>
+        )}
+      </div>
+      <p role="status" className="text-xs text-on-surface-variant">
+        {note}
+      </p>
+    </div>
+  );
+}

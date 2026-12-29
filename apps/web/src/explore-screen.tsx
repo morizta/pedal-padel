@@ -2,11 +2,13 @@
 import { useState } from "react";
 import { openSignIn, useAuth } from "./auth";
 import { SessionCard } from "./court";
-import { discoverEvents, discoverLeagues, myPlayerId, requestJoin } from "./db";
+import { discoverEvents, discoverLeagues, myPlayerId, requestJoin, upcomingPlans, type DbEvent } from "./db";
 import { alertDialog } from "./dialog";
 import { myNameIn } from "./home";
 import { ClubMark } from "./home-screen";
 import { LoadError } from "./league-screen";
+import { Chip } from "./match-fields";
+import { spotsLeft, waitNote } from "./plan";
 import type { View } from "./routes";
 import { errMsg, outlineBtn } from "./ui";
 import { useAsync } from "./useAsync";
@@ -30,14 +32,34 @@ export function ExploreScreen({
   const uid = user?.id ?? null;
   const [q, setQ] = useState("");
   const [asking, setAsking] = useState<string | null>(null);
-  const eventsQ = useAsync(() => discoverEvents(), []);
+  const [openOnly, setOpenOnly] = useState(false);
+  const eventsQ = useAsync(
+    () => Promise.all([upcomingPlans(50), discoverEvents()]).then((x) => x.flat()),
+    []
+  );
   const clubsQ = useAsync(() => discoverLeagues(), [uid]);
   const meQ = useAsync(() => (uid ? myPlayerId() : Promise.resolve(null)), [uid]);
   const now = Date.now();
 
   const term = q.trim().toLowerCase();
   const match = (x: { name: string }) => x.name.toLowerCase().includes(term);
-  const events = (eventsQ.data ?? []).filter(match);
+  const events = (eventsQ.data ?? []).filter(
+    (e) =>
+      (match(e) || !!e.place?.toLowerCase().includes(term)) &&
+      (!openOnly || (e.status === "planned" && spotsLeft(e) > 0))
+  );
+  const plans = events.filter((e) => e.status === "planned");
+  const recent = events.filter((e) => e.status !== "planned");
+  const card = (e: DbEvent) => (
+    <SessionCard
+      key={e.id}
+      event={e}
+      me={myNameIn(e, meQ.data)}
+      now={now}
+      note={waitNote(e, meQ.data)}
+      onOpen={() => onNavigate({ t: "session", id: e.id })}
+    />
+  );
   const clubs = (clubsQ.data ?? []).filter(match);
   const list = tab === "sessions" ? eventsQ : clubsQ;
   const empty = tab === "sessions" ? !events.length : !clubs.length;
@@ -88,25 +110,36 @@ export function ExploreScreen({
         ))}
       </div>
 
+      {tab === "sessions" && (
+        <Chip active={openOnly} label="With open spots" onClick={() => setOpenOnly(!openOnly)} />
+      )}
+
       {list.error ? (
         <LoadError error={list.error} onRetry={list.reload} />
       ) : !list.data ? (
         <div role="status" aria-label="Loading" className="h-28 animate-pulse rounded-2xl bg-surface-container" />
       ) : empty ? (
         <p className="text-on-surface-variant">
-          {term ? `Nothing found for "${q.trim()}".` : `No public ${tab} yet.`}
+          {term
+            ? `Nothing found for "${q.trim()}".`
+            : tab === "sessions" && openOnly
+              ? "No open spots right now. Plan a session and invite people."
+              : `No public ${tab} yet.`}
         </p>
       ) : tab === "sessions" ? (
-        <div className="space-y-2.5">
-          {events.map((e) => (
-            <SessionCard
-              key={e.id}
-              event={e}
-              me={myNameIn(e, meQ.data)}
-              now={now}
-              onOpen={() => onNavigate({ t: "session", id: e.id })}
-            />
-          ))}
+        <div className="space-y-6">
+          {plans.length > 0 && (
+            <section className="space-y-2.5">
+              <h2 className="font-display text-lg font-bold">Coming up</h2>
+              {plans.map(card)}
+            </section>
+          )}
+          {recent.length > 0 && (
+            <section className="space-y-2.5">
+              <h2 className="font-display text-lg font-bold">Recent</h2>
+              {recent.map(card)}
+            </section>
+          )}
         </div>
       ) : (
         <ul className="divide-y divide-surface-container overflow-hidden rounded-2xl bg-surface-container-lowest shadow-sm">
