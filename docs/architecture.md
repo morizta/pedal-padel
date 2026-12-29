@@ -34,6 +34,9 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 | `apps/web/src/scores.ts`, `autosave.ts` | Logika murni yang teruji: skor sah, draf skor yang belum tersimpan, antrean simpan |
 | `apps/web/src/ui.tsx` | Komponen kecil yang dipakai lintas layar |
 | `apps/web/src/db.ts` | Layer data — baca/tulis ke Supabase. Termasuk `listVisibleEvents`/`globalStats` (global), `latestLeagues`, `myInvolvedEvents` (turnamen yang dibuat/diikuti) |
+| `apps/web/src/people-panel.tsx`, `people.ts` | People: akun + tamu dalam satu daftar, penempatan divisi, ganti nama, gender |
+| `apps/web/src/new-session.tsx` | Memulai sesi: siapa yang main, lalu aturan pertandingan |
+| `apps/web/src/match-rules.ts`, `match-fields.tsx` | Aturan pertandingan: bawaan, syarat mulai, dan isiannya |
 | `apps/web/src/divisions.tsx` | Panel divisi: atur divisi, event per putaran, review promosi/degradasi |
 | `apps/web/src/stage.ts`, `standings.ts`, `players.ts` | Logika murni yang teruji: satu putaran divisi, klasemen total per divisi, roster/merge pemain |
 | `apps/web/src/auth.tsx` | Auth (login/daftar) + konteks user |
@@ -59,8 +62,12 @@ Akses diatur per-baris lewat **Row Level Security**: baca **publik** (semua tabe
 
 Skor dan ronde disimpan lewat RPC `save_session`: hanya match yang disentuh yang dikirim, jadi beberapa admin bisa mencatat bersamaan. `events.rounds_version` naik tiap `rounds` berubah; simpanan dengan versi lama ditolak (`PT409`) dan layar memuat ulang. Ronde yang sudah punya skor tidak bisa diubah, dan sesi `finished` terkunci sampai dibuka lagi (trigger `guard_stage_results`). `updateEvent` hanya untuk status dan detail.
 
+### Orang di liga
+
+`leaguePeople` menggabungkan akun aktif (`league_users`) dan roster (`league_members`) lewat ID pemain, jadi semua admin melihat isi yang sama. RLS `players` hanya mengizinkan pembuat tamu, karena itu admin lain memakai RPC `update_league_player` (nama tamu, gender) dan `remove_from_league`. Tamu yang ada di beberapa liga hanya bisa diubah pembuatnya atau admin semua liga itu. Klasemen liga dihitung lewat ID dengan nama terbaru; sesi lama tanpa ID dicocokkan lewat nama (`resolveNames`).
+
 ### Divisi & promosi/degradasi
 
-`league_divisions` = divisi dalam satu liga (`level` 1 = teratas, `swap_down` = jumlah yang ditukar dengan divisi di bawahnya). Divisi pemain disimpan di `league_members.division_id`; event divisi ditandai `events.division_id` + `events.stage`, dan putaran berjalan ada di `leagues.current_stage`. Klien menghitung usulan lewat `planDivisionMoves` (engine), lalu RPC `confirm_stage` menolak bila sesi berubah sejak direview (`seen` = `updated_at`), memvalidasi dan menerapkannya dalam satu transaksi. Trigger `guard_stage_event` mengunci hasil putaran yang sudah dikonfirmasi. Liga tanpa divisi tidak terpengaruh.
+`league_divisions` = divisi dalam satu liga (`level` 1 = teratas, `swap_down` = jumlah yang ditukar dengan divisi di bawahnya). Divisi pemain disimpan di `league_members.division_id`; event divisi ditandai `events.division_id` + `events.stage`, dan putaran berjalan ada di `leagues.current_stage`. Klien menghitung usulan lewat `planDivisionMoves` (engine), lalu RPC `confirm_stage` menolak bila sesi berubah sejak direview (`seen` = `updated_at`), memvalidasi dan menerapkannya dalam satu transaksi. Trigger `guard_stage_event` mengunci hasil putaran yang sudah dikonfirmasi. Aturan Matchday ada di `leagues.match_rules` (null = bawaan) dan dibekukan trigger `guard_match_rules` selama Matchday berjalan sudah punya sesi. Liga tanpa divisi tidak terpengaruh.
 
 Uji SQL (Postgres sementara, tidak menyentuh Supabase; butuh `initdb`/`psql` lokal): `bash supabase/tests/run.sh`.

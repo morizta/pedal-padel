@@ -1913,7 +1913,7 @@ function ProfileScreen({
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg px-3 py-2 text-on-surface"
+              className="w-full rounded-lg bg-white px-3 py-2 text-on-surface"
               placeholder="Name"
             />
             <label className="block font-label-caps text-label-caps text-white/60">

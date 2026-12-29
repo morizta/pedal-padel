@@ -563,13 +563,13 @@ function NewSession({
           </div>
 
           <div className="mt-5 space-y-2">
-            {(problem ?? cannotStart) && (
-              <p
-                role={problem ? "alert" : undefined}
-                className={`text-sm ${problem ? "text-error" : "text-on-surface-variant"}`}
-              >
-                {problem ?? cannotStart}
+            {problem && (
+              <p role="alert" className="text-sm text-error">
+                {problem}
               </p>
+            )}
+            {cannotStart && (
+              <p className="text-sm text-on-surface-variant">{cannotStart}</p>
             )}
             <div className="flex gap-2">
               <button
