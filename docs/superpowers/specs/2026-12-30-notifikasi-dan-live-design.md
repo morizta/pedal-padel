@@ -1,6 +1,6 @@
 # Tahap 7: notifikasi, skor live, dan pratinjau link
 
-Status: menunggu persetujuan. Arah produk: [PRODUCT.md](../../../PRODUCT.md).
+Status: disetujui 30 Desember 2026. Arah produk: [PRODUCT.md](../../../PRODUCT.md).
 
 ## Tujuan
 
