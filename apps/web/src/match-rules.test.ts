@@ -13,6 +13,8 @@ describe("initialSettings", () => {
     expect(s).toEqual({ format: "mexicano", scoring: { type: "point", points: 16 }, standingsSort: "wins",
       tiebreak: "skip", compensate: false, courts: 3, randomize: false });
   });
+  it("sesi khusus divisi ikut menjadi sumber", () =>
+    expect(initialSettings([ev(1, null, 1), { ...ev(2, null, 3), divisionId: "d" }]).courts).toBe(3));
   it("belum ada sesi → bawaan", () => {
     expect(initialSettings([ev(1, 1, 4)])).toEqual({ ...DEFAULT_RULES, courts: 1, randomize: true });
   });

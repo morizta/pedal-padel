@@ -174,9 +174,16 @@ export function App() {
       )}
       {view.t === "create" && (
         <NewSessionScreen
-          key={`${view.leagueId}|${view.divisionId}`}
+          key={`${view.leagueId}|${view.divisionId}|${view.kind}`}
           leagueId={view.leagueId}
           divisionId={view.divisionId}
+          kind={view.kind}
+          onKind={(kind, divisionId) =>
+            go(
+              { t: "create", leagueId: view.leagueId, divisionId, kind },
+              { replace: true }
+            )
+          }
           onCreated={(id) => go({ t: "session", id }, { replace: true })}
           onCancel={() =>
             back(

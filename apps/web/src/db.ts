@@ -1258,7 +1258,7 @@ export interface NewEvent {
   tiebreak?: "unique" | "allow" | "skip";
   /** Poin kompensasi (+M). Default true. */
   compensate?: boolean;
-  /** Event divisi: keduanya diisi, stage = putaran liga yang sedang berjalan. */
+  /** Matchday: keduanya diisi, stage = putaran berjalan. Sesi divisi: tanpa stage. */
   divisionId?: string;
   stage?: number;
 }

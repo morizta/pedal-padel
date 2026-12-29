@@ -34,9 +34,11 @@ import {
 } from "./people-panel";
 import { filterPeople, sameName, type PeopleFilter, type Person } from "./people";
 import { PlayerPicker } from "./player-picker";
+import type { SessionKind } from "./league-view";
 import { viewToPath } from "./routes";
 import { isMixFormat, isTeamFormat } from "./session";
 import { SimulationModal } from "./simulation";
+import { stageEvent } from "./stage";
 import { AutoTeamPreview, chunkPairs, ManualTeamEditor, shuffle } from "./team-pairing";
 import {
   Card,
@@ -58,14 +60,17 @@ const input =
 
 interface Props {
   leagueId: string | null;
-  /** Sesi Matchday: peserta & nama terisi dari divisi pada putaran berjalan. */
   divisionId?: string;
+  /** Kosong di liga berdivisi = tanya dulu. */
+  kind?: SessionKind;
+  onKind: (kind: SessionKind, divisionId?: string) => void;
   onCreated: (eventId: string) => void;
   onCancel: () => void;
 }
 
 export function NewSessionScreen(props: Props) {
-  const { leagueId, divisionId } = props;
+  const { leagueId, kind } = props;
+  const divisionId = kind === "mixed" ? undefined : props.divisionId;
   const leagueQ = useAsync(
     () => (leagueId ? getLeague(leagueId) : Promise.resolve(undefined)),
     [leagueId]
@@ -98,11 +103,21 @@ export function NewSessionScreen(props: Props) {
           </button>
         </p>
       )}
-      {loaded && !(divisionId && !division) ? (
+      {loaded && league?.divisions.length && (!kind || (kind !== "mixed" && !divisionId)) ? (
+        <KindChooser
+          league={league}
+          events={eventsQ.data!}
+          only={divisionId}
+          onKind={props.onKind}
+          onOpen={props.onCreated}
+          onCancel={props.onCancel}
+        />
+      ) : loaded && !(divisionId && !division) ? (
         <NewSession
           {...props}
           league={league}
           division={division}
+          matchday={kind === "matchday" && !!division}
           people={peopleQ.data ?? []}
           events={eventsQ.data!}
           onLeagueChanged={leagueQ.reload}
@@ -125,18 +140,95 @@ export function NewSessionScreen(props: Props) {
   );
 }
 
+const divisionNote = (name: string) =>
+  `${name} only. Counts for division points, not promotion.`;
+const MIXED_NOTE = "Anyone can play. Counts only in the league totals.";
+
+function KindChooser({
+  league,
+  events,
+  only,
+  onKind,
+  onOpen,
+  onCancel,
+}: {
+  league: League;
+  events: DbEvent[];
+  /** Dari halaman divisi: hanya pilihan divisi ini. */
+  only: string | undefined;
+  onKind: Props["onKind"];
+  onOpen: (eventId: string) => void;
+  onCancel: () => void;
+}) {
+  const divisions = league.divisions.filter((d) => !only || d.id === only);
+  const stage = league.currentStage;
+  const row = (title: string, note: string, action: string, run: () => void) => (
+    <li>
+      <button
+        onClick={run}
+        className="flex min-h-16 w-full items-center gap-3 rounded-xl py-3 text-left transition hover:bg-surface-container-low"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block break-words font-semibold">{title}</span>
+          <span className="block text-sm text-on-surface-variant">{note}</span>
+        </span>
+        <span className="shrink-0 text-sm font-semibold text-primary">{action}</span>
+      </button>
+    </li>
+  );
+  return (
+    <>
+      <button onClick={onCancel} className={outline}>
+        Cancel
+      </button>
+      <h2 className="font-display text-2xl font-bold">New session</h2>
+      {!divisions.length && <p>Division not found.</p>}
+      {divisions.map((d) => {
+        const running = stageEvent(league, events, d.id);
+        return (
+          <Card key={d.id} title={d.name}>
+            <ul className="divide-y divide-outline-variant/30">
+              {running
+                ? row(`Matchday ${stage}`, "Already started", "Open", () =>
+                    onOpen(running.id)
+                  )
+                : row(`Matchday ${stage}`, "Counts for promotion", "Choose", () =>
+                    onKind("matchday", d.id)
+                  )}
+              {row("Division session", divisionNote(d.name), "Choose", () =>
+                onKind("division", d.id)
+              )}
+            </ul>
+          </Card>
+        );
+      })}
+      {!only && (
+        <Card title="All divisions">
+          <ul>
+            {row("Mixed session", MIXED_NOTE, "Choose", () => onKind("mixed"))}
+          </ul>
+        </Card>
+      )}
+    </>
+  );
+}
+
 function NewSession({
   leagueId,
   league,
   division,
+  matchday,
   people,
   events,
   onLeagueChanged,
   onCreated,
   onCancel,
-}: Props & {
+}: Pick<Props, "leagueId" | "onCreated" | "onCancel"> & {
   league: League | undefined;
+  /** Pesertanya terisi dari divisi ini. */
   division: Division | undefined;
+  /** Menentukan naik/turun: memakai aturan liga dan putaran berjalan. */
+  matchday: boolean;
   people: Person[];
   events: DbEvent[];
   onLeagueChanged: () => void;
@@ -144,10 +236,10 @@ function NewSession({
   const [step, setStep] = useState<1 | 2>(1);
   // Liga saat layar dibuka: putaran berikutnya tidak boleh dimulai dari sini.
   const [opened, setOpened] = useState(league);
-  const moved = !!division && league!.currentStage !== opened!.currentStage;
+  const moved = matchday && league!.currentStage !== opened!.currentStage;
   const stage = opened?.currentStage;
   const [initial] = useState(() => initialSettings(events));
-  // Matchday: anggota divisi sudah tercentang. Selain itu mulai dari kosong.
+  // Matchday & sesi divisi: anggota divisi sudah tercentang. Selain itu mulai dari kosong.
   const [picked, setPicked] = useState<string[]>(() =>
     division
       ? people.filter((p) => p.divisionId === division.id).map((p) => p.playerId)
@@ -166,7 +258,11 @@ function NewSession({
   const [autoTeams, setAutoTeams] = useState<{ id: string; name: string }[][]>([]);
 
   const [name, setName] = useState(
-    division ? `Matchday ${stage} – ${division.name}` : ""
+    !division
+      ? ""
+      : matchday
+        ? `Matchday ${stage} – ${division.name}`
+        : `${division.name} session`
   );
   const [description, setDescription] = useState("");
   const [notes, setNotes] = useState("");
@@ -190,10 +286,10 @@ function NewSession({
   const refs = players.map((p) => ({ id: p.playerId, name: p.name }));
 
   // Matchday memakai aturan liga; format boleh diganti hanya bila tidak cocok.
-  const leagueMisfit = division
+  const leagueMisfit = matchday
     ? formatProblem(league!.matchRules.format, players)
     : null;
-  const rules = division
+  const rules = matchday
     ? {
         ...league!.matchRules,
         format: (leagueMisfit && override) || league!.matchRules.format,
@@ -225,12 +321,14 @@ function NewSession({
     startAt,
   });
 
-  const title = division
-    ? `Matchday ${stage} · ${division.name}`
-    : league?.divisions.length
-      ? "Extra session"
-      : "New session";
-  const startLabel = division
+  const title = !division
+    ? league?.divisions.length
+      ? "Mixed session"
+      : "New session"
+    : matchday
+      ? `Matchday ${stage} · ${division.name}`
+      : `${division.name} session`;
+  const startLabel = matchday
     ? `Start Matchday ${stage}`
     : startMode === "schedule"
       ? "Schedule session"
@@ -262,10 +360,10 @@ function NewSession({
     setBusy(true);
     setProblem(null);
     try {
-      if (division) {
+      if (matchday) {
         // Liga bisa berubah dari HP lain sejak layar ini dibuka.
         const now = await getLeague(league!.id);
-        const stale = staleReason(opened!, now, division.id);
+        const stale = staleReason(opened!, now, division!.id);
         if (stale) {
           if (now?.currentStage === opened!.currentStage) setOpened(now);
           onLeagueChanged();
@@ -277,7 +375,7 @@ function NewSession({
       const event = await createEvent({
         leagueId,
         divisionId: division?.id,
-        stage: division && stage,
+        stage: matchday ? stage : undefined,
         name: name.trim() || "Untitled Session",
         ...rules,
         courts: Math.min(courts, maxCourts),
@@ -314,10 +412,9 @@ function NewSession({
       </button>
       <div>
         <h2 className="break-words font-display text-2xl font-bold">{title}</h2>
-        {league && !division && league.divisions.length > 0 && (
+        {league && !matchday && league.divisions.length > 0 && (
           <p className="mt-1 text-sm text-on-surface-variant">
-            This session doesn't affect promotion. Its points still count in the
-            league standings.
+            {division ? divisionNote(division.name) : MIXED_NOTE}
           </p>
         )}
       </div>
@@ -326,6 +423,7 @@ function NewSession({
         <WhoIsPlaying
           league={league}
           division={division}
+          matchday={matchday}
           pool={pool}
           picked={picked}
           onPick={setPicked}
@@ -335,7 +433,7 @@ function NewSession({
         />
       ) : (
         <Card title={`Match settings (${players.length} players)`}>
-          {division ? (
+          {matchday ? (
             <div className="mb-4 space-y-3">
               <RulesSummary rules={rules} />
               <p className="text-xs text-on-surface-variant">
@@ -449,7 +547,7 @@ function NewSession({
           )}
 
           <div className="space-y-3">
-            {!division && (
+            {!matchday && (
               <RankingFields
                 value={own}
                 onChange={(patch) => setOwn({ ...own, ...patch })}
@@ -619,6 +717,7 @@ function NewSession({
 function WhoIsPlaying({
   league,
   division,
+  matchday,
   pool,
   picked,
   onPick,
@@ -628,6 +727,7 @@ function WhoIsPlaying({
 }: {
   league: League | undefined;
   division: Division | undefined;
+  matchday: boolean;
   pool: Person[];
   picked: string[];
   onPick: (fn: (cur: string[]) => string[]) => void;
@@ -821,7 +921,7 @@ function WhoIsPlaying({
                         )}
                       </span>
                     )}
-                    {division && on !== !!home && (
+                    {matchday && on !== !!home && (
                       <span className="block text-xs text-elo-bronze">
                         {home
                           ? "Absent, stays in the division"
