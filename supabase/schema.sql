@@ -2207,3 +2207,195 @@ language sql stable set search_path = public as $$
   order by 1, 2, 5, 4;
 $$;
 grant execute on function public.club_ranking(uuid, timestamptz) to anon, authenticated;
+
+-- ────────────────────────────────────────────────────────────────────
+-- 16. Notifikasi di aplikasi. Trigger menulisnya dalam transaksi kejadiannya;
+--     klien hanya membaca. Kegagalan di sini tidak boleh menggagalkan skor,
+--     Join, atau Finish, jadi setiap trigger menangkap errornya sendiri.
+-- ────────────────────────────────────────────────────────────────────
+create table if not exists public.notifications (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users on delete cascade,
+  kind       text not null,
+  ref        text not null, -- tentang apa; kabar berulang memperbarui baris yang belum dibaca
+  event_id   uuid references public.events on delete cascade,
+  league_id  uuid references public.leagues on delete cascade,
+  data       jsonb not null default '{}',
+  created_at timestamptz not null default now(),
+  read_at    timestamptz
+);
+create unique index if not exists notifications_unread_idx
+  on public.notifications (user_id, kind, ref) where read_at is null;
+create index if not exists notifications_user_idx on public.notifications (user_id, created_at desc);
+create index if not exists notifications_ref_idx on public.notifications (ref);
+alter table public.notifications enable row level security;
+drop policy if exists notifications_read on public.notifications;
+create policy notifications_read on public.notifications for select using (user_id = auth.uid());
+revoke insert, update, delete, truncate on public.notifications from anon, authenticated;
+
+create or replace function public.notify_users(
+  uids uuid[], what text, about text, eid uuid, lid uuid, info jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from notifications where user_id = any(uids) and created_at < now() - interval '60 days';
+  insert into notifications as n (user_id, kind, ref, event_id, league_id, data)
+    select u, what, about, eid, lid, info
+    from (select distinct u from unnest(uids) u) x
+    where u is not null and u is distinct from auth.uid()
+      and not (what = 'finished' and exists ( -- Finish, Reopen, Finish: sekali saja
+        select 1 from notifications o where o.user_id = u and o.kind = what and o.ref = about))
+    order by u -- urutan kunci yang sama untuk semua transaksi
+    on conflict (user_id, kind, ref) where read_at is null
+    -- Jam baru yang belum dibaca tetap disebut walau perubahan berikutnya hanya tempat.
+    do update set created_at = now(), data = excluded.data ||
+      case when n.data -> 'time' = 'true' then '{"time":true}'::jsonb else '{}' end;
+end; $$;
+
+create or replace function public.users_of(pids uuid[])
+returns uuid[] language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(user_id), '{}') from players where id = any(pids) and user_id is not null;
+$$;
+
+create or replace function public.notify_event()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  about text := new.id;
+  info jsonb;
+  was uuid[];
+  still uuid[];
+  up uuid[];
+  gone uuid[];
+begin
+  -- Merge hanya menukar ID orang yang sama.
+  if current_setting('sicopa.merge', true) = 'on' then return null; end if;
+  if tg_op = 'UPDATE' and (old.status, old.player_ids, old.wait_ids, old.start_at, old.place)
+     is not distinct from (new.status, new.player_ids, new.wait_ids, new.start_at, new.place) then
+    return null;
+  end if;
+  info := jsonb_build_object('name', new.name, 'start_at', new.start_at, 'place', new.place,
+                             'club', (select name from leagues where id = new.league_id));
+  if tg_op = 'INSERT' then
+    if new.status = 'planned' and new.league_id is not null then
+      perform notify_users(
+        array(select user_id from league_users where league_id = new.league_id and status = 'member'),
+        'new_session', about, new.id, new.league_id, info);
+    end if;
+  elsif old.status = 'planned' and new.status = 'planned' then
+    was := old.player_ids || old.wait_ids;
+    still := new.player_ids || new.wait_ids;
+    up := array(select x from unnest(new.player_ids) x where x = any(old.wait_ids));
+    gone := users_of(array(select x from unnest(was) x where x <> all(still)));
+    delete from notifications where ref = about and read_at is null
+      and ((user_id = any(gone) and kind in ('spot', 'changed'))
+           or (user_id = any(users_of(up)) and kind in ('removed', 'changed')));
+    perform notify_users(gone, 'removed', about, new.id, new.league_id, info);
+    perform notify_users(users_of(up), 'spot', about, new.id, new.league_id, info);
+    if (old.start_at, old.place) is distinct from (new.start_at, new.place) then
+      perform notify_users(
+        users_of(array(select x from unnest(still) x where x = any(was) and x <> all(up))),
+        'changed', about, new.id, new.league_id,
+        info || jsonb_build_object('time', old.start_at is distinct from new.start_at));
+    end if;
+  elsif old.status = 'planned' and new.status = 'cancelled' then
+    delete from notifications where ref = about and read_at is null
+      and kind in ('new_session', 'spot', 'changed');
+    perform notify_users(users_of(old.player_ids || old.wait_ids),
+      'cancelled', about, new.id, new.league_id, info);
+  elsif old.status = 'live' and new.status = 'finished' then
+    perform notify_users(users_of(new.player_ids), 'finished', about, new.id, new.league_id, info);
+  end if;
+  return null;
+exception when others then
+  raise warning 'notify_event %: %', new.id, sqlerrm;
+  return null;
+end; $$;
+drop trigger if exists notify_event on public.events;
+create trigger notify_event
+  after insert or update of status, player_ids, wait_ids, start_at, place on public.events
+  for each row execute procedure public.notify_event();
+
+-- Permintaan masuk club, dan jawabannya.
+create or replace function public.notify_member()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  r league_users := coalesce(new, old);
+  about text := r.league_id || ':' || r.user_id;
+  club text := (select name from leagues where id = r.league_id);
+begin
+  if current_setting('sicopa.merge', true) = 'on' then return null; end if;
+  if tg_op = 'INSERT' and r.status = 'pending' then
+    perform notify_users(
+      array(select user_id from league_users
+            where league_id = r.league_id and status = 'member' and role in ('owner', 'admin')),
+      'join_request', about, null, r.league_id,
+      jsonb_build_object('club', club, 'who', (select name from profiles where id = r.user_id)));
+    return null;
+  end if;
+  -- Dijawab satu admin: tidak perlu lagi dilihat admin lain.
+  delete from notifications where ref = about and kind = 'join_request' and read_at is null;
+  if tg_op <> 'DELETE' and r.status = 'member' and r.role <> 'owner'
+     and (tg_op = 'INSERT' or old.status <> 'member') then
+    perform notify_users(array[r.user_id], 'accepted', r.league_id::text, null, r.league_id,
+      jsonb_build_object('club', club));
+  end if;
+  return null;
+exception when others then
+  raise warning 'notify_member %: %', about, sqlerrm;
+  return null;
+end; $$;
+drop trigger if exists notify_member on public.league_users;
+create trigger notify_member after insert or delete or update of status on public.league_users
+  for each row execute procedure public.notify_member();
+
+create or replace function public.notify_claim()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.for_user is null then return null; end if;
+  if new.closed_at is not null then
+    delete from notifications where ref = new.id::text and kind = 'claim' and read_at is null;
+  elsif tg_op = 'INSERT' then
+    perform notify_users(array[new.for_user], 'claim', new.id::text, null, new.league_id,
+      jsonb_build_object('club', (select name from leagues where id = new.league_id),
+                         'guest', (select display_name from players where id = new.player_id)));
+  end if;
+  return null;
+exception when others then
+  raise warning 'notify_claim %: %', new.id, sqlerrm;
+  return null;
+end; $$;
+drop trigger if exists notify_claim on public.guest_claims;
+create trigger notify_claim after insert or update of closed_at on public.guest_claims
+  for each row execute procedure public.notify_claim();
+
+create or replace function public.notify_move()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform notify_users(users_of(array[new.player_id]), 'moved', new.league_id || ':' || new.stage,
+    null, new.league_id,
+    jsonb_build_object('club', (select name from leagues where id = new.league_id),
+                       'direction', new.direction, 'to', new.to_name));
+  return null;
+exception when others then
+  raise warning 'notify_move %: %', new.id, sqlerrm;
+  return null;
+end; $$;
+drop trigger if exists notify_move on public.league_moves;
+create trigger notify_move after insert on public.league_moves
+  for each row execute procedure public.notify_move();
+
+create or replace function public.read_notifications(ids uuid[])
+returns void language sql security definer set search_path = public as $$
+  update notifications set read_at = now()
+  where id = any(ids) and user_id = auth.uid() and read_at is null;
+$$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['notify_users(uuid[],text,text,uuid,uuid,jsonb)', 'users_of(uuid[])',
+                           'notify_event()', 'notify_member()', 'notify_claim()', 'notify_move()'] loop
+    execute format('revoke execute on function public.%s from public, anon, authenticated', f);
+  end loop;
+  revoke execute on function public.read_notifications(uuid[]) from public, anon;
+  grant execute on function public.read_notifications(uuid[]) to authenticated;
+end $$;
