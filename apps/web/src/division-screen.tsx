@@ -10,6 +10,8 @@ import {
   sessionLabel,
 } from "./league-view";
 import { MoveList } from "./move-list";
+import { ShareButton } from "./share";
+import { movesCard } from "./share-data";
 import { midway } from "./replace";
 import type { View } from "./routes";
 import { SessionsCard } from "./session-list";
@@ -200,7 +202,13 @@ export function DivisionScreen({
           <div className="space-y-4">
             {history.map((h) => (
               <section key={h.stage}>
-                <h4 className="mb-1 font-display font-bold">Matchday {h.stage}</h4>
+                <div className="mb-1 flex items-center justify-between gap-3">
+                  <h4 className="font-display font-bold">Matchday {h.stage}</h4>
+                  <ShareButton
+                    cards={[movesCard(league.name, h.stage, h.moves, names ?? {})]}
+                    url={`/club/${leagueId}?tab=divisions`}
+                  />
+                </div>
                 <MoveList
                   moves={h.moves}
                   league={league}

@@ -1,5 +1,5 @@
 /** Layar satu sesi: ronde, skor, klasemen, dan statusnya. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Match, Round } from "@pedal/engine";
 import { useAuth } from "./auth";
 import { playerLink } from "./standings-table";
@@ -47,14 +47,14 @@ import {
   type Session,
   type SessionConfig,
 } from "./session";
-import { buildShareRows, ShareButton } from "./share";
+import { ShareButton } from "./share";
+import { sessionCards } from "./share-data";
 import { divisionTable } from "./league-view";
 import { MatchdayMoves, SessionPodium } from "./session-podium";
 import {
   myResult,
   sessionResult,
   type RankMode,
-  type ResultRow,
   type SortBy,
 } from "./session-result";
 import {
@@ -66,6 +66,7 @@ import {
   Legend,
   Modal,
   NotesHtml,
+  primaryBtn,
   RichText,
   StatusBadge,
 } from "./ui";
@@ -601,6 +602,26 @@ function SessionInner({
               const id = event.playerIds[event.players.indexOf(name)];
               return id ? () => onOpenPlayer(id) : undefined;
             }}
+            action={
+              // Setelah selesai tombolnya ada di hasil paling atas.
+              !finished && (
+                <ShareButton
+                  cards={sessionCards({
+                    event,
+                    club: leagueQ.data?.name ?? null,
+                    rows: sessionResult(session, {
+                      sortBy: event.standingsSort,
+                      rankMode: event.tiebreak,
+                      compensate: event.compensate,
+                    }),
+                    me: null,
+                    avatars: {},
+                  })}
+                  url={`/session/${event.id}`}
+                  photo={event.photoUrl}
+                />
+              )
+            }
           />
         </div>
         <div className={finished || mobileTab === "rounds" ? "" : "hidden lg:block"}>
@@ -686,7 +707,14 @@ function SessionResult({
         me={me}
         avatars={avatars}
         rise={rise}
-        action={<ShareButton title={event.name} rows={shareRowsOf(rows)} label="Share" />}
+        action={
+          <ShareButton
+            cards={sessionCards({ event, club: league?.name ?? null, rows, me, avatars })}
+            url={`/session/${event.id}`}
+            photo={event.photoUrl}
+            className={primaryBtn}
+          />
+        }
       />
       {event.locked ? (
         <MatchdayMoves
@@ -720,17 +748,6 @@ function expectedMoves(league: League, event: DbEvent, nameOf: (id: string) => s
     down: t.undecidedDown ? open(t.down) : names.slice(names.length - t.down),
   };
 }
-
-const shareRowsOf = (rows: ResultRow[]) =>
-  buildShareRows(
-    rows.map((r) => ({
-      ...r,
-      playerId: r.name,
-      gamesDiff: r.diff,
-      compensation: r.plusM,
-      adjustedPoints: r.points,
-    }))
-  );
 
 /** Nama, jadwal, foto, dan catatan; format & aturan skor tidak bisa diubah. */
 function EditDetails({
@@ -1321,6 +1338,7 @@ function Leaderboard({
   rankMode,
   compensate = true,
   onOpen,
+  action,
 }: {
   session: Session;
   sortBy: SortBy;
@@ -1329,10 +1347,11 @@ function Leaderboard({
   compensate?: boolean;
   /** Pembuka halaman pemain; undefined = sesi lama tanpa ID. */
   onOpen: (name: string) => (() => void) | undefined;
+  action?: ReactNode;
 }) {
   if (isTeamFormat(session.config.format)) {
     return (
-      <TeamLeaderboard session={session} sortBy={sortBy} rankMode={rankMode} />
+      <TeamLeaderboard session={session} sortBy={sortBy} rankMode={rankMode} action={action} />
     );
   }
   const left = (p: string) => !session.active.includes(p);
@@ -1340,13 +1359,7 @@ function Leaderboard({
   return (
     <Card
       title="Ranking"
-      action={
-        <ShareButton
-          title={session.config.name}
-          rows={shareRowsOf(rows)}
-          label="Share"
-        />
-      }
+      action={action}
     >
       {(
         <div className="overflow-x-auto">
@@ -1440,14 +1453,16 @@ function TeamLeaderboard({
   session,
   sortBy,
   rankMode,
+  action,
 }: {
   session: Session;
   sortBy: SortBy;
   rankMode: RankMode;
+  action?: ReactNode;
 }) {
   const rows = sessionResult(session, { sortBy, rankMode, compensate: false });
   return (
-    <Card title="Team ranking">
+    <Card title="Team ranking" action={action}>
       {(
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

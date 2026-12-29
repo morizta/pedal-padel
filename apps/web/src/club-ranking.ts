@@ -1,5 +1,4 @@
 /** Ranking club: angkanya dari database (club_ranking), pengelompokannya di sini. */
-import type { ShareRow } from "./share";
 
 export interface ClubRank {
   divisionId: string | null;
@@ -50,14 +49,6 @@ export function clubPlace(
 
 /** Positif = naik. */
 export const movement = (r: ClubRank) => (r.prevRank === null ? 0 : r.prevRank - r.rank);
-
-/** Baris gambar berbagi; yang belum main tidak punya posisi. */
-export const shareRows = (rows: readonly ClubRank[]): ShareRow[] =>
-  rows
-    .filter((r) => r.played > 0)
-    .map(({ rank, name, wins, losses, ties, diff, points }) => ({
-      rank, name, wins, losses, ties, diff, points, plusM: 0,
-    }));
 
 /** Anggota divisi yang belum main ikut tampil dengan nilai 0. */
 export const playedAny = (rows: readonly ClubRank[]) => rows.some((r) => r.played > 0);

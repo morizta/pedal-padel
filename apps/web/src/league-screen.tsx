@@ -16,6 +16,8 @@ import { MatchdayPanel, matchdayStatus } from "./divisions";
 import { groupMoves, sessionLabel } from "./league-view";
 import { Chip } from "./match-fields";
 import { MoveList } from "./move-list";
+import { ShareButton } from "./share";
+import { movesCard } from "./share-data";
 import { PeoplePanel } from "./people-panel";
 import { leagueTab, leagueTabs, type LeagueTab, type View } from "./routes";
 import { SessionsCard } from "./session-list";
@@ -145,7 +147,15 @@ export function LeagueScreen({
           </Card>
         )}
         {tab === "divisions" && last && (
-          <Card title={`Last promotion: Matchday ${last.stage}`}>
+          <Card
+            title={`Last promotion: Matchday ${last.stage}`}
+            action={
+              <ShareButton
+                cards={[movesCard(league.name, last.stage, last.moves, names)]}
+                url={`/club/${leagueId}?tab=divisions`}
+              />
+            }
+          >
             <MoveList moves={last.moves} league={league} names={names} />
           </Card>
         )}

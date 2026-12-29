@@ -471,10 +471,16 @@ export function avatarColor(name: string): string {
   return AVATAR_COLORS[h % AVATAR_COLORS.length]!;
 }
 
+/** Huruf dan angka saja; per karakter utuh supaya emoji tidak terbelah. */
 export function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/);
+  const words = name
+    .split(/\s+/)
+    .map((w) => [...w.replace(/[^\p{L}\p{N}\p{M}]/gu, "")])
+    .filter((w) => w.length);
   const s =
-    parts.length > 1 ? (parts[0]![0] ?? "") + (parts[1]![0] ?? "") : name.slice(0, 2);
+    words.length > 1
+      ? words[0]![0]! + words[1]![0]!
+      : words[0]?.slice(0, 2).join("") ?? [...name.trim()][0] ?? "?";
   return s.toUpperCase();
 }
 

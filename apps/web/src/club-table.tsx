@@ -1,13 +1,14 @@
 /** Ranking satu club: bulan ini atau sepanjang waktu, dan posisiku. */
 import { useState } from "react";
-import { monthStart, movement, clubPlace, playedAny, rankGroups, shareRows, type ClubRank } from "./club-ranking";
-import { clubRanking } from "./db";
+import { monthStart, movement, clubPlace, playedAny, rankGroups, type ClubRank } from "./club-ranking";
+import { avatarsOf, clubRanking } from "./db";
 import { LoadError } from "./league-screen";
 import { Chip } from "./match-fields";
 import { ShareButton } from "./share";
+import { clubCard } from "./share-data";
 import { zeroStanding } from "./standings";
 import { StandingsTable } from "./standings-table";
-import { Card, Legend } from "./ui";
+import { Card, fmtDate, Legend } from "./ui";
 import { useAsync } from "./useAsync";
 
 const standing = (r: ClubRank) => ({
@@ -32,6 +33,8 @@ export function ClubRanking({
 }) {
   const monthQ = useAsync(() => clubRanking(club.id, monthStart()), [club.id]);
   const allQ = useAsync(() => clubRanking(club.id), [club.id]);
+  const ids = (allQ.data ?? []).filter((r) => r.played > 0).map((r) => r.id);
+  const facesQ = useAsync(() => (ids.length ? avatarsOf(ids) : Promise.resolve(null)), [ids.join()]);
   const [picked, setPicked] = useState<"month" | "all" | null>(null);
   const error = monthQ.error ?? allQ.error;
   if (error)
@@ -81,9 +84,15 @@ export function ClubRanking({
             action={
               playedAny(g.rows) && (
                 <ShareButton
-                  title={g.name ? `${club.name}, ${g.name}` : club.name}
-                  rows={shareRows(g.rows)}
-                  label="Share"
+                  cards={[
+                    clubCard(
+                      club.name,
+                      [...(g.name ? [g.name] : []), period === "month" ? "This month" : "All time", fmtDate(Date.now())],
+                      g.rows,
+                      facesQ.data ?? {}
+                    ),
+                  ]}
+                  url={`/club/${club.id}?tab=ranking`}
                 />
               )
             }

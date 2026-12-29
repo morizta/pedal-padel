@@ -3,8 +3,7 @@ import ts from "typescript";
 import { expect, it } from "vitest";
 
 const OLD = /\b(leagues?|liga|tournaments?|standings|leaderboards?|rankings|elo(?!-))\b/i;
-// Medali 🥇🥈🥉 di gambar berbagi memang bagian desainnya.
-const EMOJI = /(?![🥇🥈🥉])[\p{Emoji_Presentation}\u{2139}\u{270F}\u{2B50}]|\p{Extended_Pictographic}\u{FE0F}/u;
+const EMOJI = /[\p{Emoji_Presentation}\u{2139}\u{270F}\u{2B50}]|\p{Extended_Pictographic}\u{FE0F}/u;
 const raw = (files: Record<string, unknown>) => files as Record<string, string>;
 const code = raw(import.meta.glob("./*.{ts,tsx}", { query: "?raw", import: "default", eager: true }));
 const other = raw(

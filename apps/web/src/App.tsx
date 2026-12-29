@@ -18,6 +18,8 @@ import { DivisionScreen } from "./division-screen";
 import { LoadError, LeagueScreen } from "./league-screen";
 import { LeagueSettingsScreen } from "./league-settings";
 import { SessionScreen } from "./session-screen";
+import { ShareButton } from "./share";
+import { globalCard } from "./share-data";
 import {
   Card,
   errMsg,
@@ -1509,6 +1511,11 @@ function LeaderboardScreen({
           <p className="mt-1 max-w-xl text-sm text-on-surface-variant">
             Rating from every session. Everyone starts at 1000.
           </p>
+          {rows.length > 0 && (
+            <div className="mt-3">
+              <ShareButton cards={[globalCard(rows, avatars)]} url="/ranking" />
+            </div>
+          )}
         </div>
         <div className="relative md:w-72">
           <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-outline">
