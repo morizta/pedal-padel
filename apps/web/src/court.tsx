@@ -123,6 +123,7 @@ export function SessionCard({
   const courts = courtSlots(e);
   return (
     <button
+      data-session={e.id}
       onClick={onOpen}
       className="grid w-full grid-cols-[6rem_1fr] items-center gap-3 rounded-2xl bg-surface-container-lowest p-2.5 text-left shadow-sm transition hover:shadow-md active:scale-[.99]"
     >

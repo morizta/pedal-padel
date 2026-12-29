@@ -67,6 +67,14 @@ import { ReplacePlayer, type Swap } from "./replace-player";
 import { resultText, subsOf } from "./replace";
 import { useAsync } from "./useAsync";
 
+/** Kepala navy sudah ada saat memuat, supaya kartu sesi punya tujuan membesar. */
+const LoadingSession = () => (
+  <div role="status" aria-label="Loading session" className="space-y-5">
+    <div className="vt-session h-36 rounded-2xl bg-navy" />
+    <div className="h-64 animate-pulse rounded-2xl bg-surface-container" />
+  </div>
+);
+
 export function SessionScreen({
   eventId,
   onExit,
@@ -102,7 +110,7 @@ export function SessionScreen({
   }, [eventId]);
   const ev = eventQ.data?.ev;
   if (eventQ.loading)
-    return <p className="text-on-surface-variant">Loading session…</p>;
+    return <LoadingSession />;
   if (eventQ.error)
     return (
       <div role="alert" className="space-y-3">
@@ -445,7 +453,7 @@ function SessionInner({
   // Jadwal dibuat perangkat pengelola; penonton jangan melihat acakan sendiri.
   const notReady = !canEdit && event.rounds.length === 0;
   if (notReady && leagueQ.loading)
-    return <p className="text-on-surface-variant">Loading session…</p>;
+    return <LoadingSession />;
 
   return (
     <div className="space-y-5">
@@ -748,7 +756,7 @@ function MetaBar({
     `${config.courts} courts`,
   ];
   return (
-    <section className="relative overflow-hidden rounded-2xl bg-navy px-5 py-4 text-white">
+    <section className="vt-session relative overflow-hidden rounded-2xl bg-navy px-5 py-4 text-white">
       <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-primary-fixed/10 blur-3xl" />
       <div className="relative flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">

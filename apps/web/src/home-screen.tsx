@@ -154,7 +154,7 @@ function NextSession({
   onOpen: () => void;
 }) {
   return (
-    <div className="rounded-3xl bg-navy p-2 text-white">
+    <div data-session={e.id} className="rounded-3xl bg-navy p-2 text-white">
       <div className="px-2.5 pb-3 pt-2">
         <h2 className="break-words font-display text-lg font-bold">{e.name}</h2>
         <p className="text-sm text-white/75">

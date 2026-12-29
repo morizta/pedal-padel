@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { SessionKind } from "./league-view";
 
 const KINDS: SessionKind[] = ["matchday", "division", "mixed"];
@@ -182,6 +183,24 @@ export function pathToView(pathname: string, search: string): View {
 
 const here = () => window.location.pathname + window.location.search;
 
+/** Ganti halaman dengan halus; tanpa dukungan browser atau gerak dikurangi: langsung. */
+export function withTransition(update: () => void) {
+  const start = (
+    document as { startViewTransition?: (f: () => void) => unknown }
+  ).startViewTransition?.bind(document);
+  if (start && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+    start(() => flushSync(update));
+  else update();
+}
+
+/** Kartu sesi yang ditekan membesar menjadi kepala halaman sesi (lihat .vt-session). */
+function markCard(v: View) {
+  if (v.t !== "session") return;
+  document
+    .querySelector(`[data-session="${CSS.escape(v.id)}"]`)
+    ?.classList.add("vt-session");
+}
+
 /** true = boleh pindah halaman. */
 type LeaveGuard = () => Promise<boolean>;
 const guards = new Set<LeaveGuard>();
@@ -226,9 +245,16 @@ export function useRoutedView() {
 
   const go = useCallback(async (v: View, { replace = false }: GoOptions = {}) => {
     if (guards.size && !(await mayLeave())) return;
-    setView(v);
-    shown.current = viewToPath(v);
     const path = viewToPath(v);
+    if (replace) setView(v);
+    else {
+      markCard(v);
+      withTransition(() => {
+        setView(v);
+        window.scrollTo(0, 0);
+      });
+    }
+    shown.current = path;
     if (path === here()) return;
     // Entri pengganti mewarisi tanda entri yang digantikan.
     if (replace) window.history.replaceState(window.history.state, "", path);
@@ -257,7 +283,7 @@ export function useRoutedView() {
       shown.current = viewToPath(v);
       if (shown.current !== here()) // link lama di riwayat
         window.history.replaceState(window.history.state, "", shown.current);
-      setView(v);
+      withTransition(() => setView(v));
     };
     window.addEventListener("popstate", onPop);
     // Normalkan URL awal agar cocok dengan view awal (mis. path tak dikenal → "/").

@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { addLeaveGuard, leagueTab, mayLeave, pathToView, viewToPath, type View } from "./routes";
+import { expect, it, vi } from "vitest";
+import { addLeaveGuard, leagueTab, mayLeave, pathToView, viewToPath, withTransition, type View } from "./routes";
 
 const open = (url: string) => {
   const u = new URL(url, "http://x");
@@ -82,4 +82,22 @@ it("mayLeave: semua penjaga ditunggu; satu menolak = tetap; ketukan ganda diabai
   expect(await mayLeave()).toBe(false);
   off();
   expect(await mayLeave()).toBe(true);
+});
+
+it("withTransition: dipakai bila ada dan gerak tidak dikurangi", () => {
+  const start = vi.fn((f: () => void) => f());
+  const update = vi.fn();
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  vi.stubGlobal("document", {});
+  withTransition(update); // browser tanpa dukungan
+  expect(update).toHaveBeenCalledTimes(1);
+
+  vi.stubGlobal("document", { startViewTransition: start });
+  withTransition(update);
+  expect([start.mock.calls.length, update.mock.calls.length]).toEqual([1, 2]);
+
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  withTransition(update);
+  expect([start.mock.calls.length, update.mock.calls.length]).toEqual([1, 3]);
+  vi.unstubAllGlobals();
 });

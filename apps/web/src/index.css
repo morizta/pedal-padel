@@ -205,3 +205,16 @@ body {
     animation: none;
   }
 }
+
+/* Perpindahan halaman (lihat withTransition di routes.ts). */
+.vt-session {
+  view-transition-name: session;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.18s;
+}
+::view-transition-group(session) {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
