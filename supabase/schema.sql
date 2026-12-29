@@ -2167,3 +2167,43 @@ revoke execute on function public.reset_club_code(uuid) from public, anon;
 revoke execute on function public.join_with_code(text) from public, anon;
 grant execute on function public.reset_club_code(uuid) to authenticated;
 grant execute on function public.club_invite(text) to anon, authenticated;
+
+-- Jumlah poin semua match club sejak `since` (null = semuanya). Club berdivisi:
+-- satu urutan per divisi sekarang. Tamu ikut. prev_rank = urutan sebelum sesi
+-- terakhir. Aturannya sama dengan computeStandings tanpa kompensasi di engine.
+create or replace function public.club_ranking(lid uuid, since timestamptz default null)
+returns table (division_id uuid, rank int, prev_rank int, player_id uuid, name text,
+               points float8, diff float8, played int, wins int, losses int, ties int)
+language sql stable set search_path = public as $$
+  with r as (
+    select m.*, e.created_at as at
+    from match_results m join events e on e.id = m.event_id
+    where e.league_id = lid and (since is null or e.created_at >= since)),
+  latest as (select event_id from r order by at desc, event_id desc limit 1),
+  side as ( -- satu baris per pemain per match: f = poinnya, a = poin lawan
+    select x.pid, x.f, x.a, r.event_id = (select event_id from latest) as is_last
+    from r cross join lateral (values (r.a1, r.score_a, r.score_b), (r.a2, r.score_a, r.score_b),
+                                      (r.b1, r.score_b, r.score_a), (r.b2, r.score_b, r.score_a)) x(pid, f, a)
+    where x.pid is not null),
+  roster as (
+    select lm.player_id as pid, lm.division_id as did from league_members lm
+    where lm.league_id = lid and lm.division_id is not null),
+  s as (
+    select pid, ro.did,
+      coalesce(sum(f), 0) as p, coalesce(sum(f - a), 0) as d, count(f) as n,
+      count(*) filter (where f > a) as w, count(*) filter (where f < a) as l,
+      count(*) filter (where f = a) as t,
+      sum(f) filter (where not is_last) as p0, sum(f - a) filter (where not is_last) as d0,
+      count(*) filter (where f > a and not is_last) as w0
+    from (select pid from side union select pid from roster) who
+    left join side using (pid) left join roster ro using (pid)
+    group by pid, ro.did)
+  select s.did,
+    (rank() over (partition by s.did order by s.p desc, s.d desc, s.w desc))::int,
+    case when s.p0 is not null then
+      (rank() over (partition by s.did, s.p0 is null order by s.p0 desc, s.d0 desc, s.w0 desc))::int end,
+    pl.id, pl.display_name, s.p::float8, s.d::float8, s.n::int, s.w::int, s.l::int, s.t::int
+  from s join players pl on pl.id = s.pid
+  order by 1, 2, 5, 4;
+$$;
+grant execute on function public.club_ranking(uuid, timestamptz) to anon, authenticated;
