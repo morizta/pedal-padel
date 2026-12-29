@@ -78,6 +78,7 @@ Semuanya dibuat di HP, tanpa server. Aturan yang perlu dijaga:
 - `navigator.share()` dipanggil langsung di dalam ketukan. Karena itu gambar dibuat saat lembar terbuka dan setiap pilihan berubah, dan tombolnya nonaktif sampai gambar untuk pilihan yang sedang tampil siap.
 - Foto profil diubah ke data URL lebih dulu. Yang gagal dimuat menjadi inisial, jadi satu foto rusak tidak menggagalkan gambarnya.
 - Foto latar digambar langsung ke canvas, bukan lewat `html-to-image`: di HP, foto besar sering hilang di sana.
+- Link Google Fonts di `index.html` wajib `crossorigin="anonymous"`. Tanpa itu PNG memakai font pengganti, tetapi hanya di hasil build, tidak di server dev.
 - Gaya kartu ditulis inline dengan warna tetap, dan ikonnya SVG, bukan font ikon.
 
 ## Database (Supabase)

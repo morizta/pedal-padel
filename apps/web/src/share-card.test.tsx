@@ -2,7 +2,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ShareCardView, visibleRows } from "./share-card";
 import type { CardRow, ShareCard } from "./share-data";
+import { waitForImages } from "./share-image";
 import { initialsOf } from "./ui";
+import index from "../index.html?raw";
 
 const row = (rank: number, name = `Player ${rank}`, photo?: string): CardRow => ({
   key: `${rank}-${name}`, rank, name, photo, value: `${100 - rank} pts`, note: "2-1-0",
@@ -49,4 +51,23 @@ it("inisial aman untuk emoji, satu huruf, dan pasangan", () => {
   expect(initialsOf("A")).toBe("A");
   expect(initialsOf("🔥")).toBe("🔥");
   expect(initialsOf("Andi")).toBe("AN");
+});
+
+it("hasil saya: nama pasangan yang panjang tidak memotong angka", () => {
+  const h = html({ kind: "me", title: "T", lines: [], name: "Budi", rank: 2, of: 8, points: 158, record: "12-10-2", partner: "Muhammad Alexander Wirasatya Kusumawardhana" });
+  const box = (label: string) => h.match(new RegExp(`<div style="([^"]*)"><div[^>]*>${label}<`))![1];
+  expect(box("Points")).toContain("flex:none");
+  expect(box("W-L-T")).toContain("flex:none");
+  expect(box("Best partner")).not.toContain("flex:none");
+});
+
+it("gambar yang sudah gagal dimuat tidak ditunggu selamanya", async () => {
+  const img = { complete: true, naturalWidth: 0, decode: () => Promise.reject(new Error()) };
+  await waitForImages({ querySelectorAll: () => [img] } as unknown as HTMLElement);
+}, 500);
+
+it("font situs boleh dibaca html-to-image, supaya PNG memakai font yang sama", () => {
+  const links = index.match(/<link[^>]*fonts\.googleapis\.com\/css2[^>]*>/g)!;
+  expect(links.length).toBeGreaterThan(0);
+  for (const l of links) expect(l).toContain('crossorigin="anonymous"');
 });

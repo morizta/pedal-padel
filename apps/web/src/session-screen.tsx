@@ -49,7 +49,7 @@ import {
 } from "./session";
 import { ShareButton } from "./share";
 import { sessionCards } from "./share-data";
-import { divisionTable } from "./league-view";
+import { expectedMoves } from "./league-view";
 import { MatchdayMoves, SessionPodium } from "./session-podium";
 import {
   myResult,
@@ -736,17 +736,6 @@ function confirmedMoves(moves: readonly LeagueMove[], event: DbEvent) {
       .filter((m) => m.stage === event.stage && m.fromId === event.divisionId && m.direction === d)
       .map((m) => m.playerName);
   return { up: who("up"), down: who("down") };
-}
-
-function expectedMoves(league: League, event: DbEvent, nameOf: (id: string) => string) {
-  const t = divisionTable(league, [event], event.divisionId!);
-  if (!t) return { up: [], down: [] };
-  const names = t.standings.map((s) => nameOf(s.playerId));
-  const open = (n: number) => `${n} ${n === 1 ? "player" : "players"}, admin decides`;
-  return {
-    up: t.undecidedUp ? open(t.up) : names.slice(0, t.up),
-    down: t.undecidedDown ? open(t.down) : names.slice(names.length - t.down),
-  };
 }
 
 /** Nama, jadwal, foto, dan catatan; format & aturan skor tidak bisa diubah. */

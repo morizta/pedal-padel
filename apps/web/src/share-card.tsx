@@ -189,7 +189,7 @@ function Me({ card, story }: { card: Extract<ShareCard, { kind: "me" }>; story: 
       </div>
       <div style={{ display: "flex", gap: 48, marginTop: 48 }}>
         {stats.map(([label, value]) => (
-          <div key={label} style={{ minWidth: 0 }}>
+          <div key={label} style={label === "Best partner" ? { minWidth: 0 } : { flex: "none" }}>
             <div style={{ fontSize: 28, color: DIM }}>{label}</div>
             <div style={{ ...oneLine, fontFamily: DISPLAY, fontWeight: 700, fontSize: fit(value, 52, 460), lineHeight: 1.3 }}>
               {value}

@@ -15,9 +15,13 @@ import { zeroStanding } from "./standings";
 /* Urutan klasemen: by poin (default) atau by jumlah menang. */
 export type SortBy = "points" | "wins";
 
+/** Yang belum main tidak boleh mengambil nomor dari yang sudah main. */
+const unplayedLast = (a: { played: number }, b: { played: number }) =>
+  +!a.played - +!b.played;
+
 function sortStandings(by: SortBy) {
   return (a: Standing, b: Standing): number =>
-    compareStandings(by)(a, b) || a.playerId.localeCompare(b.playerId);
+    unplayedLast(a, b) || compareStandings(by)(a, b) || a.playerId.localeCompare(b.playerId);
 }
 
 /* Aturan tie-break (cara menomori peringkat saat statistik sama) — FR-LB-7. */
@@ -34,7 +38,8 @@ function teamTieKey(s: TeamStanding): string {
 /** Urutan klasemen TIM: by poin atau by menang. */
 function sortTeamStandings(by: SortBy) {
   return (a: TeamStanding, b: TeamStanding): number =>
-    by === "wins"
+    unplayedLast(a, b) ||
+    (by === "wins"
       ? b.wins - a.wins ||
         b.wins - b.losses - (a.wins - a.losses) ||
         b.points - a.points ||
@@ -42,7 +47,7 @@ function sortTeamStandings(by: SortBy) {
       : b.points - a.points ||
         b.gamesDiff - a.gamesDiff ||
         b.wins - a.wins ||
-        teamKey(a.team).localeCompare(teamKey(b.team));
+        teamKey(a.team).localeCompare(teamKey(b.team)));
 }
 
 /** Nomor peringkat per baris sesuai mode. rows sudah terurut. */
@@ -154,7 +159,9 @@ export function sessionResult(
 /** Yang bermain saja, posisi 1 sampai 3. Kosong bila belum ada skor atau semuanya seri. */
 export function podium(rows: ResultRow[]): ResultRow[] {
   const played = rows.filter((r) => r.played > 0);
-  if (played.every((r) => r.rank === 1)) return [];
+  // Bukan dari nomornya: aturan "unique" menomori seri 1, 2, 3 menurut abjad.
+  const stats = (r: ResultRow) => [r.points, r.wins, r.losses, r.ties, r.diff].join();
+  if (played.every((r) => stats(r) === stats(played[0]!))) return [];
   return played.filter((r) => r.rank <= 3);
 }
 

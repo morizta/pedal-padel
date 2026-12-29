@@ -73,6 +73,22 @@ export function divisionTable(
   };
 }
 
+/** Siapa yang ada di posisi naik/turun; teks = admin yang memilih. Kosong bila pemainnya kurang. */
+export function expectedMoves(
+  league: League,
+  event: DbEvent,
+  nameOf: (id: string) => string
+): { up: string[] | string; down: string[] | string } {
+  const t = event.divisionId && divisionTable(league, [event], event.divisionId);
+  if (!t || t.up + t.down > t.standings.length) return { up: [], down: [] };
+  const names = t.standings.map((s) => nameOf(s.playerId));
+  const open = (n: number) => `${n} ${n === 1 ? "player" : "players"}, admin decides`;
+  return {
+    up: t.undecidedUp ? open(t.up) : names.slice(0, t.up),
+    down: t.undecidedDown ? open(t.down) : names.slice(names.length - t.down),
+  };
+}
+
 /** Poin mentah dari semua sesi divisi itu, termasuk pemain yang sudah pindah. */
 export function divisionPoints(
   events: readonly DbEvent[],

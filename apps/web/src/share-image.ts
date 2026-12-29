@@ -46,11 +46,11 @@ function readFile(file: Blob): Promise<string> {
 }
 
 /** Pastikan semua <img> di node sudah ter-load/decode sebelum di-capture. */
-async function waitForImages(node: HTMLElement): Promise<void> {
+export async function waitForImages(node: HTMLElement): Promise<void> {
   const imgs = Array.from(node.querySelectorAll("img"));
   await Promise.all(
     imgs.map((img) =>
-      img.complete && img.naturalWidth > 0
+      img.complete // juga yang sudah gagal: onerror-nya tidak akan datang lagi
         ? img.decode().catch(() => undefined)
         : new Promise<void>((res) => {
             img.onload = () => res();

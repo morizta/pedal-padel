@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DbEvent, League, LeagueMove } from "./db";
-import { divisionPoints, divisionTable, groupMoves, sessionKind, sessionLabel } from "./league-view";
+import { divisionPoints, divisionTable, expectedMoves, groupMoves, sessionKind, sessionLabel } from "./league-view";
 
 const league = {
   currentStage: 2,
@@ -52,6 +52,19 @@ describe("divisionTable", () => {
   });
   it("belum pernah Matchday → null", () =>
     expect(divisionTable(league, [ev("U", null), ev("M", 2)], "U")).toBeNull());
+});
+
+describe("expectedMoves", () => {
+  const nameOf = (id: string) => id.toUpperCase();
+  it("menyebut nama, atau jumlahnya bila admin yang memilih", () => {
+    expect(expectedMoves(league, ev("U", 2), nameOf)).toEqual({ up: [], down: ["B"] });
+    const tie = ev("U", 2, { scores: { "0-1": { a: 7, b: 7 } } });
+    expect(expectedMoves(league, tie, nameOf)).toEqual({ up: [], down: "1 player, admin decides" });
+  });
+  it("pemain kurang dari yang harus pindah: tidak menyebut siapa pun", () => {
+    const mid = { ...league, divisions: [league.divisions[0]!, { ...league.divisions[1]!, memberIds: ["a", "b", "x"] }, league.divisions[2]!] } as League;
+    expect(expectedMoves(mid, ev("M", 2), nameOf)).toEqual({ up: [], down: [] });
+  });
 });
 
 it("divisionPoints: Matchday + sesi divisi itu saja, poin mentah", () => {

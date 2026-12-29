@@ -64,6 +64,14 @@ describe("sessionResult", () => {
     expect(rows[0]!.players).toEqual(["Andi", "Budi"]);
   });
 
+  it("yang belum main selalu di bawah yang sudah main", () => {
+    const five = session(["Aa", ...four], [m(["Andi", "Budi"], ["Cici", "Dedi"], 24, 0)]);
+    for (const by of ["points", "wins"] as const) {
+      const rows = sessionResult(five, opts("unique", by));
+      expect(rows.at(-1)!.name).toBe("Aa");
+      expect(myResult(rows, five.results, "Dedi")).toMatchObject({ of: 4, row: { rank: 4 } });
+    }
+  });
   it("yang diganti tetap ada bila punya hasil, yang belum main tetap di tabel", () => {
     const s = session([...four, "Eka", "Feri"], one, { active: ["Budi", "Cici", "Dedi", "Feri"] });
     const rows = sessionResult(s, opts());
@@ -76,7 +84,7 @@ describe("podium", () => {
   const rows = (...ranks: [number, number?][]) =>
     ranks.map(([rank, played = 1], i) => ({
       key: `${i}`, name: `P${i}`, players: [`P${i}`], rank, played,
-      wins: 0, losses: 0, ties: 0, diff: 0, plusM: 0, points: 0,
+      wins: 0, losses: 0, ties: 0, diff: 0, plusM: 0, points: 50 - rank,
     }));
   const names = (...r: [number, number?][]) => podium(rows(...r)).map((x) => x.rank);
 
@@ -84,6 +92,10 @@ describe("podium", () => {
     expect(names([1], [2])).toEqual([1, 2]);
     expect(names([1], [1], [3], [4])).toEqual([1, 1, 3]);
     expect(names([1], [2], [2], [2], [5])).toEqual([1, 2, 2, 2]);
+  });
+  it("semua seri tidak punya juara, juga saat aturan seri memberi nomor berbeda", () => {
+    const level = [m(["Andi", "Budi"], ["Cici", "Dedi"], 12, 12)];
+    expect(podium(sessionResult(session(four, level), opts("unique")))).toEqual([]);
   });
   it("tidak punya juara bila semua seri, belum ada skor, atau belum main", () => {
     expect(names([1], [1], [1], [1])).toEqual([]);
