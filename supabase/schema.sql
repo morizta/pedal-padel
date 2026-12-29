@@ -1123,3 +1123,72 @@ begin
     end;
   end loop;
 end $$;
+
+-- Ranking global: rating dihitung dari match pertama ke terakhir, saat dibaca.
+-- Rumusnya sama dengan packages/engine/src/elo.ts (diuji dengan contoh yang sama).
+-- Tamu ikut dihitung sebagai lawan dan pasangan, tetapi tidak tampil.
+create or replace function public.global_ranking()
+returns table (rank int, total int, player_id uuid, name text, rating float8,
+               matches int, wins int, losses int, ties int)
+language plpgsql stable set search_path = public as $$
+declare
+  -- Satu nomor per pemain, dipakai di semua array.
+  ids uuid[];
+  rt float8[];
+  n int[];
+  w int[];
+  l int[];
+  t int[];
+  m record;
+  p int;
+  gain float8; -- hasil dikurangi perkiraan, dari sisi tim A
+begin
+  select array_agg(q.id) into ids from (
+    select a1 as id from match_results union select a2 from match_results
+    union select b1 from match_results union select b2 from match_results) q
+  where q.id is not null;
+  if ids is null then return; end if;
+  n := array_fill(0, array[cardinality(ids)]);
+  rt := array_fill(1000::float8, array[cardinality(ids)]);
+  w := n; l := n; t := n;
+
+  for m in
+    with k as materialized (select u.id, u.i::int as i from unnest(ids) with ordinality u(id, i))
+    select ka1.i as a1, ka2.i as a2, kb1.i as b1, kb2.i as b2,
+           r.score_a::float8 as sa, r.score_b::float8 as sb
+    from match_results r
+    join events e on e.id = r.event_id
+    left join k ka1 on ka1.id = r.a1
+    left join k ka2 on ka2.id = r.a2
+    left join k kb1 on kb1.id = r.b1
+    left join k kb2 on kb2.id = r.b2
+    order by e.created_at, e.id, r.round, r.court
+  loop
+    gain := m.sa / (m.sa + m.sb) - 1 / (1 + power(10,
+      ((coalesce(rt[m.b1], 1000) + coalesce(rt[m.b2], 1000))
+       - (coalesce(rt[m.a1], 1000) + coalesce(rt[m.a2], 1000))) / 2 / 400));
+    foreach p in array array[m.a1, m.a2] loop
+      continue when p is null;
+      rt[p] := rt[p] + case when n[p] < 20 then 40 else 20 end * gain;
+      n[p] := n[p] + 1;
+      if m.sa > m.sb then w[p] := w[p] + 1;
+      elsif m.sa < m.sb then l[p] := l[p] + 1;
+      else t[p] := t[p] + 1; end if;
+    end loop;
+    foreach p in array array[m.b1, m.b2] loop
+      continue when p is null;
+      rt[p] := rt[p] - case when n[p] < 20 then 40 else 20 end * gain;
+      n[p] := n[p] + 1;
+      if m.sb > m.sa then w[p] := w[p] + 1;
+      elsif m.sb < m.sa then l[p] := l[p] + 1;
+      else t[p] := t[p] + 1; end if;
+    end loop;
+  end loop;
+
+  return query
+    select (row_number() over (order by u.r desc, pl.display_name, pl.id))::int,
+           (count(*) over ())::int, pl.id, pl.display_name, u.r, u.nn, u.ww, u.ll, u.tt
+    from unnest(ids, rt, n, w, l, t) u(id, r, nn, ww, ll, tt)
+    join players pl on pl.id = u.id and pl.user_id is not null
+    order by 1;
+end; $$;
