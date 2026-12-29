@@ -103,7 +103,7 @@ type View =
   | { t: "leagues" }
   | { t: "league"; id: string }
   | { t: "createLeague" }
-  | { t: "create"; leagueId: string | null }
+  | { t: "create"; leagueId: string | null; divisionId?: string }
   | { t: "myEvents" }
   | { t: "myLeagues" }
   | { t: "myMatches" }
@@ -127,7 +127,11 @@ function viewToPath(v: View): string {
     case "createLeague":
       return "/liga/baru";
     case "create":
-      return v.leagueId ? `/main/baru?liga=${v.leagueId}` : "/main/baru";
+      if (!v.leagueId) return "/main/baru";
+      return (
+        `/main/baru?liga=${v.leagueId}` +
+        (v.divisionId ? `&divisi=${v.divisionId}` : "")
+      );
     case "myEvents":
       return "/turnamen-saya";
     case "myLeagues":
@@ -161,8 +165,14 @@ function pathToView(pathname: string, search: string): View {
       if (b === "baru") return { t: "createLeague" };
       return { t: "league", id: b };
     case "main":
-      if (!b || b === "baru")
-        return { t: "create", leagueId: new URLSearchParams(search).get("liga") };
+      if (!b || b === "baru") {
+        const q = new URLSearchParams(search);
+        return {
+          t: "create",
+          leagueId: q.get("liga"),
+          divisionId: q.get("divisi") ?? undefined,
+        };
+      }
       return { t: "session", id: b };
     case "turnamen-saya":
       return { t: "myEvents" };
@@ -277,7 +287,9 @@ export function App() {
       )}
       {view.t === "create" && (
         <CreateScreen
+          key={`${view.leagueId}|${view.divisionId}`}
           leagueId={view.leagueId}
+          divisionId={view.divisionId}
           onCreated={(id) => setView({ t: "session", id })}
           onCancel={() =>
             setView(
@@ -1050,7 +1062,7 @@ function MyEventsScreen({
         </span>
         <StatusBadge event={e} />
       </button>
-      {canDelete && (
+      {canDelete && !e.locked && (
         <button
           onClick={async () => {
             if (
@@ -1513,15 +1525,17 @@ function AdminPanel({
                   {eventStatus(e)}
                 </span>
               </button>
-              <button
-                onClick={() => delEvent(e.id, e.name)}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-outline hover:bg-error-container hover:text-error"
-                title="Delete tournament"
-              >
-                <span className="material-symbols-outlined text-[18px]">
-                  delete
-                </span>
-              </button>
+              {!e.locked && (
+                <button
+                  onClick={() => delEvent(e.id, e.name)}
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-outline hover:bg-error-container hover:text-error"
+                  title="Delete tournament"
+                >
+                  <span className="material-symbols-outlined text-[18px]">
+                    delete
+                  </span>
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -3585,7 +3599,7 @@ function EventList({
               </span>
               <StatusBadge event={e} />
             </button>
-            {(canManage || (meId && e.ownerId === meId)) && (
+            {!e.locked && (canManage || (meId && e.ownerId === meId)) && (
               <button
                 onClick={async () => {
                   if (
@@ -3615,6 +3629,75 @@ function EventList({
 
 /* ---------- Liga: klasemen akumulatif + daftar sesi ---------- */
 
+/** Tabel klasemen liga. `names`: ID → nama bila playerId berisi ID. */
+function StandingsTable({
+  standings,
+  names = {},
+}: {
+  standings: Standing[];
+  names?: Record<string, string>;
+}) {
+  return (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="border-b border-outline-variant/30 text-left font-label-caps text-label-caps text-on-surface-variant">
+          <th className="pb-2 pr-2">#</th>
+          <th className="pb-2">PLAYER</th>
+          <th className="pb-2 text-right">P</th>
+          <th className="pb-2 text-right" title="Wins-Losses-Ties">
+            W-L-T
+          </th>
+          <th className="pb-2 text-right" title="Matches played">
+            PLAYED
+          </th>
+          <th className="pb-2 text-right" title="Point difference">
+            DIFF
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {standings.map((s, i) => (
+          <tr
+            key={s.playerId}
+            className="border-b border-outline-variant/15 last:border-0"
+          >
+            <td className="py-2 pr-2">
+              <span
+                className={`grid h-6 w-6 place-items-center rounded-full font-data-mono text-xs font-bold ${
+                  i === 0
+                    ? "bg-elo-gold/20 text-elo-bronze"
+                    : i === 1
+                      ? "bg-elo-silver/20 text-on-surface-variant"
+                      : i === 2
+                        ? "bg-elo-bronze/15 text-elo-bronze"
+                        : "text-on-surface-variant"
+                }`}
+              >
+                {i + 1}
+              </span>
+            </td>
+            <td className="py-2 font-semibold">
+                  {names[s.playerId] ?? s.playerId}
+                </td>
+            <td className="py-2 text-right font-data-mono font-bold tabular-nums">
+              {s.points}
+            </td>
+            <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
+              {s.wins}-{s.losses}-{s.ties}
+            </td>
+            <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
+              {s.played}
+            </td>
+            <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
+              {s.gamesDiff > 0 ? `+${s.gamesDiff}` : s.gamesDiff}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function LeagueScreen({
   leagueId,
   onNavigate,
@@ -3641,6 +3724,8 @@ function LeagueScreen({
   const EVENT_PREVIEW = 6;
   const shownEvents = showAllEvents ? events : events.slice(0, EVENT_PREVIEW);
   const standings = standingsQ.data?.standings ?? []; // sudah urut by poin
+  const groups = standingsQ.data?.groups; // hanya liga berdivisi
+  const playerNames = standingsQ.data?.names ?? {};
 
   if (leagueQ.loading) return <p className="text-slate-400">Loading…</p>;
   if (!league) return <p>League not found.</p>;
@@ -3799,66 +3884,43 @@ function LeagueScreen({
             ) : undefined
           }
         >
-          {standings.length === 0 ? (
+          {groups ? (
+            <div className="space-y-5">
+              {groups.map((g, i) => (
+                <section key={i}>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <h4 className="min-w-0 truncate font-display font-bold">
+                      {g.name}
+                    </h4>
+                    {g.standings.length > 0 && (
+                      <ShareButton
+                        title={`${league.name} – ${g.name}`}
+                        rows={buildShareRows(
+                          g.standings.map((s) => ({
+                            ...s,
+                            playerId: playerNames[s.playerId] ?? s.playerId,
+                          }))
+                        )}
+                        label="Share"
+                      />
+                    )}
+                  </div>
+                  {g.standings.length ? (
+                    <StandingsTable standings={g.standings} names={playerNames} />
+                  ) : (
+                    <p className="text-sm text-on-surface-variant">
+                      No players yet.
+                    </p>
+                  )}
+                </section>
+              ))}
+            </div>
+          ) : standings.length === 0 ? (
             <p className="rounded-xl bg-surface-container-low px-3 py-6 text-center text-sm text-on-surface-variant">
               No scores yet. Add a session & enter scores to fill the standings.
             </p>
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-outline-variant/30 text-left font-label-caps text-label-caps text-on-surface-variant">
-                  <th className="pb-2 pr-2">#</th>
-                  <th className="pb-2">PLAYER</th>
-                  <th className="pb-2 text-right">P</th>
-                  <th className="pb-2 text-right" title="Wins-Losses-Ties">
-                    W-L-T
-                  </th>
-                  <th className="pb-2 text-right" title="Matches played">
-                    PLAYED
-                  </th>
-                  <th className="pb-2 text-right" title="Point difference">
-                    DIFF
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {standings.map((s, i) => (
-                  <tr
-                    key={s.playerId}
-                    className="border-b border-outline-variant/15 last:border-0"
-                  >
-                    <td className="py-2 pr-2">
-                      <span
-                        className={`grid h-6 w-6 place-items-center rounded-full font-data-mono text-xs font-bold ${
-                          i === 0
-                            ? "bg-elo-gold/20 text-elo-bronze"
-                            : i === 1
-                              ? "bg-elo-silver/20 text-on-surface-variant"
-                              : i === 2
-                                ? "bg-elo-bronze/15 text-elo-bronze"
-                                : "text-on-surface-variant"
-                        }`}
-                      >
-                        {i + 1}
-                      </span>
-                    </td>
-                    <td className="py-2 font-semibold">{s.playerId}</td>
-                    <td className="py-2 text-right font-data-mono font-bold tabular-nums">
-                      {s.points}
-                    </td>
-                    <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
-                      {s.wins}-{s.losses}-{s.ties}
-                    </td>
-                    <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
-                      {s.played}
-                    </td>
-                    <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
-                      {s.gamesDiff > 0 ? `+${s.gamesDiff}` : s.gamesDiff}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <StandingsTable standings={standings} />
           )}
           <Legend
             items={[
@@ -3898,7 +3960,11 @@ function LeagueScreen({
             canManage={isAdmin}
             onOpen={(id) => onNavigate({ t: "session", id })}
             onDelete={async (id) => {
-              await deleteEvent(id);
+              try {
+                await deleteEvent(id);
+              } catch (e) {
+                void alertDialog("Failed: " + errMsg(e), { title: "Failed", tone: "danger" });
+              }
               eventsQ.reload();
               standingsQ.reload();
             }}
@@ -5545,10 +5611,13 @@ function SimulationModal({
 
 function CreateScreen({
   leagueId,
+  divisionId,
   onCreated,
   onCancel,
 }: {
   leagueId: string | null;
+  /** Event divisi: peserta & nama terisi dari divisi pada putaran berjalan. */
+  divisionId?: string;
   onCreated: (eventId: string) => void;
   onCancel: () => void;
 }) {
@@ -5557,6 +5626,7 @@ function CreateScreen({
     [leagueId]
   );
   const inLeague = leagueQ.data;
+  const division = inLeague?.divisions.find((d) => d.id === divisionId);
   const registered = useAsync(() => listPlayers(), []);
   // Roster liga bisa berisi pemain milik admin lain → muat lewat ID.
   const memberKey = inLeague?.memberIds.join(",") ?? "";
@@ -5575,7 +5645,10 @@ function CreateScreen({
   >({});
   const [showSim, setShowSim] = useState(false); // popup simulasi jadwal
 
-  const [name, setName] = useState("");
+  const [nameInput, setName] = useState<string | null>(null);
+  const name =
+    nameInput ??
+    (division ? `Round ${inLeague!.currentStage} – ${division.name}` : "");
   const [description, setDescription] = useState("");
   const [notes, setNotes] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
@@ -5610,7 +5683,7 @@ function CreateScreen({
   const [picked, setPicked] = useState<
     { id: string; name: string; isGuest: boolean }[] | null
   >(null);
-  const defaultSelected = (inLeague?.memberIds ?? [])
+  const defaultSelected = ((division ?? inLeague)?.memberIds ?? [])
     .map((id) => registeredList.find((p) => p.id === id))
     .filter((p): p is (typeof registeredList)[number] => Boolean(p))
     .map((p) => ({ id: p.id, name: p.name, isGuest: p.isGuest }));
@@ -5720,6 +5793,8 @@ function CreateScreen({
     try {
       const event = await createEvent({
         leagueId,
+        divisionId: division?.id,
+        stage: division ? inLeague!.currentStage : undefined,
         name: name.trim() || "Untitled Session",
         format,
         courts: courtsClamped,
@@ -5753,6 +5828,10 @@ function CreateScreen({
     }
   }
 
+  // Jangan diam-diam membuat event biasa bila divisinya sudah dihapus.
+  if (divisionId && !leagueQ.loading && !division)
+    return <p>Division not found.</p>;
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -5764,7 +5843,9 @@ function CreateScreen({
           Back
         </button>
         <span className="rounded-full bg-surface-container px-2.5 py-1 font-label-caps text-label-caps text-on-surface-variant">
-          {inLeague ? `League: ${inLeague.name}` : "Standalone tournament"}
+          {inLeague
+            ? `League: ${inLeague.name}${division ? ` · ${division.name}` : ""}`
+            : "Standalone tournament"}
         </span>
       </div>
       <div className="grid gap-5 lg:grid-cols-[1fr_22rem]">
@@ -6469,7 +6550,7 @@ function SessionInner({
   // canManage = boleh kelola (owner/admin) → tombol finish/reopen tetap muncul.
   // canEdit = boleh ubah skor/jadwal → HANYA bila belum finished (kunci hasil).
   const canManage = !!user && (user.id === event.ownerId || isLeagueAdmin);
-  const canEdit = canManage && event.status !== "finished";
+  const canEdit = canManage && event.status !== "finished" && !event.locked;
 
   const session = useSession(
     { config, players: event.players, restore, initialTeams: event.teams, genders },
@@ -6497,7 +6578,7 @@ function SessionInner({
         session={session}
         event={event}
         onExit={onExit}
-        canEdit={canManage}
+        canEdit={canManage && !event.locked}
       />
       {(event.description || event.notes || event.photoUrl) && (
         <Card title="ℹ️ About this tournament">
@@ -6523,8 +6604,10 @@ function SessionInner({
       {event.status === "finished" && (
         <div className="flex items-center gap-2 rounded-xl border border-outline-variant/50 bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
           <span className="material-symbols-outlined text-[20px]">lock</span>
-          Tournament finished — results are locked.
-          {canManage && " Use Reopen (top right) to edit again."}
+          {event.locked
+            ? "Round confirmed — results are locked."
+            : "Tournament finished — results are locked."}
+          {canManage && !event.locked && " Use Reopen (top right) to edit again."}
         </div>
       )}
       {/* Desktop: Leaderboard kiri + Match Rounds kanan. Mobile: satu panel. */}
