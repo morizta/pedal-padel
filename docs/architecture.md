@@ -39,7 +39,7 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 | `apps/web/src/session-screen.tsx` | Layar satu sesi: ronde, pemilih skor, klasemen, Finish, ubah detail |
 | `apps/web/src/scores.ts`, `autosave.ts` | Logika murni yang teruji: skor sah, draf skor yang belum tersimpan, antrean simpan |
 | `apps/web/src/ui.tsx` | Komponen kecil yang dipakai lintas layar |
-| `apps/web/src/db.ts` | Layer data — baca/tulis ke Supabase. Termasuk `listVisibleEvents`/`globalStats` (global), `latestLeagues`, `myInvolvedEvents` (turnamen yang dibuat/diikuti) |
+| `apps/web/src/db.ts` | Layer data — baca/tulis ke Supabase. Termasuk `globalRanking`/`playerRank`/`playerHistory` (dihitung di database), `listVisibleEvents` (admin), `latestLeagues`, `myInvolvedEvents` (turnamen yang dibuat/diikuti) |
 | `apps/web/src/people-panel.tsx`, `people.ts` | People: akun + tamu dalam satu daftar, penempatan divisi, ganti nama, gender |
 | `apps/web/src/new-session.tsx` | Memulai sesi: jenis sesi (liga berdivisi), siapa yang main, lalu aturan pertandingan |
 | `apps/web/src/match-rules.ts`, `match-fields.tsx` | Aturan pertandingan: bawaan, syarat mulai, dan isiannya |
@@ -48,7 +48,7 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 | `apps/web/src/stage.ts`, `standings.ts`, `players.ts` | Logika murni yang teruji: satu putaran divisi, klasemen total per divisi, roster/merge pemain |
 | `apps/web/src/auth.tsx` | Auth (login/daftar) + konteks user |
 | `apps/web/src/supabase.ts` | Inisialisasi client supabase-js dari env |
-| `apps/web/src/ratings.ts` | Glue antara hasil match dan `rateMatch` engine |
+| `apps/web/src/ranking.ts`, `player-stats.tsx` | Bentuk data ranking dan riwayat match (murni, teruji), dan kartu Rating/Stats yang dipakai Profile dan halaman pemain |
 
 ## Istilah
 
@@ -76,6 +76,23 @@ Skor dan ronde disimpan lewat RPC `save_session`: hanya match yang disentuh yang
 Ganti pemain di tengah sesi lewat RPC `replace_player`: dalam satu transaksi, nama yang keluar ditukar di semua ronde **tanpa skor**, pengganti ditambahkan di akhir `player_ids`/`player_names`, dan yang keluar dicatat di `events.inactive_ids`. Pemain ke-k di `inactive_ids` digantikan oleh pemain ke-k dari akhir daftar (`subsOf` di `replace.ts`); dari situ ronde baru meneruskan giliran istirahatnya. Versi jadwal ikut naik, jadi layar lain memuat ulang. Format tim ditolak.
 
 Pemain **main sebagian** bila punya hasil tetapi tidak ikut (main atau istirahat) di semua ronde berskor (`partialIds`). Di batas naik/turun ia tidak diusulkan otomatis: admin memilih antara dia dan calon berikutnya (`openUp`/`openDown` di `planDivisionMoves`).
+
+### Hasil match dan ranking global
+
+`match_results` = satu baris per match yang punya skor, dengan **ID pemain**. Isinya **salinan** dari `events`; sumbernya tetap sesi. Trigger `events_to_results` menulis ulang baris satu sesi setiap skor, jadwal, atau pemainnya berubah, dalam transaksi yang sama. Aplikasi hanya bisa membaca. Kolom pemain null = tidak dikenal atau sudah dihapus.
+
+`global_ranking()` menghitung rating saat dibaca, dari match pertama ke terakhir, dengan rumus yang sama dengan `packages/engine/src/elo.ts`. Keduanya diuji dengan `supabase/tests/ranking-fixture.json`: kalau rumusnya diubah, ubah keduanya. Tamu ikut dihitung sebagai lawan dan pasangan, tetapi tidak tampil. Ranking club masih dihitung di aplikasi dari sesi club itu.
+
+**Mengisi ulang:** jalankan `schema.sql` lagi. Sesi yang datanya rusak dilewati dan disebut di peringatan. Pemeriksaan setelah rilis:
+
+```sql
+-- Sesi berskor yang tidak punya hasil (skor 0–0 semua juga muncul di sini)
+select id, name from events e where scores <> '{}'
+  and not exists (select 1 from match_results where event_id = e.id);
+-- Match dengan pemain yang tidak dikenal
+select count(*) from match_results
+where a1 is null or a2 is null or b1 is null or b2 is null;
+```
 
 ### Orang di liga
 
