@@ -213,11 +213,12 @@ export async function uploadImage(
 }
 
 /** Peta playerId → foto profil (avatar) untuk pemain ber-akun (global). */
-export async function globalAvatars(): Promise<Record<string, string>> {
-  const { data: pls } = await db()
-    .from("players")
-    .select("id,user_id")
-    .not("user_id", "is", null);
+export const globalAvatars = () => avatarsOf();
+
+/** ID pemain → foto profil. Tanpa argumen: semua pemain. */
+export async function avatarsOf(playerIds?: string[]): Promise<Record<string, string>> {
+  const q = db().from("players").select("id,user_id").not("user_id", "is", null);
+  const { data: pls } = await (playerIds ? q.in("id", playerIds) : q);
   const userIds = [
     ...new Set((pls ?? []).map((p) => p.user_id).filter(Boolean)),
   ] as string[];

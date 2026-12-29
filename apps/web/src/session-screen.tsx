@@ -7,16 +7,21 @@ import { createAutosave, saveBeforeLeaving, type SaveStatus } from "./autosave";
 import { PlanScreen } from "./plan-screen";
 import { addLeaveGuard, type View } from "./routes";
 import {
+  avatarsOf,
   gendersForPlayers,
   getEvent,
   getLeague,
   isConflict,
+  leagueMoves,
+  myPlayerId,
   replacePlayerInSession,
   saveSession,
   sessionState,
   updateEvent,
   uploadImage,
   type DbEvent,
+  type League,
+  type LeagueMove,
 } from "./db";
 import { alertDialog, confirmDialog } from "./dialog";
 import {
@@ -43,7 +48,15 @@ import {
   type SessionConfig,
 } from "./session";
 import { buildShareRows, ShareButton } from "./share";
-import { sessionResult, type RankMode, type SortBy } from "./session-result";
+import { divisionTable } from "./league-view";
+import { MatchdayMoves, SessionPodium } from "./session-podium";
+import {
+  myResult,
+  sessionResult,
+  type RankMode,
+  type ResultRow,
+  type SortBy,
+} from "./session-result";
 import {
   Card,
   DateTimePicker,
@@ -83,6 +96,8 @@ export function SessionScreen({
 }) {
   // Gender dimuat BERSAMA sesinya: jadwal Mix disusun saat layar pertama tampil.
   const carry = useRef<Unsaved | null>(null);
+  // Hanya setelah Finish tersimpan: podium naik sekali.
+  const justFinished = useRef(false);
   const eventQ = useAsync(async () => {
     const ev = await getEvent(eventId);
     const byId =
@@ -172,6 +187,7 @@ export function SessionScreen({
       onExit={onExit}
       onOpenPlayer={onOpenPlayer}
       dirty={eventQ.data?.dirty}
+      justFinished={justFinished}
       onReload={(unsaved) => {
         if (unsaved) carry.current = unsaved;
         eventQ.reload();
@@ -195,6 +211,7 @@ function SessionInner({
   onExit,
   onOpenPlayer,
   dirty,
+  justFinished,
   onReload,
 }: {
   event: DbEvent;
@@ -202,6 +219,7 @@ function SessionInner({
   onExit: (ev: DbEvent | undefined) => void;
   onOpenPlayer: (id: string) => void;
   dirty?: ScoreDraft["dirty"];
+  justFinished: { current: boolean };
   onReload: (unsaved?: Unsaved) => void;
 }) {
   const config: SessionConfig = {
@@ -244,6 +262,12 @@ function SessionInner({
     },
     () => onExit(event)
   );
+
+  const finished = event.status === "finished";
+  const [rise] = useState(finished && justFinished.current);
+  useEffect(() => {
+    justFinished.current = false;
+  }, [justFinished]);
 
   const [editing, setEditing] = useState(false);
   const [replacing, setReplacing] = useState(false);
@@ -414,11 +438,11 @@ function SessionInner({
         }
       )
     )
-      await patchAndExit({ status: "finished" });
+      await patchStatus({ status: "finished" });
   }
 
   /** Ubah status sesi; skor terakhir harus sudah tersimpan lebih dulu. */
-  async function patchAndExit(patch: Parameters<typeof updateEvent>[1]) {
+  async function patchStatus(patch: Parameters<typeof updateEvent>[1]) {
     try {
       if (!(await autosave.flush()))
         throw new Error("Your latest scores are not saved yet. Try again.");
@@ -428,7 +452,8 @@ function SessionInner({
       void alertDialog(errMsg(e), { title: "Failed", tone: "danger" });
       return;
     }
-    onExit(event);
+    justFinished.current = patch.status === "finished";
+    onReload();
   }
 
   async function replacePlayer(leaving: Swap, coming: Swap) {
@@ -477,7 +502,7 @@ function SessionInner({
         session={session}
         event={event}
         onBack={() => onExit(event)}
-        onPatch={patchAndExit}
+        onPatch={patchStatus}
         onEdit={() => setEditing(true)}
         onReplace={canReplace ? () => setReplacing(true) : undefined}
         onFinish={() => void finish()}
@@ -507,6 +532,9 @@ function SessionInner({
           }}
         />
       )}
+      {finished && (
+        <SessionResult event={event} session={session} league={leagueQ.data} rise={rise} />
+      )}
       {(event.description || event.notes || event.photoUrl) && (
         <Card title="About this session">
           {event.photoUrl && (
@@ -528,7 +556,7 @@ function SessionInner({
           )}
         </Card>
       )}
-      {event.status === "finished" && (
+      {finished && (
         <div className="flex items-center gap-2 rounded-xl border border-outline-variant/50 bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
           <span className="material-symbols-outlined text-[20px]">lock</span>
           {event.locked
@@ -563,7 +591,7 @@ function SessionInner({
         <>
       {/* Desktop: Leaderboard kiri + Match Rounds kanan. Mobile: satu panel. */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[26rem_1fr]">
-        <div className={mobileTab === "leaderboard" ? "" : "hidden lg:block"}>
+        <div className={finished || mobileTab === "leaderboard" ? "" : "hidden lg:block"}>
           <Leaderboard
             session={session}
             sortBy={event.standingsSort}
@@ -575,7 +603,7 @@ function SessionInner({
             }}
           />
         </div>
-        <div className={mobileTab === "rounds" ? "" : "hidden lg:block"}>
+        <div className={finished || mobileTab === "rounds" ? "" : "hidden lg:block"}>
           <RoundsPanel session={session} canEdit={canEdit} />
           {canEdit && save.status !== "error" && (
             <p role="status" className="mt-2 text-center text-xs text-on-surface-variant">
@@ -586,6 +614,8 @@ function SessionInner({
       </div>
 
       {/* Mobile: tab bar mengambang (di atas nav global) untuk ganti panel. */}
+      {!finished && (
+      <>
       <div className="fixed inset-x-0 bottom-[84px] z-30 mx-auto flex w-[calc(100%-2rem)] max-w-xs overflow-hidden rounded-full border border-outline-variant bg-surface-container-lowest p-1 text-sm font-semibold shadow-lg lg:hidden">
         {(
           [
@@ -609,11 +639,98 @@ function SessionInner({
       </div>
       {/* Clearance agar konten tak ketutup bar tab mengambang di mobile. */}
       <div className="h-16 lg:hidden" />
+      </>
+      )}
         </>
       )}
     </div>
   );
 }
+
+/** Bagian atas sesi yang sudah selesai. */
+function SessionResult({
+  event,
+  session,
+  league,
+  rise,
+}: {
+  event: DbEvent;
+  session: Session;
+  league: League | undefined;
+  rise: boolean;
+}) {
+  const { user } = useAuth();
+  const ids = event.playerIds.filter(Boolean);
+  const nameOf = (id: string) => event.players[event.playerIds.indexOf(id)] ?? "";
+  const meQ = useAsync(() => (user ? myPlayerId() : Promise.resolve(null)), [user?.id]);
+  const facesQ = useAsync(() => avatarsOf(ids), [ids.join()]);
+  const movesQ = useAsync(
+    () =>
+      event.leagueId && event.stage != null && event.locked
+        ? leagueMoves(event.leagueId)
+        : Promise.resolve([]),
+    [event.leagueId, event.stage, event.locked]
+  );
+  const rows = sessionResult(session, {
+    sortBy: event.standingsSort,
+    rankMode: event.tiebreak,
+    compensate: event.compensate,
+  });
+  const me = myResult(rows, session.results, meQ.data ? nameOf(meQ.data) : null);
+  const avatars: Record<string, string> = {};
+  for (const [id, url] of Object.entries(facesQ.data ?? {})) avatars[nameOf(id)] = url;
+  return (
+    <>
+      <SessionPodium
+        rows={rows}
+        me={me}
+        avatars={avatars}
+        rise={rise}
+        action={<ShareButton title={event.name} rows={shareRowsOf(rows)} label="Share" />}
+      />
+      {event.locked ? (
+        <MatchdayMoves
+          final
+          {...confirmedMoves(movesQ.data ?? [], event)}
+        />
+      ) : (
+        league && event.divisionId && event.stage != null && (
+          <MatchdayMoves final={false} {...expectedMoves(league, event, nameOf)} />
+        )
+      )}
+    </>
+  );
+}
+
+function confirmedMoves(moves: readonly LeagueMove[], event: DbEvent) {
+  const who = (d: LeagueMove["direction"]) =>
+    moves
+      .filter((m) => m.stage === event.stage && m.fromId === event.divisionId && m.direction === d)
+      .map((m) => m.playerName);
+  return { up: who("up"), down: who("down") };
+}
+
+function expectedMoves(league: League, event: DbEvent, nameOf: (id: string) => string) {
+  const t = divisionTable(league, [event], event.divisionId!);
+  if (!t) return { up: [], down: [] };
+  const names = t.standings.map((s) => nameOf(s.playerId));
+  const open = (n: number) => `${n} ${n === 1 ? "player" : "players"}, admin decides`;
+  return {
+    up: t.undecidedUp ? open(t.up) : names.slice(0, t.up),
+    down: t.undecidedDown ? open(t.down) : names.slice(names.length - t.down),
+  };
+}
+
+const shareRowsOf = (rows: ResultRow[]) =>
+  buildShareRows(
+    rows.map((r) => ({
+      ...r,
+      playerId: r.name,
+      gamesDiff: r.diff,
+      compensation: r.plusM,
+      adjustedPoints: r.points,
+    }))
+  );
 
 /** Nama, jadwal, foto, dan catatan; format & aturan skor tidak bisa diubah. */
 function EditDetails({
@@ -1226,15 +1343,7 @@ function Leaderboard({
       action={
         <ShareButton
           title={session.config.name}
-          rows={buildShareRows(
-            rows.map((r) => ({
-              ...r,
-              playerId: r.name,
-              gamesDiff: r.diff,
-              compensation: r.plusM,
-              adjustedPoints: r.points,
-            }))
-          )}
+          rows={shareRowsOf(rows)}
           label="Share"
         />
       }
