@@ -2,7 +2,7 @@
 import type { DbEvent, Gender, League } from "./db";
 import { duplicateName } from "./players";
 import { isMixFormat, isTeamFormat, type Format, type ScoringConfig } from "./session";
-import type { RankMode, SortBy } from "./session-screen";
+import type { RankMode, SortBy } from "./session-result";
 
 export interface MatchRules {
   format: Format;

@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import type { MatchRules } from "./match-rules";
 import type { Format, ScoringConfig } from "./session";
-import type { RankMode, SortBy } from "./session-screen";
+import type { RankMode, SortBy } from "./session-result";
 import { Field, FORMAT_LABEL, Toggle } from "./ui";
 
 const FORMATS: { id: Format; name: string; desc: string }[] = [

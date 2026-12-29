@@ -1,16 +1,6 @@
 /** Layar satu sesi: ronde, skor, klasemen, dan statusnya. */
 import { useEffect, useRef, useState } from "react";
-import {
-  compareStandings,
-  computeStandings,
-  computeTeamStandings,
-  teamKey,
-  type Match,
-  type Pair,
-  type Round,
-  type Standing,
-  type TeamStanding,
-} from "@pedal/engine";
+import type { Match, Round } from "@pedal/engine";
 import { useAuth } from "./auth";
 import { playerLink } from "./standings-table";
 import { createAutosave, saveBeforeLeaving, type SaveStatus } from "./autosave";
@@ -53,7 +43,7 @@ import {
   type SessionConfig,
 } from "./session";
 import { buildShareRows, ShareButton } from "./share";
-import { zeroStanding } from "./standings";
+import { sessionResult, type RankMode, type SortBy } from "./session-result";
 import {
   Card,
   DateTimePicker,
@@ -1208,65 +1198,6 @@ function TeamScoreTab({
   );
 }
 
-/* Urutan klasemen: by poin (default) atau by jumlah menang. */
-export type SortBy = "points" | "wins";
-
-function sortStandings(by: SortBy) {
-  return (a: Standing, b: Standing): number =>
-    compareStandings(by)(a, b) || a.playerId.localeCompare(b.playerId);
-}
-
-/* Aturan tie-break (cara menomori peringkat saat statistik sama) — FR-LB-7. */
-export type RankMode = "unique" | "allow" | "skip";
-
-function tieKey(s: Standing): string {
-  return `${s.adjustedPoints}|${s.wins}|${s.losses}|${s.ties}|${s.gamesDiff}`;
-}
-
-function teamTieKey(s: TeamStanding): string {
-  return `${s.points}|${s.wins}|${s.losses}|${s.ties}|${s.gamesDiff}`;
-}
-
-/** Urutan klasemen TIM: by poin atau by menang. */
-function sortTeamStandings(by: SortBy) {
-  return (a: TeamStanding, b: TeamStanding): number =>
-    by === "wins"
-      ? b.wins - a.wins ||
-        b.wins - b.losses - (a.wins - a.losses) ||
-        b.points - a.points ||
-        teamKey(a.team).localeCompare(teamKey(b.team))
-      : b.points - a.points ||
-        b.gamesDiff - a.gamesDiff ||
-        b.wins - a.wins ||
-        teamKey(a.team).localeCompare(teamKey(b.team));
-}
-
-/** Nomor peringkat per baris sesuai mode. rows sudah terurut. */
-function computeRanks<T>(
-  rows: T[],
-  mode: RankMode,
-  keyFn: (r: T) => string
-): number[] {
-  if (mode === "unique") return rows.map((_, i) => i + 1); // 1,2,3,4
-  const ranks: number[] = [];
-  let lastKey: string | null = null;
-  let lastRank = 0;
-  let dense = 0;
-  rows.forEach((r, i) => {
-    const key = keyFn(r);
-    if (key === lastKey) {
-      ranks.push(lastRank); // seri → bagi peringkat
-    } else {
-      const rank = mode === "skip" ? i + 1 : dense + 1; // 1,2,2,4 vs 1,2,2,3
-      ranks.push(rank);
-      lastRank = rank;
-      lastKey = key;
-      dense += 1;
-    }
-  });
-  return ranks;
-}
-
 function Leaderboard({
   session,
   sortBy,
@@ -1287,24 +1218,23 @@ function Leaderboard({
       <TeamLeaderboard session={session} sortBy={sortBy} rankMode={rankMode} />
     );
   }
-  // Seed dengan SEMUA pemain (skor 0) supaya tabel tampil sejak awal.
-  const byId = new Map(
-    computeStandings(session.results, { compensate }).map((s) => [s.playerId, s])
-  );
-  // Yang sudah diganti tetap tampil bila punya hasil.
   const left = (p: string) => !session.active.includes(p);
-  const standings = session.players
-    .filter((p) => byId.has(p) || !left(p))
-    .map((p) => byId.get(p) ?? zeroStanding(p))
-    .sort(sortStandings(sortBy));
-  const ranks = computeRanks(standings, rankMode, tieKey);
+  const rows = sessionResult(session, { sortBy, rankMode, compensate });
   return (
     <Card
       title="Ranking"
       action={
         <ShareButton
           title={session.config.name}
-          rows={buildShareRows(standings)}
+          rows={buildShareRows(
+            rows.map((r) => ({
+              ...r,
+              playerId: r.name,
+              gamesDiff: r.diff,
+              compensation: r.plusM,
+              adjustedPoints: r.points,
+            }))
+          )}
           label="Share"
         />
       }
@@ -1334,31 +1264,31 @@ function Leaderboard({
               </tr>
             </thead>
             <tbody>
-              {standings.map((s, i) => {
-                const open = onOpen(s.playerId);
+              {rows.map((s) => {
+                const open = onOpen(s.name);
                 return (
-                <tr key={s.playerId} className="border-b border-outline-variant/15 last:border-0">
-                  <td className="py-2 pr-2 text-on-surface-variant">{ranks[i]}</td>
+                <tr key={s.name} className="border-b border-outline-variant/15 last:border-0">
+                  <td className="py-2 pr-2 text-on-surface-variant">{s.rank}</td>
                   <td className="py-2 font-semibold">
                     {open ? (
                       <button onClick={open} className={playerLink}>
-                        {s.playerId}
+                        {s.name}
                       </button>
                     ) : (
-                      s.playerId
+                      s.name
                     )}
-                    {left(s.playerId) && (
+                    {left(s.name) && (
                       <span className="block text-xs font-normal text-on-surface-variant">
                         Left
                       </span>
                     )}
                   </td>
                   <td className="py-2 text-right font-data-mono font-bold tabular-nums">
-                    {s.adjustedPoints}
+                    {s.points}
                   </td>
                   {compensate && (
                     <td className="py-2 text-right text-win-green">
-                      {s.compensation > 0 ? `+${s.compensation}` : "–"}
+                      {s.plusM > 0 ? `+${s.plusM}` : "–"}
                     </td>
                   )}
                   <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
@@ -1368,7 +1298,7 @@ function Leaderboard({
                     {s.played}
                   </td>
                   <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
-                    {s.gamesDiff > 0 ? `+${s.gamesDiff}` : s.gamesDiff}
+                    {s.diff > 0 ? `+${s.diff}` : s.diff}
                   </td>
                 </tr>
                 );
@@ -1397,19 +1327,6 @@ function Leaderboard({
   );
 }
 
-function zeroTeamStanding(team: Pair): TeamStanding {
-  return {
-    team,
-    points: 0,
-    gamesDiff: 0,
-    wins: 0,
-    losses: 0,
-    ties: 0,
-    played: 0,
-    winRate: 0,
-  };
-}
-
 function TeamLeaderboard({
   session,
   sortBy,
@@ -1419,14 +1336,7 @@ function TeamLeaderboard({
   sortBy: SortBy;
   rankMode: RankMode;
 }) {
-  // Seed dengan SEMUA tim (skor 0) supaya tabel tampil sejak awal.
-  const byKey = new Map(
-    computeTeamStandings(session.results).map((s) => [teamKey(s.team), s])
-  );
-  const standings = session.teams
-    .map((t) => byKey.get(teamKey(t)) ?? zeroTeamStanding(t))
-    .sort(sortTeamStandings(sortBy));
-  const ranks = computeRanks(standings, rankMode, teamTieKey);
+  const rows = sessionResult(session, { sortBy, rankMode, compensate: false });
   return (
     <Card title="Team ranking">
       {(
@@ -1449,13 +1359,13 @@ function TeamLeaderboard({
               </tr>
             </thead>
             <tbody>
-              {standings.map((s, i) => (
+              {rows.map((s) => (
                 <tr
-                  key={s.team.join("|")}
+                  key={s.key}
                   className="border-b border-outline-variant/15 last:border-0"
                 >
-                  <td className="py-2 pr-2 text-on-surface-variant">{ranks[i]}</td>
-                  <td className="py-2 font-semibold">{s.team.join(" & ")}</td>
+                  <td className="py-2 pr-2 text-on-surface-variant">{s.rank}</td>
+                  <td className="py-2 font-semibold">{s.name}</td>
                   <td className="py-2 text-right font-data-mono font-bold tabular-nums">
                     {s.points}
                   </td>
@@ -1466,7 +1376,7 @@ function TeamLeaderboard({
                     {s.played}
                   </td>
                   <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
-                    {s.gamesDiff > 0 ? `+${s.gamesDiff}` : s.gamesDiff}
+                    {s.diff > 0 ? `+${s.diff}` : s.diff}
                   </td>
                 </tr>
               ))}
