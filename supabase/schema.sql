@@ -2399,3 +2399,23 @@ begin
   revoke execute on function public.read_notifications(uuid[]) from public, anon;
   grant execute on function public.read_notifications(uuid[]) to authenticated;
 end $$;
+
+-- Skor live: tanda "ada yang berubah", tanpa isi. Layar mengambil datanya sendiri
+-- (sessionState), jadi aturan skor bentrok tetap satu. Topiknya publik: yang tahu
+-- alamat sesinya memang boleh melihat skornya.
+create or replace function public.ping_event()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if to_regnamespace('realtime') is not null then
+    perform realtime.send(payload => '{}'::jsonb, event => 'changed',
+                          topic => 'session:' || new.id, private => false);
+  end if;
+  return null;
+exception when others then
+  raise warning 'ping_event %: %', new.id, sqlerrm;
+  return null;
+end; $$;
+revoke execute on function public.ping_event() from public, anon, authenticated;
+drop trigger if exists ping_event on public.events;
+create trigger ping_event after update on public.events
+  for each row when (old.* is distinct from new.*) execute procedure public.ping_event();

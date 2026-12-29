@@ -19,6 +19,7 @@ import {
 } from "./db";
 import { confirmDialog } from "./dialog";
 import { myNameIn, whenLabel } from "./home";
+import { watchSession } from "./live";
 import { StartPlan } from "./new-session";
 import { GenderButtons } from "./people-panel";
 import { mapUrl, myPlace, planAction, planTimeRange, spotsLabel, spotsLeft, waitNote } from "./plan";
@@ -37,8 +38,6 @@ import {
   StatusBadge,
 } from "./ui";
 import { useAsync } from "./useAsync";
-
-const REFRESH_MS = 10_000;
 
 /** Pemain melompat dari tombol yang ditekan ke slotnya. */
 function jump(from: DOMRect, court: HTMLElement | null) {
@@ -137,14 +136,8 @@ export function PlanScreen({
   // Daftar yang sedang diperiksa pembuatnya tidak boleh berubah diam-diam.
   useEffect(() => {
     if (!planned || starting) return;
-    const refresh = () => document.visibilityState === "visible" && onReload();
-    const t = setInterval(refresh, REFRESH_MS);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      clearInterval(t);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [planned, starting, onReload]);
+    return watchSession(e.id, onReload);
+  }, [e.id, planned, starting, onReload]);
 
   // Tombol tetap "sibuk" sampai data barunya tiba, supaya Join tidak berkedip.
   useEffect(() => setBusy(false), [e, loadError]);

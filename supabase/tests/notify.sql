@@ -154,6 +154,38 @@ begin
   assert kabar(7) = 'moved', kabar(7);
 end $$;
 
+-- Tanda skor live. Sejauh ini tanpa skema realtime, dan semua simpanan berhasil.
+create schema realtime;
+create table realtime.log (topic text, event text, payload jsonb, private boolean);
+create function realtime.send(payload jsonb, event text, topic text, private boolean default true)
+  returns void language sql security definer as $$ insert into realtime.log values (topic, event, payload, private) $$;
+grant usage on schema realtime to authenticated;
+set role authenticated;
+do $$ begin
+  perform login(1); perform rencana(806, 4, 'anyone', '{261,262,263}');
+  perform login(7); perform join_session(u(806));
+  perform login(1);
+  update events set status = 'live' where id = u(803);
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) from realtime.log where topic = 'session:' || u(806)) = 4, 'tiga tamu dan satu Join';
+  assert (select count(*) from realtime.log where topic = 'session:' || u(803)) = 1, 'status';
+  assert not exists (select 1 from realtime.log where private or event <> 'changed' or payload <> '{}');
+end $$;
+truncate realtime.log;
+set role authenticated;
+do $$ begin
+  perform login(1);
+  perform save_session(u(803), (select rounds_version from events where id = u(803)), null, '{"0-1":{"a":11,"b":5}}');
+end $$;
+reset role;
+do $$ begin
+  assert (select count(*) from realtime.log where topic = 'session:' || u(803)) = 1, 'skor';
+end $$;
+create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true)
+  returns void language plpgsql as $$ begin raise exception 'realtime mati'; end $$;
+
 -- Notifikasi rusak tidak menggagalkan apa pun
 alter table notifications add constraint rusak check (false) not valid;
 set role authenticated;
@@ -164,7 +196,6 @@ do $$ begin
   perform login(7); perform leave_session(u(805));
   assert pid(8) = any(ikut(805)), 'antrean tetap naik';
   perform login(1);
-  update events set status = 'live' where id = u(803);
   update events set status = 'finished' where id = u(803);
   assert (select status from events where id = u(803)) = 'finished';
   perform create_claim(u(205), u(270), u(8));
@@ -173,4 +204,5 @@ do $$ begin
 end $$;
 reset role;
 alter table notifications drop constraint rusak;
+drop schema realtime cascade;
 create table jumlah_kabar as select count(*) n from notifications;

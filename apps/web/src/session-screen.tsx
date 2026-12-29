@@ -72,6 +72,7 @@ import {
 } from "./ui";
 import { ReplacePlayer, type Swap } from "./replace-player";
 import { resultText, subsOf } from "./replace";
+import { watchSession } from "./live";
 import { useAsync } from "./useAsync";
 
 /** Kepala navy sudah ada saat memuat, supaya kartu sesi punya tujuan membesar. */
@@ -202,9 +203,6 @@ interface Unsaved {
   dirty: ScoreDraft["dirty"];
   rounds: Round[];
 }
-
-/** Jeda menyegarkan skor pencatat lain selama sesi terbuka. */
-const REFRESH_MS = 10_000;
 
 function SessionInner({
   event,
@@ -342,16 +340,9 @@ function SessionInner({
 
   useEffect(() => {
     if (event.status === "finished") return;
-    const tick = () => {
-      if (document.visibilityState === "visible" && !left.current)
-        void refresh().catch(() => {}); // gagal sesaat: dicoba lagi berikutnya
-    };
-    const timer = setInterval(tick, REFRESH_MS);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", tick);
-    };
+    return watchSession(event.id, () => {
+      if (!left.current) void refresh().catch(() => {}); // gagal sesaat: dicoba lagi berikutnya
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event.id, event.status]);
 
