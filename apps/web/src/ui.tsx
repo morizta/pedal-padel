@@ -10,11 +10,16 @@ export function Stepper({
   value,
   min,
   max,
+  step = 1,
+  label,
   onChange,
 }: {
   value: number;
   min: number;
   max: number;
+  step?: number;
+  /** Wajib bila ada lebih dari satu di layar yang sama. */
+  label?: string;
   onChange: (v: number) => void;
 }) {
   const btn =
@@ -23,22 +28,22 @@ export function Stepper({
     <span className="inline-flex items-center gap-3">
       <button
         type="button"
-        onClick={() => onChange(Math.max(min, value - 1))}
+        onClick={() => onChange(Math.max(min, value - step))}
         disabled={value <= min}
         className={btn}
-        aria-label="Decrease"
+        aria-label={label ? `Less: ${label}` : "Decrease"}
       >
         −
       </button>
-      <span className="w-8 text-center text-lg font-bold tabular-nums">
+      <span className="min-w-8 text-center text-lg font-bold tabular-nums">
         {value}
       </span>
       <button
         type="button"
-        onClick={() => onChange(Math.min(max, value + 1))}
+        onClick={() => onChange(Math.min(max, value + step))}
         disabled={value >= max}
         className={btn}
-        aria-label="Increase"
+        aria-label={label ? `More: ${label}` : "Increase"}
       >
         +
       </button>

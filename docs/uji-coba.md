@@ -23,7 +23,8 @@ Siapkan dua akun: **A** pembuat sesi (boleh di laptop), **B** di HP yang notifik
 
 ## Boleh menyusul
 
-- [ ] **Login Google** (alamatnya harus ada di Authentication → URL Configuration → Redirect URLs)
+- [ ] **Login Google**: 30 Desember 2026 masih mati di kedua database (`"google": false` di `/auth/v1/settings`). Nyalakan dulu lewat [deployment.md](deployment.md) bagian 1b; alamat uji cobanya juga harus ada di Redirect URLs.
+- [ ] **Lama main**: jalankan `schema.sql` lagi (kolom baru `target_rounds`; tanpa itu semua sesi gagal dimuat), lalu mulai sesi dengan **Time** dan cocokkan jumlah rondenya.
 - [ ] **Link sesi di WhatsApp:** judul, jam, dan tempatnya muncul. Gambarnya baru benar setelah rilis.
 - [ ] **Pengingat 2 jam:** buat sesi yang mulai 2 jam 5 menit lagi; pengingatnya masuk sekitar 5 menit kemudian. Cek tugasnya di SQL Editor:
 

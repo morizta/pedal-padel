@@ -56,6 +56,21 @@ export function formatProblem(
   return null;
 }
 
+/** Lapangan terbanyak yang bisa terisi; Mix butuh 2 pria dan 2 wanita per lapangan. */
+export function courtLimit(
+  format: Format,
+  players: readonly { gender: Gender | null }[]
+): number {
+  const men = players.filter((p) => p.gender === "male").length;
+  const women = players.filter((p) => p.gender === "female").length;
+  return Math.max(
+    1,
+    isMixFormat(format)
+      ? Math.floor(Math.min(men, women) / 2)
+      : Math.floor(players.length / 4)
+  );
+}
+
 /** Yang berubah di liga sejak layar mulai Matchday dibuka, atau null. */
 export function staleReason(
   opened: League,

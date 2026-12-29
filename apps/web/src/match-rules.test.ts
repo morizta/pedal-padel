@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DbEvent, League } from "./db";
-import { DEFAULT_RULES, formatProblem, initialSettings, staleReason, startProblem } from "./match-rules";
+import { courtLimit, DEFAULT_RULES, formatProblem, initialSettings, staleReason, startProblem } from "./match-rules";
 
 const g = (s: string) => [...s].map((c) => ({ gender: c === "m" ? "male" : c === "f" ? "female" : null } as const));
 const ev = (createdAt: number, stage: number | null, courts: number) =>
@@ -62,4 +62,10 @@ describe("staleReason", () => {
     expect(staleReason(opened, lg(1, ["a", "c"]), "d")).toMatch(/players changed/));
   it("aturan berubah", () =>
     expect(staleReason(opened, lg(1, ["a", "b"], 16), "d")).toMatch(/rules changed/));
+});
+
+it("lapangan Mix dibatasi gender yang lebih sedikit", () => {
+  expect(courtLimit("mix_americano", g("mmmmmmff"))).toBe(1);
+  expect(courtLimit("americano", g("mmmmmmff"))).toBe(2);
+  expect(courtLimit("mixicano", g("m?"))).toBe(1);
 });

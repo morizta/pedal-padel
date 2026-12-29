@@ -1,4 +1,5 @@
 /** Memulai sesi: 1) siapa yang main, 2) aturan pertandingan. */
+import { pairUp } from "@pedal/engine";
 import { useEffect, useRef, useState } from "react";
 import { AddPeople } from "./add-people";
 import {
@@ -27,7 +28,8 @@ import {
   RulesSummary,
   ScoringFields,
 } from "./match-fields";
-import { formatProblem, initialSettings, staleReason, startProblem } from "./match-rules";
+import { LengthField } from "./length-field";
+import { courtLimit, formatProblem, initialSettings, staleReason, startProblem } from "./match-rules";
 import {
   FilterChips,
   GenderButtons,
@@ -40,6 +42,7 @@ import { PlayerPicker } from "./player-picker";
 import type { SessionKind } from "./league-view";
 import { viewToPath } from "./routes";
 import { isMixFormat, isTeamFormat } from "./session";
+import { FULL, targetOf } from "./round-length";
 import { SimulationModal } from "./simulation";
 import { syncPicked } from "./plan";
 import { stageEvent } from "./stage";
@@ -358,6 +361,7 @@ function NewSession({
   const [own, setOwn] = useState(initial);
   const [override, setOverride] = useState<typeof own.format | null>(null);
   const [courts, setCourts] = useState(initial.courts);
+  const [length, setLength] = useState(FULL);
   const [randomize, setRandomize] = useState(initial.randomize);
   const [pairing, setPairing] = useState<"auto" | "manual">("auto");
   const [manualTeams, setManualTeams] = useState<{ id: string; name: string }[][]>([]);
@@ -402,7 +406,21 @@ function NewSession({
   const { format } = rules;
   const isTeam = isTeamFormat(format);
   const isMix = isMixFormat(format);
-  const maxCourts = Math.max(1, Math.floor(players.length / 4));
+  const maxCourts = courtLimit(format, players);
+  const names = players.map((p) => p.name);
+  const ctx = formatProblem(format, players)
+    ? null
+    : {
+        format,
+        courts: Math.min(courts, maxCourts),
+        active: names,
+        teams: isTeam ? pairUp(names) : [],
+        genders: Object.fromEntries(
+          players.flatMap((p) => (p.gender ? [[p.name, p.gender]] : []))
+        ),
+      };
+  // Matchday selalu penuh, supaya poin antar divisi sebanding.
+  const targetRounds = matchday ? null : targetOf(length);
 
   const order = refs.map((r) => r.id).join(",");
   useEffect(() => {
@@ -483,6 +501,7 @@ function NewSession({
           ...own,
           courts: Math.min(courts, maxCourts),
           randomize,
+          targetRounds,
           teams: teamNames,
         });
         onCreated(plan.id);
@@ -496,6 +515,7 @@ function NewSession({
         ...rules,
         courts: Math.min(courts, maxCourts),
         randomizeStart: randomize,
+        targetRounds,
         participants: refs,
         teams: teamNames,
         visibility,
@@ -616,6 +636,8 @@ function NewSession({
               Up to {maxCourts} with {players.length} players.
             </p>
           </Field>
+
+          {!matchday && <LengthField ctx={ctx} value={length} onChange={setLength} />}
 
           {isMix && (
             <Field label="Gender">
@@ -804,7 +826,7 @@ function NewSession({
             <div className="flex gap-2">
               <button
                 onClick={() => setShowSim(true)}
-                disabled={!!formatProblem(format, players)}
+                disabled={!ctx}
                 className={outline}
               >
                 Simulate
@@ -821,14 +843,13 @@ function NewSession({
         </Card>
       )}
 
-      {showSim && (
+      {showSim && ctx && (
         <SimulationModal
-          names={refs.map((r) => r.name)}
+          names={names}
           format={format}
-          courts={Math.min(courts, maxCourts)}
-          genders={Object.fromEntries(
-            players.flatMap((p) => (p.gender ? [[p.name, p.gender]] : []))
-          )}
+          courts={ctx.courts}
+          genders={ctx.genders}
+          target={targetRounds}
           onClose={() => setShowSim(false)}
         />
       )}

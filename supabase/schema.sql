@@ -1775,6 +1775,8 @@ grant execute on function public.claim_info(text) to anon, authenticated;
 alter table public.events add column if not exists place text;
 alter table public.events add column if not exists end_at timestamptz;
 alter table public.events add column if not exists capacity int check (capacity between 4 and 32);
+-- Jumlah ronde yang dipilih pembuat sesi; null = jadwal penuh / tanpa batas.
+alter table public.events add column if not exists target_rounds int check (target_rounds between 1 and 100);
 alter table public.events add column if not exists access text check (access in ('anyone', 'club'));
 create index if not exists events_planned_idx on public.events (start_at) where status = 'planned';
 create index if not exists events_wait_ids_idx on public.events using gin (wait_ids);
@@ -1915,7 +1917,7 @@ begin
     scoring = ev.scoring, randomize_start = ev.randomize_start, standings_sort = ev.standings_sort,
     tiebreak = ev.tiebreak, compensate = ev.compensate, teams = ev.teams, status = ev.status,
     created_at = ev.created_at, player_ids = ev.player_ids, player_names = ev.player_names,
-    wait_ids = ev.wait_ids
+    wait_ids = ev.wait_ids, target_rounds = ev.target_rounds
   where id = ev.id;
   perform set_config('sicopa.plan', '', true);
 end; $$;
@@ -2057,6 +2059,7 @@ begin
   ev.standings_sort := coalesce(settings ->> 'standings_sort', ev.standings_sort);
   ev.tiebreak := coalesce(settings ->> 'tiebreak', ev.tiebreak);
   ev.compensate := coalesce((settings ->> 'compensate')::boolean, ev.compensate);
+  ev.target_rounds := (settings ->> 'target_rounds')::int;
   ev.teams := coalesce(settings -> 'teams', '[]');
   if exists (select 1 from jsonb_array_elements(ev.teams) t, jsonb_array_elements_text(t) n
              where n <> all(ev.player_names)) then -- ganti nama lalu Join lagi

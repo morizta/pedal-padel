@@ -231,6 +231,7 @@ function SessionInner({
     courts: event.courts,
     scoring: event.scoring,
     randomizeStart: event.randomizeStart,
+    targetRounds: event.targetRounds,
   };
   const restore =
     event.rounds.length > 0
@@ -1024,12 +1025,16 @@ function RoundsPanel({
 
   const round = rounds[active];
   const isLast = active === rounds.length - 1;
+  // Format dinamis dibuat per ronde: targetnya hanya penanda, bukan batas.
+  const target = isScheduledFormat(config.format) ? null : config.targetRounds;
+  const targetDone =
+    target !== null && rounds.length === target && session.lastRoundComplete;
   const pickMatch = picking
     ? round?.matches.find((m) => m.court === picking.court)
     : undefined;
 
   return (
-    <Card title={`Round ${active + 1} of ${rounds.length}`}>
+    <Card title={`Round ${active + 1} of ${Math.max(rounds.length, target ?? 0)}`}>
       <div className="mb-4 flex flex-wrap gap-1.5">
         {rounds.map((r, i) => {
           const done = roundDone(r, scores);
@@ -1118,6 +1123,12 @@ function RoundsPanel({
         </div>
       )}
 
+      {canEdit && targetDone && (
+        <p role="status" className="mt-4 rounded-xl bg-surface-container-low px-3 py-2.5 text-sm">
+          {target === 1 ? "The planned round is" : `All ${target} planned rounds are`} played. Mark the
+          session finished, or play another round.
+        </p>
+      )}
       {canEdit && (
         <div className="mt-4 flex flex-wrap gap-2">
           <button

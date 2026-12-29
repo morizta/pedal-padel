@@ -1058,6 +1058,8 @@ export interface DbEvent {
   /** Event divisi: divisi & putarannya. null = event biasa. */
   divisionId: string | null;
   stage: number | null;
+  /** Jumlah ronde yang dipilih; null = jadwal penuh / tanpa batas. */
+  targetRounds: number | null;
   /** Naik tiap jadwal berubah; dikirim balik saat menyimpan. */
   roundsVersion: number;
   /** Teks asli server (mikrodetik): jangan lewat Date. */
@@ -1067,7 +1069,7 @@ export interface DbEvent {
 }
 
 const EVENT_COLS =
-  "id,league_id,owner_id,name,format,courts,scoring,randomize_start,status,visibility,description,notes,photo_url,start_at,standings_sort,tiebreak,compensate,player_ids,inactive_ids,player_names,teams,rounds,scores,created_at,updated_at,rounds_version,division_id,stage,place,end_at,capacity,access,wait_ids,leagues!events_league_id_fkey(current_stage)";
+  "id,league_id,owner_id,name,format,courts,scoring,randomize_start,status,visibility,description,notes,photo_url,start_at,standings_sort,tiebreak,compensate,player_ids,inactive_ids,player_names,teams,rounds,scores,created_at,updated_at,rounds_version,division_id,stage,target_rounds,place,end_at,capacity,access,wait_ids,leagues!events_league_id_fkey(current_stage)";
 
 function mapEvent(r: any): DbEvent {
   return {
@@ -1102,6 +1104,7 @@ function mapEvent(r: any): DbEvent {
     createdAt: Date.parse(r.created_at),
     divisionId: r.division_id ?? null,
     stage: r.stage ?? null,
+    targetRounds: r.target_rounds ?? null,
     roundsVersion: r.rounds_version,
     updatedAt: r.updated_at,
     locked: r.stage != null && !!r.leagues && r.stage < r.leagues.current_stage,
@@ -1221,6 +1224,7 @@ export interface NewEvent {
   /** Matchday: keduanya diisi, stage = putaran berjalan. Sesi divisi: tanpa stage. */
   divisionId?: string;
   stage?: number;
+  targetRounds: number | null;
 }
 
 export async function createEvent(input: NewEvent): Promise<DbEvent> {
@@ -1254,6 +1258,7 @@ export async function createEvent(input: NewEvent): Promise<DbEvent> {
       scores: {},
       division_id: input.divisionId ?? null,
       stage: input.stage ?? null,
+      target_rounds: input.targetRounds,
     })
     .select(EVENT_COLS)
     .single();
@@ -1731,7 +1736,7 @@ export const startPlan = (
   id: string,
   seen: string[],
   finalIds: string[],
-  s: InitialSettings & { teams: Pair[] }
+  s: InitialSettings & { teams: Pair[]; targetRounds: number | null }
 ) =>
   rpc<null>("start_plan", {
     eid: id,
@@ -1746,6 +1751,7 @@ export const startPlan = (
       tiebreak: s.tiebreak,
       compensate: s.compensate,
       teams: s.teams,
+      target_rounds: s.targetRounds,
     },
   });
 

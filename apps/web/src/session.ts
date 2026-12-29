@@ -11,6 +11,7 @@
  */
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
+  addBalancedRounds,
   generateAmericano,
   nextMexicanoRound,
   generateTeamAmericano,
@@ -101,6 +102,8 @@ export interface SessionConfig {
   courts: number;
   scoring: ScoringConfig;
   randomizeStart: boolean;
+  /** null = jadwal penuh / tanpa batas. */
+  targetRounds: number | null;
 }
 
 type ScoreKey = string; // `${roundIndex}-${court}`
@@ -165,19 +168,41 @@ export interface RoundContext {
   subs: readonly Sub[];
 }
 
-/** Satu jadwal penuh dengan urutan acak (format terjadwal). */
-function freshSchedule({ format, courts, active, teams, genders }: RoundContext): Round[] {
-  if (format === "team_americano")
-    return generateTeamAmericano(shuffle(teams), { courts });
-  const order = shuffle(active);
-  if (format === "americano") return generateAmericano(order, { courts });
-  const { males, females } = splitByGender(order, genders);
-  return generateMixAmericano(males, females, { courts });
+/** Jadwal format terjadwal: penuh, atau tepat `target` ronde yang tetap merata. */
+export function scheduledRounds(
+  { format, courts, active, teams, genders }: Omit<RoundContext, "subs">,
+  target: number | null
+): Round[] {
+  const { males, females } = splitByGender(active, genders);
+  const full =
+    format === "team_americano"
+      ? generateTeamAmericano(teams, { courts })
+      : format === "americano"
+        ? generateAmericano(active, { courts })
+        : generateMixAmericano(males, females, { courts });
+  if (target === null || target === full.length) return full;
+  const from = target < full.length ? [] : full;
+  return addBalancedRounds(
+    format === "team_americano"
+      ? { kind: "teams", teams }
+      : format === "americano"
+        ? { kind: "players", players: active }
+        : { kind: "mix", males, females },
+    from,
+    target - from.length,
+    courts
+  );
 }
+
+const shuffled = (ctx: RoundContext): RoundContext => ({
+  ...ctx,
+  active: shuffle(ctx.active),
+  teams: shuffle(ctx.teams),
+});
 
 /** Satu ronde tambahan format terjadwal. */
 export function extraRound(ctx: RoundContext, rounds: readonly Round[]): Round {
-  const candidates = Array.from({ length: 20 }, () => freshSchedule(ctx)).flat();
+  const candidates = Array.from({ length: 20 }, () => scheduledRounds(shuffled(ctx), null)).flat();
   const index = Math.max(-1, ...rounds.map((r) => r.index)) + 1;
   return { ...pickRound(candidates, bySlot(rounds, ctx.subs)), index };
 }
@@ -270,32 +295,31 @@ export function useSession(
       };
     } else {
     const ordered = config.randomizeStart ? shuffle(active) : active;
-    if (config.format === "americano") {
-      // Jadwal pasti → buka SEMUA ronde sekaligus.
-      const sched = generateAmericano(ordered, { courts });
-      initRef.current = { teams: [], first: sched };
+    if (isScheduledFormat(config.format)) {
+      // Jadwal pasti → buka SEMUA ronde sekaligus. Tim manual jika initialTeams diisi.
+      const teams = !isTeamFormat(config.format)
+        ? []
+        : initialTeams?.length
+          ? initialTeams
+          : pairUp(ordered);
+      initRef.current = {
+        teams,
+        first: scheduledRounds(
+          { format: config.format, courts, active: ordered, teams, genders },
+          config.targetRounds
+        ),
+      };
     } else if (config.format === "mexicano") {
       initRef.current = {
         teams: [],
         first: [nextMexicanoRound(ordered, 0, { courts })],
       };
-    } else if (config.format === "mix_americano") {
-      // Jadwal campur PENUH (statik) — buka semua ronde sekaligus.
-      const { males, females } = splitByGender(ordered, genders);
-      const sched = generateMixAmericano(males, females, { courts });
-      initRef.current = { teams: [], first: sched };
     } else if (config.format === "mixicano") {
       const { males, females } = splitByGender(ordered, genders);
       initRef.current = {
         teams: [],
         first: [nextMixicanoRound(males, females, 0, { courts })],
       };
-    } else if (config.format === "team_americano") {
-      // Manual jika initialTeams diisi, selain itu auto-pairing.
-      const teams =
-        initialTeams && initialTeams.length ? initialTeams : pairUp(ordered);
-      const sched = generateTeamAmericano(teams, { courts });
-      initRef.current = { teams, first: sched };
     } else {
       const teams =
         initialTeams && initialTeams.length ? initialTeams : pairUp(ordered);
@@ -381,7 +405,7 @@ export function useSession(
     // Format terjadwal: susun ulang SELURUH jadwal.
     if (isScheduledFormat(config.format)) {
       clearScores(rounds);
-      setRounds(freshSchedule(ctx));
+      setRounds(scheduledRounds(shuffled(ctx), config.targetRounds));
       return;
     }
     // Format dinamis: acak ulang ronde TERAKHIR saja.

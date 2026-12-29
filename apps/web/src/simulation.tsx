@@ -1,13 +1,7 @@
 /** Simulasi jadwal sebelum sesi dimulai. */
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  generateAmericano,
-  generateMixAmericano,
-  generateTeamAmericano,
-  pairUp,
-  type Round,
-} from "@pedal/engine";
-import type { Format } from "./session";
+import { pairUp, type Round } from "@pedal/engine";
+import { isScheduledFormat, scheduledRounds, type Format } from "./session";
 import { FORMAT_LABEL } from "./ui";
 
 /* Simulasi/preview jadwal: distribusi main + keadilan + matriks partner (FR-EV-10). */
@@ -52,16 +46,16 @@ function ScheduleSimulation({
   format,
   courts,
   genders = {},
+  target,
 }: {
   names: string[];
   format: Format;
   courts: number;
   genders?: Record<string, "male" | "female">;
+  /** null = jadwal penuh. */
+  target: number | null;
 }) {
-  const isStatic =
-    format === "americano" ||
-    format === "team_americano" ||
-    format === "mix_americano";
+  const isStatic = isScheduledFormat(format);
 
   // Kunci turunan supaya jadwal tak dihitung ulang tiap render (array/objek
   // selalu dianggap "baru" sebagai dependency).
@@ -71,17 +65,15 @@ function ScheduleSimulation({
   const rounds = useMemo<Round[] | null>(() => {
     if (!isStatic || names.length < 4) return null;
     try {
-      if (format === "americano") return generateAmericano(names, { courts });
-      if (format === "team_americano")
-        return generateTeamAmericano(pairUp(names), { courts });
-      const males = names.filter((n) => genders[n] === "male");
-      const females = names.filter((n) => genders[n] === "female");
-      return generateMixAmericano(males, females, { courts });
+      return scheduledRounds(
+        { format, courts, active: names, teams: pairUp(names), genders },
+        target
+      );
     } catch {
       return null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isStatic, format, courts, namesKey, genderKey]);
+  }, [isStatic, format, courts, target, namesKey, genderKey]);
 
   const total = rounds?.length ?? 0;
   const [shown, setShown] = useState(0);
@@ -478,12 +470,15 @@ export function SimulationModal({
   format,
   courts,
   genders,
+  target,
   onClose,
 }: {
   names: string[];
   format: Format;
   courts: number;
   genders?: Record<string, "male" | "female">;
+  /** null = jadwal penuh. */
+  target: number | null;
   onClose: () => void;
 }) {
   // Esc menutup, dan halaman di belakang tak ikut ter-scroll.
@@ -541,6 +536,7 @@ export function SimulationModal({
             format={format}
             courts={courts}
             genders={genders}
+            target={target}
           />
         </div>
       </div>

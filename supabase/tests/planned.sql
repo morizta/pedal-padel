@@ -108,7 +108,7 @@ end $$;
 
 -- Mulai
 do $$
-declare s jsonb := '{"format":"mexicano","courts":1,"scoring":{"type":"point","points":24},"randomize_start":false,"standings_sort":"wins","tiebreak":"allow","compensate":false}';
+declare s jsonb := '{"format":"mexicano","courts":1,"scoring":{"type":"point","points":24},"randomize_start":false,"standings_sort":"wins","tiebreak":"allow","compensate":false,"target_rounds":5}';
 begin
   perform login(1);
   perform add_to_session(u(272), u(262));
@@ -121,7 +121,7 @@ begin
   perform rejects(format('select start_plan(u(272), ikut(272), ikut(272) || u(264), %L)', s), 'players changed');
   perform rejects(format('select start_plan(u(272), ikut(272), (ikut(272))[1:3], %L)', s), 'at least 4');
   perform start_plan(u(272), ikut(272), array[pid(7), u(261), u(262), u(263)], s);
-  assert (select status = 'live' and format = 'mexicano' and standings_sort = 'wins' and not compensate and wait_ids = '{}'
+  assert (select status = 'live' and format = 'mexicano' and standings_sort = 'wins' and not compensate and target_rounds = 5 and wait_ids = '{}'
           from events where id = u(272));
   assert (select player_names from events where id = u(272)) = '{"budi 2",Budi,G2,G3}', 'nama mengikuti ID';
   assert (select start_at <= now() from events where id = u(272)), 'mulai lebih awal dari rencana';
