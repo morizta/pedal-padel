@@ -144,18 +144,31 @@ export function pathToView(pathname: string, search: string): View {
 
 const here = () => window.location.pathname + window.location.search;
 
+/** true = boleh pindah halaman. */
 type LeaveGuard = () => Promise<boolean>;
-let leaveGuard: LeaveGuard | null = null;
+const guards = new Set<LeaveGuard>();
+let asking = false;
 
-/** Tanya dulu sebelum pindah halaman (isian belum disimpan). null = lepas. */
-export function setLeaveGuard(g: LeaveGuard | null) {
-  leaveGuard = g;
+/** Dijalankan sebelum pindah halaman (tanya atau tunggu simpanan). Hasil: pelepasnya. */
+export function addLeaveGuard(g: LeaveGuard): () => void {
+  guards.add(g);
+  return () => void guards.delete(g);
 }
 
-async function mayLeave(): Promise<boolean> {
-  if (leaveGuard && !(await leaveGuard())) return false;
-  leaveGuard = null;
-  return true;
+export function clearLeaveGuards() {
+  guards.clear();
+}
+
+export async function mayLeave(): Promise<boolean> {
+  if (asking) return false; // ketukan kedua selagi menunggu
+  asking = true;
+  try {
+    for (const g of [...guards]) if (!(await g())) return false;
+    guards.clear();
+    return true;
+  } finally {
+    asking = false;
+  }
 }
 
 export interface GoOptions {
@@ -174,7 +187,7 @@ export function useRoutedView() {
   const shown = useRef(viewToPath(view)); // alamat halaman yang sedang tampil
 
   const go = useCallback(async (v: View, { replace = false }: GoOptions = {}) => {
-    if (leaveGuard && !(await mayLeave())) return;
+    if (guards.size && !(await mayLeave())) return;
     setView(v);
     shown.current = viewToPath(v);
     const path = viewToPath(v);
@@ -187,7 +200,7 @@ export function useRoutedView() {
   /** Ke halaman asal; `fallback` bila dibuka langsung dari tautan. */
   const back = useCallback(
     async (fallback: View) => {
-      if (leaveGuard && !(await mayLeave())) return;
+      if (guards.size && !(await mayLeave())) return;
       if (window.history.state?.inApp) window.history.back();
       else void go(fallback, { replace: true });
     },
@@ -196,7 +209,7 @@ export function useRoutedView() {
 
   useEffect(() => {
     const onPop = () => {
-      if (leaveGuard) {
+      if (guards.size) {
         // Browser sudah pindah: kembalikan alamatnya dulu, baru tanya.
         window.history.pushState({ inApp: true }, "", shown.current);
         void mayLeave().then((ok) => ok && window.history.back());

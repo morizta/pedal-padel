@@ -1,0 +1,19 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+import { zeroStanding } from "./standings";
+import { StandingsTable } from "./standings-table";
+
+const rows = [
+  { ...zeroStanding("a"), points: 40, compensation: 13, adjustedPoints: 53 },
+  { ...zeroStanding("c"), points: 45, compensation: 0, adjustedPoints: 45 },
+];
+const text = (el: JSX.Element) => renderToStaticMarkup(el).replace(/<[^>]+>/g, " ");
+
+it("compensated: P yang tampil sama dengan yang menentukan urutan", () => {
+  const t = text(<StandingsTable standings={rows} compensated />);
+  expect(t).toMatch(/a\s+53\s+\+13/);
+  expect(t).toMatch(/c\s+45\s+0-0-0/);
+});
+
+it("klasemen total tetap poin mentah", () =>
+  expect(text(<StandingsTable standings={rows} />)).toMatch(/a\s+40\s+0-0-0/));

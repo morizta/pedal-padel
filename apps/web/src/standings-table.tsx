@@ -8,6 +8,7 @@ export function StandingsTable({
   up = 0,
   down = 0,
   note,
+  compensated = false,
 }: {
   standings: Standing[];
   names?: Record<string, string>;
@@ -16,6 +17,8 @@ export function StandingsTable({
   down?: number;
   /** Keterangan kecil di bawah nama. */
   note?: (playerId: string) => string | null;
+  /** Urutannya memakai poin + kompensasi (+M): tampilkan jumlah itu. */
+  compensated?: boolean;
 }) {
   // Pemain belum cukup: garisnya akan bertumpuk dan menyesatkan.
   const lines = up + down > 0 && up + down <= standings.length;
@@ -70,7 +73,12 @@ export function StandingsTable({
               )}
             </td>
             <td className="py-2 text-right font-data-mono font-bold tabular-nums">
-              {s.points}
+              {compensated ? s.adjustedPoints : s.points}
+              {compensated && s.compensation > 0 && (
+                <span className="block whitespace-nowrap text-xs font-normal text-on-surface-variant">
+                  +{s.compensation}
+                </span>
+              )}
             </td>
             <td className="py-2 text-right font-data-mono tabular-nums text-on-surface-variant">
               {s.wins}-{s.losses}-{s.ties}

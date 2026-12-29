@@ -29,7 +29,7 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 | File | Tanggung jawab |
 |---|---|
 | `apps/web/src/App.tsx` | Komponen UI utama: memilih layar menurut `View`, dashboard, jelajah, profil, admin, buat liga |
-| `apps/web/src/routes.ts` | `View` yang **tersinkron ke URL** via History API: `viewToPath`/`pathToView`, `useRoutedView` (`go`, `back`), dan `setLeaveGuard` untuk isian yang belum disimpan |
+| `apps/web/src/routes.ts` | `View` yang **tersinkron ke URL** via History API: `viewToPath`/`pathToView`, `useRoutedView` (`go`, `back`), dan `addLeaveGuard` untuk isian yang belum disimpan |
 | `apps/web/src/league-screen.tsx`, `division-screen.tsx`, `league-settings.tsx` | Halaman liga bertab, halaman satu divisi, dan League settings |
 | `apps/web/src/league-view.ts` | Logika murni yang teruji: jenis sesi, klasemen satu divisi, pengelompokan riwayat |
 | `apps/web/src/session.ts` | State sesi di sisi klien (ronde, draf skor); `addRound()` menambah satu ronde lewat `pickRound` (engine) |

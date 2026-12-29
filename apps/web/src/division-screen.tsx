@@ -133,11 +133,18 @@ export function DivisionScreen({
               <StandingsTable
                 standings={table.standings}
                 names={names}
+                compensated
                 up={table.up}
                 down={table.down}
               />
             ) : (
               <p className="text-sm text-on-surface-variant">No scores yet.</p>
+            )}
+            {table.standings.some((s) => s.compensation > 0) && (
+              <p className="text-sm text-on-surface-variant">
+                P includes extra points for players with fewer matches. The small
+                + shows how many.
+              </p>
             )}
             <button
               onClick={() => onNavigate({ t: "session", id: table.event.id })}

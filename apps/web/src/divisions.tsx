@@ -29,7 +29,7 @@ import {
   tierLabel,
   type Picks,
 } from "./stage";
-import type { View } from "./routes";
+import { addLeaveGuard, type View } from "./routes";
 import {
   FormatPicker,
   RankingFields,
@@ -209,6 +209,7 @@ export function DivisionSettings({
   const [swaps, setSwaps] = useState<Record<string, number>>({});
   const queue = useRef<Promise<void>>(Promise.resolve());
   const pending = useRef(0);
+  const failed = useRef(false);
   function save(fn: () => Promise<void>): Promise<void> {
     pending.current++;
     queue.current = queue.current.then(async () => {
@@ -218,12 +219,25 @@ export function DivisionSettings({
         // Kembali ke data server; perubahan yang gagal tidak boleh tampak tersimpan.
         setSwaps({});
         setRulePatch({});
+        failed.current = true;
         void fail(e);
       }
       if (--pending.current === 0) onChanged();
     });
     return queue.current;
   }
+
+  // Nama yang masih diketik ikut tersimpan, dan halaman berikutnya memuat data baru.
+  useEffect(
+    () =>
+      addLeaveGuard(async () => {
+        failed.current = false;
+        (document.activeElement as HTMLElement | null)?.blur();
+        await queue.current;
+        return !failed.current; // gagal: tetap di sini bersama pesannya
+      }),
+    []
+  );
 
   // Data server sudah termuat ulang: ketukan yang tersimpan tak perlu ditahan.
   useEffect(() => {

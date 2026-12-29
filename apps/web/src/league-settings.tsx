@@ -13,7 +13,7 @@ import {
 import { alertDialog, confirmDialog } from "./dialog";
 import { DivisionSettings } from "./divisions";
 import { LoadError } from "./league-screen";
-import { setLeaveGuard, type View } from "./routes";
+import { addLeaveGuard, clearLeaveGuards, type View } from "./routes";
 import { stageEvent } from "./stage";
 import { Card, errMsg, Field, outlineBtn, primaryBtn, RichText, Toggle } from "./ui";
 import { useAsync } from "./useAsync";
@@ -119,7 +119,7 @@ function LeagueDetails({ league, onSaved }: { league: League; onSaved: () => voi
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
-    setLeaveGuard(() =>
+    const release = addLeaveGuard(() =>
       confirmDialog("Your changes to the league details are not saved.", {
         title: "Leave without saving?",
         confirmText: "Leave anyway",
@@ -129,7 +129,7 @@ function LeagueDetails({ league, onSaved }: { league: League; onSaved: () => voi
     );
     return () => {
       window.removeEventListener("beforeunload", warn);
-      setLeaveGuard(null);
+      release();
     };
   }, [dirty]);
 
@@ -279,7 +279,7 @@ function LeaveOrDelete({ league, onGone }: { league: League; onGone: () => void 
       });
       return;
     }
-    setLeaveGuard(null);
+    clearLeaveGuards();
     onGone();
   }
 

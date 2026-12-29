@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { leagueTab, pathToView, viewToPath, type View } from "./routes";
+import { addLeaveGuard, leagueTab, mayLeave, pathToView, viewToPath, type View } from "./routes";
 
 const open = (url: string) => {
   const u = new URL(url, "http://x");
@@ -37,4 +37,25 @@ it("tab yang tidak ada di jenis liga itu jatuh ke tab pertama", () => {
   expect(leagueTab("divisions", false)).toBe("standings");
   expect(leagueTab("standings", true)).toBe("matchday");
   expect(leagueTab(undefined, false)).toBe("standings");
+});
+
+it("mayLeave: semua penjaga ditunggu; satu menolak = tetap; ketukan ganda diabaikan", async () => {
+  const seen: string[] = [];
+  let release = () => {};
+  const offSave = addLeaveGuard(async () => {
+    await new Promise<void>((r) => (release = r));
+    seen.push("saved");
+    return true;
+  });
+  const first = mayLeave();
+  expect(await mayLeave()).toBe(false); // masih menunggu yang pertama
+  release();
+  expect(await first).toBe(true);
+  expect(seen).toEqual(["saved"]);
+
+  offSave();
+  const off = addLeaveGuard(async () => false);
+  expect(await mayLeave()).toBe(false);
+  off();
+  expect(await mayLeave()).toBe(true);
 });
