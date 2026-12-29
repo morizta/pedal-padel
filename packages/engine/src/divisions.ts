@@ -63,8 +63,10 @@ function openAt(rows: Standing[], swap: number, d: DivisionResult): PlayerId[] {
     // Calon berikutnya: cukup sampai semua yang main sebagian bisa dilewati.
     const full = rows.filter((s) => !isPartial(s));
     const last = full[swap - 1] ? rows.indexOf(full[swap - 1]!) : rows.length;
-    for (const s of [...partial, ...rows.slice(swap, last + 1), ...tied(full)])
-      open.add(s);
+    const next = rows.filter(
+      (s, i) => i >= swap && (i <= last || cmp(s, rows[last]!) === 0)
+    );
+    for (const s of [...partial, ...next, ...tied(full)]) open.add(s);
   }
   return ids(rows.filter((s) => open.has(s)));
 }

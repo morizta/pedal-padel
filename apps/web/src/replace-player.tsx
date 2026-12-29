@@ -132,7 +132,8 @@ export function ReplacePlayer({
     <Modal
       title="Replace a player"
       subtitle="Rounds that already have scores stay as they are."
-      onClose={onClose}
+      // Ditutup saat menyimpan: skor yang diisi sesudahnya hilang ketika sesi dimuat ulang.
+      onClose={() => busy || onClose()}
     >
       <Field label="Who's leaving?">
         <select

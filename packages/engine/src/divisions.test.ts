@@ -146,6 +146,10 @@ describe("pemain yang hanya main sebagian", () => {
   it("calon berikutnya seri → semuanya ikut dipilih", () => {
     expect(up([9, 8, 7, 7], ["b"], 2).openUp).toEqual(["b", "c", "d"]);
   });
+  it("yang main sebagian dan seri dengan calon berikutnya ikut ditawarkan, apa pun urutannya", () => {
+    expect(up([9, 7, 7], ["a", "c"], 1).openUp).toEqual(["a", "b", "c"]);
+    expect(up([9, 7, 7], ["a", "b"], 1).openUp).toEqual(["a", "b", "c"]);
+  });
   it("beberapa sekaligus, dan semuanya sebagian", () => {
     expect(up([9, 8, 7, 6, 5], ["a", "c"], 2).openUp).toEqual(["a", "c", "d"]);
     expect(up([9, 8, 7], ["a", "b", "c"], 2).openUp).toEqual(["a", "b", "c"]);
