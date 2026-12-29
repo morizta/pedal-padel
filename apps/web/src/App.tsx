@@ -280,12 +280,8 @@ function AppShell({
             aria-label="SICOPA home"
             className="flex min-h-11 items-center gap-2"
           >
-            <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary-fixed">
-              <span className="material-symbols-outlined fill text-on-primary-fixed">
-                sports_tennis
-              </span>
-            </span>
-            <span className="font-display text-xl font-extrabold tracking-tight text-primary-fixed">
+            <img src="/logo.png" alt="" width={36} height={36} className="h-9 w-9" />
+            <span className="font-display text-xl font-extrabold tracking-tight">
               SICOPA
             </span>
           </button>

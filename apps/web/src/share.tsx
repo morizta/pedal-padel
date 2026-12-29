@@ -52,7 +52,6 @@ const W = 1080; // lebar kanvas template (px)
 const H = 1920; // tinggi (rasio 9:16, pas untuk story/feed)
 const NAVY = "#131b2e";
 const LIME = "#c3f400";
-const INK = "#161e00";
 
 const MEDAL = ["🥇", "🥈", "🥉"];
 
@@ -71,39 +70,11 @@ function signed(n: number): string {
   return n > 0 ? `+${n}` : `${n}`;
 }
 
-/** Logo SICOPA (raket + wordmark) untuk pojok template. */
+/** Logo SICOPA untuk pojok template; ikon berlatar supaya terbaca di atas foto. */
 function Brand({ light = false }: { light?: boolean }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-      <div
-        style={{
-          width: 56,
-          height: 56,
-          borderRadius: 14,
-          background: LIME,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <svg viewBox="0 0 64 64" width="40" height="40">
-          <path
-            fill={INK}
-            d="M32 9c-10.2 0-18.5 8.7-18.5 19.4 0 9.1 6 16.8 14.1 18.8v2.3h-4.2a3 3 0 0 0 0 6h13.2a3 3 0 0 0 0-6h-4.2v-2.3c8.1-2 14.1-9.7 14.1-18.8C50.5 17.7 42.2 9 32 9z"
-          />
-          {[
-            [32, 20],
-            [24.5, 25],
-            [39.5, 25],
-            [32, 29],
-            [24.5, 33.5],
-            [39.5, 33.5],
-            [32, 38],
-          ].map(([cx, cy], i) => (
-            <circle key={i} cx={cx} cy={cy} r={2.3} fill={LIME} />
-          ))}
-        </svg>
-      </div>
+      <img src="/apple-touch-icon.png" alt="" width={56} height={56} style={{ borderRadius: 14 }} />
       <span
         style={{
           fontFamily: "'Hanken Grotesk', sans-serif",

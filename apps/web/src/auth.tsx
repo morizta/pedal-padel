@@ -240,9 +240,7 @@ function AuthModal({ onClose }: { onClose: () => void }) {
             <span className="material-symbols-outlined text-[20px]">close</span>
           </button>
           <div className="relative flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-2xl bg-primary-fixed text-on-primary-fixed shadow-sm">
-              <span className="material-symbols-outlined">sports_tennis</span>
-            </span>
+            <img src="/logo.png" alt="" width={48} height={48} className="h-12 w-12 shrink-0" />
             <div className="min-w-0">
               <div className="font-display text-xl font-extrabold tracking-tight">
                 SICOPA
