@@ -346,7 +346,8 @@ create or replace function public.join_with_code(code text)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare lid uuid;
 begin
-  select id into lid from public.leagues where join_code = code;
+  select c.league_id into lid from public.club_codes c -- bagian 15
+    where c.code = upper(btrim(join_with_code.code));
   if lid is null then raise exception 'That code is not valid.'; end if;
   insert into public.league_users (league_id, user_id, status, role)
   values (lid, auth.uid(), 'member', 'member')
@@ -2076,3 +2077,93 @@ begin
     execute format('grant execute on function public.%s to authenticated', f);
   end loop;
 end $$;
+
+-- ────────────────────────────────────────────────────────────────────
+-- 15. Halaman club: tempat biasa main, kode undangan, dan ranking club.
+--     Kode dulu di leagues.join_code, yang terbaca siapa pun. Sekarang di
+--     club_codes, hanya untuk admin. Kolom lamanya tetap ada (selalu null)
+--     supaya tab lama tidak rusak.
+-- ────────────────────────────────────────────────────────────────────
+alter table public.leagues add column if not exists place text;
+alter table public.leagues drop constraint if exists leagues_place_len;
+alter table public.leagues add constraint leagues_place_len check (char_length(place) <= 120);
+
+create table if not exists public.club_codes (
+  league_id uuid primary key references public.leagues on delete cascade,
+  code      text not null unique
+);
+alter table public.club_codes enable row level security;
+drop policy if exists club_codes_read on public.club_codes;
+create policy club_codes_read on public.club_codes for select
+  using (public.is_league_admin(league_id, auth.uid()));
+revoke insert, update, delete, truncate on public.club_codes from anon, authenticated;
+
+-- 8 huruf/angka tanpa karakter ambigu. Byte 6 dan 8 uuid sebagian tetap: dilewati.
+create or replace function public.new_club_code()
+returns text language sql volatile set search_path = public as $$
+  select string_agg(substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', (get_byte(x.b, i) & 31) + 1, 1), '')
+  from (select uuid_send(gen_random_uuid()) as b) x, unnest(array[0,1,2,3,4,5,10,11]) i;
+$$;
+
+-- Pindahkan kode lama DULU, baru kosongkan kolomnya.
+insert into public.club_codes (league_id, code)
+  select id, join_code from public.leagues where visibility = 'private' and join_code is not null
+  on conflict do nothing;
+insert into public.club_codes (league_id, code)
+  select id, public.new_club_code() from public.leagues where visibility = 'private'
+  on conflict do nothing;
+update public.leagues set join_code = null where join_code is not null;
+
+create or replace function public.hide_join_code()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  new.join_code := null;
+  return new;
+end; $$;
+drop trigger if exists hide_join_code on public.leagues;
+create trigger hide_join_code before insert or update on public.leagues
+  for each row execute procedure public.hide_join_code();
+
+create or replace function public.sync_club_code()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.visibility = 'private' then
+    insert into club_codes values (new.id, new_club_code()) on conflict (league_id) do nothing;
+  else
+    delete from club_codes where league_id = new.id;
+  end if;
+  return null;
+end; $$;
+drop trigger if exists sync_club_code on public.leagues;
+create trigger sync_club_code after insert or update of visibility on public.leagues
+  for each row execute procedure public.sync_club_code();
+
+-- Yang terlihat di /join/KODE sebelum bergabung.
+create or replace function public.club_invite(code text)
+returns table (id uuid, name text, photo_url text, members int, joined boolean)
+language sql stable security definer set search_path = public as $$
+  select l.id, l.name, l.photo_url,
+         (select count(*) from league_users m where m.league_id = l.id and m.status = 'member')::int,
+         exists (select 1 from league_users m
+                 where m.league_id = l.id and m.user_id = auth.uid() and m.status = 'member')
+  from club_codes c join leagues l on l.id = c.league_id
+  where c.code = upper(btrim(club_invite.code));
+$$;
+
+create or replace function public.reset_club_code(lid uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare fresh text;
+begin
+  if not is_league_admin(lid, auth.uid()) then
+    raise exception 'Only club admins can reset the invite link.';
+  end if;
+  update club_codes set code = new_club_code() where league_id = lid returning code into fresh;
+  if fresh is null then raise exception 'A public club has no invite code.'; end if;
+  return fresh;
+end; $$;
+
+revoke execute on function public.new_club_code() from public, anon, authenticated;
+revoke execute on function public.reset_club_code(uuid) from public, anon;
+revoke execute on function public.join_with_code(text) from public, anon;
+grant execute on function public.reset_club_code(uuid) to authenticated;
+grant execute on function public.club_invite(text) to anon, authenticated;

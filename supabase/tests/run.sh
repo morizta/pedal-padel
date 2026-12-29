@@ -44,8 +44,14 @@ join 7 & one=$!
 join 6 & two=$!
 wait $one; wait $two
 [ "$(cat "$dir"/join? | grep -c '"in"')" = 1 ] && [ "$(cat "$dir"/join? | grep -c '"full"')" = 1 ] || { echo "join bersamaan"; cat "$dir"/join?; exit 1; }
+run "$here/club.sql"
+# Club dari versi lama: kodenya masih di kolom leagues.join_code.
+q "alter table leagues disable trigger user; delete from club_codes where league_id in (u(10), u(700));
+   update leagues set join_code = 'LAMA22' where id = u(700); alter table leagues enable trigger user" >/dev/null
 run "$here/../schema.sql" # ...juga saat sudah ada event terkunci
 psql -h "$dir" -U postgres -X -q -v ON_ERROR_STOP=1 -c "do \$\$ begin
+  assert kode(700) = 'LAMA22' and length(kode(10)) = 8, 'kode lama pindah';
+  assert not exists (select 1 from leagues where join_code is not null), 'kolom lama dikosongkan';
   assert res(114) = '{}' and res(115) = '{\"0-1\":[161,162,163,164,8,4]}', 'pengisian awal: ' || res(115)::text;
 end \$\$"
 echo "SQL tests: OK"
