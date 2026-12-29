@@ -62,6 +62,7 @@ import {
   RichText,
   StatusBadge,
 } from "./ui";
+import { subsOf } from "./replace";
 import { useAsync } from "./useAsync";
 
 export function SessionScreen({
@@ -208,7 +209,14 @@ function SessionInner({
   const canEdit = canManage && event.status !== "finished" && !event.locked;
 
   const session = useSession(
-    { config, players: event.players, restore, initialTeams: event.teams, genders },
+    {
+      config,
+      players: event.players,
+      restore,
+      initialTeams: event.teams,
+      genders,
+      subs: subsOf(event),
+    },
     () => onExit(event)
   );
 

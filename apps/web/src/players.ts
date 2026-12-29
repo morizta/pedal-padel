@@ -2,7 +2,10 @@
 import type { DbEvent } from "./db";
 
 type Ref = { id: string; name: string };
-type EventPlayers = Pick<DbEvent, "players" | "playerIds" | "teams" | "rounds">;
+type EventPlayers = Pick<
+  DbEvent,
+  "players" | "playerIds" | "inactiveIds" | "teams" | "rounds"
+>;
 
 export const norm = (name: string) => name.trim().toLowerCase();
 
@@ -65,6 +68,7 @@ export function replacePlayer(e: EventPlayers, from: Ref, to: Ref): EventPlayers
   return {
     players: e.players.map(rn),
     playerIds: e.playerIds.map((id) => (id === from.id ? to.id : id)),
+    inactiveIds: e.inactiveIds.map((id) => (id === from.id ? to.id : id)),
     teams: e.teams.map(pair),
     rounds: e.rounds.map((r) => ({
       ...r,

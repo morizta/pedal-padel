@@ -36,6 +36,7 @@ import {
   type Score,
   type ScoreDraft,
 } from "./scores";
+import { bySlot, type Sub } from "./replace";
 
 export type Format =
   | "americano"
@@ -153,9 +154,60 @@ function teamRestCount(
   return rc;
 }
 
+/** Yang menentukan isi ronde baru. */
+export interface RoundContext {
+  format: Format;
+  courts: number;
+  /** Tanpa pemain yang sudah diganti. */
+  active: PlayerId[];
+  teams: Pair[];
+  genders: Record<PlayerId, Gender>;
+  subs: readonly Sub[];
+}
+
+/** Satu jadwal penuh dengan urutan acak (format terjadwal). */
+function freshSchedule({ format, courts, active, teams, genders }: RoundContext): Round[] {
+  if (format === "team_americano")
+    return generateTeamAmericano(shuffle(teams), { courts });
+  const order = shuffle(active);
+  if (format === "americano") return generateAmericano(order, { courts });
+  const { males, females } = splitByGender(order, genders);
+  return generateMixAmericano(males, females, { courts });
+}
+
+/** Satu ronde tambahan format terjadwal. */
+export function extraRound(ctx: RoundContext, rounds: readonly Round[]): Round {
+  const candidates = Array.from({ length: 20 }, () => freshSchedule(ctx)).flat();
+  const index = Math.max(-1, ...rounds.map((r) => r.index)) + 1;
+  return { ...pickRound(candidates, bySlot(rounds, ctx.subs)), index };
+}
+
+/** Ronde setelah `before` untuk format dinamis; ronde pertama diacak. */
+export function dynamicRound(
+  { format, courts, active, teams, genders, subs }: RoundContext,
+  before: readonly Round[],
+  results: readonly MatchResult[]
+): Round {
+  const idx = before.length;
+  const order = (ids: PlayerId[]) =>
+    idx === 0 ? shuffle(ids) : rankPlayers(ids, results);
+  if (format === "team_mexicano")
+    return nextTeamMexicanoRound(
+      idx === 0 ? shuffle(teams) : rankTeams(teams, results),
+      idx,
+      { courts, restCount: teamRestCount(before, teams) }
+    );
+  const opts = { courts, restCount: playerRestCount(bySlot(before, subs)) };
+  if (format === "mexicano") return nextMexicanoRound(order(active), idx, opts);
+  const { males, females } = splitByGender(active, genders);
+  return nextMixicanoRound(order(males), order(females), idx, opts);
+}
+
 export interface Session {
   config: SessionConfig;
+  /** Semua peserta, termasuk yang sudah diganti. */
   players: PlayerId[];
+  active: PlayerId[];
   /** Tim tetap (hanya untuk format tim; [] selain itu). */
   teams: Pair[];
   rounds: Round[];
@@ -195,11 +247,14 @@ export function useSession(
     initialTeams?: Pair[];
     /** Gender per pemain (untuk format Mix/Mixicano). */
     genders?: Record<PlayerId, Gender>;
+    /** Yang sudah diganti: tetap di `players` (klasemen), tidak masuk ronde baru. */
+    subs?: readonly Sub[];
   },
   onReset: () => void
 ): Session {
-  const { config, players, restore, initialTeams, genders = {} } = initial;
+  const { config, players, restore, initialTeams, genders = {}, subs = [] } = initial;
   const courts = config.courts;
+  const active = players.filter((p) => !subs.some(([out]) => out === p));
 
   // Inisialisasi sekali dari SATU urutan, agar jadwal & ronde-1 konsisten.
   const initRef = useRef<{
@@ -214,7 +269,7 @@ export function useSession(
         first: restore.rounds,
       };
     } else {
-    const ordered = config.randomizeStart ? shuffle(players) : [...players];
+    const ordered = config.randomizeStart ? shuffle(active) : active;
     if (config.format === "americano") {
       // Jadwal pasti → buka SEMUA ronde sekaligus.
       const sched = generateAmericano(ordered, { courts });
@@ -297,24 +352,23 @@ export function useSession(
     rounds.length > 1 &&
     !last!.matches.some((m) => isScored(scores, `${last!.index}-${m.court}`));
 
-  /** Satu jadwal penuh dengan urutan acak (format terjadwal). */
-  const freshSchedule = (): Round[] => {
-    if (config.format === "team_americano")
-      return generateTeamAmericano(shuffle(teamsRef.current), { courts });
-    const order = shuffle(players);
-    if (config.format === "americano")
-      return generateAmericano(order, { courts });
-    const { males, females } = splitByGender(order, genders);
-    return generateMixAmericano(males, females, { courts });
+  const ctx: RoundContext = {
+    format: config.format,
+    courts,
+    active,
+    teams: teamsRef.current,
+    genders,
+    subs,
   };
 
   const addRound = () => {
     if (!canAddRound) return;
-    if (isScheduledFormat(config.format)) {
-      const candidates = Array.from({ length: 20 }, freshSchedule).flat();
-      const index = Math.max(-1, ...rounds.map((r) => r.index)) + 1;
-      setRounds([...rounds, { ...pickRound(candidates, rounds), index }]);
-    } else nextRound();
+    setRounds([
+      ...rounds,
+      isScheduledFormat(config.format)
+        ? extraRound(ctx, rounds)
+        : dynamicRound(ctx, rounds, results),
+    ]);
   };
 
   const removeLastRound = () => {
@@ -323,89 +377,24 @@ export function useSession(
     setRounds(rounds.slice(0, -1));
   };
 
-  const nextRound = useCallback(() => {
-    setRounds((prev) => {
-      const idx = prev.length;
-      switch (config.format) {
-        case "mexicano":
-          return [
-            ...prev,
-            nextMexicanoRound(rankPlayers(players, results), idx, {
-              courts,
-              restCount: playerRestCount(prev),
-            }),
-          ];
-        case "team_mexicano":
-          return [
-            ...prev,
-            nextTeamMexicanoRound(rankTeams(teamsRef.current, results), idx, {
-              courts,
-              restCount: teamRestCount(prev, teamsRef.current),
-            }),
-          ];
-        case "mixicano": {
-          const { males, females } = splitByGender(players, genders);
-          return [
-            ...prev,
-            nextMixicanoRound(
-              rankPlayers(males, results),
-              rankPlayers(females, results),
-              idx,
-              { courts, restCount: playerRestCount(prev) }
-            ),
-          ];
-        }
-        default:
-          return prev;
-      }
-    });
-  }, [config.format, players, results, courts, genders]);
-
   const reshuffle = () => {
     // Format terjadwal: susun ulang SELURUH jadwal.
     if (isScheduledFormat(config.format)) {
       clearScores(rounds);
-      setRounds(freshSchedule());
+      setRounds(freshSchedule(ctx));
       return;
     }
-
-    if (last) clearScores([last]);
     // Format dinamis: acak ulang ronde TERAKHIR saja.
-    setRounds((prev) => {
-      const idx = prev.length - 1;
-      if (idx < 0) return prev;
-      const before = prev.slice(0, idx); // ronde sebelum yang diganti
-      const replacement =
-        config.format === "mexicano"
-          ? nextMexicanoRound(
-              idx === 0 ? shuffle(players) : rankPlayers(players, results),
-              idx,
-              { courts, restCount: playerRestCount(before) }
-            )
-          : config.format === "mixicano"
-            ? (() => {
-                const { males, females } = splitByGender(players, genders);
-                return nextMixicanoRound(
-                  idx === 0 ? shuffle(males) : rankPlayers(males, results),
-                  idx === 0 ? shuffle(females) : rankPlayers(females, results),
-                  idx,
-                  { courts, restCount: playerRestCount(before) }
-                );
-              })()
-            : nextTeamMexicanoRound(
-                idx === 0
-                  ? shuffle(teamsRef.current)
-                  : rankTeams(teamsRef.current, results),
-                idx,
-                { courts, restCount: teamRestCount(before, teamsRef.current) }
-              );
-      return [...prev.slice(0, idx), replacement];
-    });
+    if (!last) return;
+    clearScores([last]);
+    const before = rounds.slice(0, -1);
+    setRounds([...before, dynamicRound(ctx, before, results)]);
   };
 
   return {
     config,
     players,
+    active,
     teams: teamsRef.current,
     rounds,
     scores,

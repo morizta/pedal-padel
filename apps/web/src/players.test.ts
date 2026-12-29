@@ -20,6 +20,7 @@ describe("replacePlayer", () => {
   const event = (name: string, ids: string[]) => ({
     players: [name, "B", "C", "D", "E"],
     playerIds: ids,
+    inactiveIds: ids.slice(0, 1),
     teams: [[name, "B"]] as [string, string][],
     rounds: [
       {

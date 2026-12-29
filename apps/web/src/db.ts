@@ -288,6 +288,7 @@ export async function mergeGuestIntoAccount(
       .update({
         player_names: next.players,
         player_ids: next.playerIds,
+        inactive_ids: next.inactiveIds,
         teams: next.teams,
         rounds: next.rounds,
       })
@@ -1107,6 +1108,8 @@ export interface DbEvent {
   /** Poin kompensasi (+M) untuk pemain yang main lebih sedikit. */
   compensate: boolean;
   playerIds: string[];
+  /** Peserta yang sudah diganti; tetap ada di playerIds. */
+  inactiveIds: string[];
   /** Nama peserta (identitas engine). */
   players: string[];
   teams: Pair[];
@@ -1125,7 +1128,7 @@ export interface DbEvent {
 }
 
 const EVENT_COLS =
-  "id,league_id,owner_id,name,format,courts,scoring,randomize_start,status,visibility,description,notes,photo_url,start_at,standings_sort,tiebreak,compensate,player_ids,player_names,teams,rounds,scores,created_at,updated_at,rounds_version,division_id,stage,leagues!events_league_id_fkey(current_stage)";
+  "id,league_id,owner_id,name,format,courts,scoring,randomize_start,status,visibility,description,notes,photo_url,start_at,standings_sort,tiebreak,compensate,player_ids,inactive_ids,player_names,teams,rounds,scores,created_at,updated_at,rounds_version,division_id,stage,leagues!events_league_id_fkey(current_stage)";
 
 function mapEvent(r: any): DbEvent {
   return {
@@ -1147,6 +1150,7 @@ function mapEvent(r: any): DbEvent {
     tiebreak: r.tiebreak ?? "unique",
     compensate: r.compensate ?? true,
     playerIds: r.player_ids ?? [],
+    inactiveIds: r.inactive_ids ?? [],
     players: r.player_names ?? [],
     teams: r.teams ?? [],
     rounds: r.rounds ?? [],
@@ -1337,6 +1341,23 @@ export async function saveSession(
     ...scorePatch(dirty),
     new_rounds: schedule?.rounds ?? null,
     new_teams: schedule?.teams ?? null,
+  });
+  if (error) throw error;
+  return data;
+}
+
+/** changed = `index` ronde yang benar-benar berubah menurut server. */
+export async function replacePlayerInSession(
+  id: string,
+  version: number,
+  outId: string,
+  inId: string
+): Promise<{ changed: number[] }> {
+  const { data, error } = await db().rpc("replace_player", {
+    eid: id,
+    version,
+    out_id: outId,
+    in_id: inId,
   });
   if (error) throw error;
   return data;
