@@ -9,6 +9,7 @@ import {
   handle,
 } from "./auth";
 import {
+  compareStandings,
   computeStandings,
   computeTeamStandings,
   teamKey,
@@ -6992,15 +6993,7 @@ type SortBy = "points" | "wins";
 
 function sortStandings(by: SortBy) {
   return (a: Standing, b: Standing): number =>
-    by === "wins"
-      ? b.wins - a.wins ||
-        b.wins - b.losses - (a.wins - a.losses) ||
-        b.adjustedPoints - a.adjustedPoints ||
-        a.playerId.localeCompare(b.playerId)
-      : b.adjustedPoints - a.adjustedPoints ||
-        b.gamesDiff - a.gamesDiff ||
-        b.wins - a.wins ||
-        a.playerId.localeCompare(b.playerId);
+    compareStandings(by)(a, b) || a.playerId.localeCompare(b.playerId);
 }
 
 function SortToggle({

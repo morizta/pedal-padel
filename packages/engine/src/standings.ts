@@ -41,6 +41,22 @@ export interface StandingsOptions {
   compensate?: boolean;
 }
 
+export type StandingsSort = "points" | "wins";
+
+/** Pembanding klasemen; 0 = seri sungguhan (nama tidak ikut menentukan). */
+export function compareStandings(
+  by: StandingsSort
+): (a: Standing, b: Standing) => number {
+  return (a, b) =>
+    by === "wins"
+      ? b.wins - a.wins ||
+        b.wins - b.losses - (a.wins - a.losses) ||
+        b.adjustedPoints - a.adjustedPoints
+      : b.adjustedPoints - a.adjustedPoints ||
+        b.gamesDiff - a.gamesDiff ||
+        b.wins - a.wins;
+}
+
 export function computeStandings(
   results: readonly MatchResult[],
   opts: StandingsOptions = {}
@@ -101,9 +117,6 @@ export function computeStandings(
 
   return rows.sort(
     (a, b) =>
-      b.adjustedPoints - a.adjustedPoints ||
-      b.gamesDiff - a.gamesDiff ||
-      b.wins - a.wins ||
-      a.playerId.localeCompare(b.playerId)
+      compareStandings("points")(a, b) || a.playerId.localeCompare(b.playerId)
   );
 }
