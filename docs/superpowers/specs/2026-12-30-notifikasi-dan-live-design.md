@@ -119,6 +119,11 @@ Kuota gratis Supabase kemungkinan cukup untuk ukuran sekarang, tetapi angka past
 
 `schema.sql` dijalankan sebelum aplikasinya, seperti tahap 5. Tab versi lama tetap jalan.
 
+# Perubahan setelah 7A (disetujui 30 Desember 2026)
+
+- **"Sesi selesai" hanya untuk yang satu club dengan pembuat sesi atau yang menekan Join sendiri**, di lonceng maupun di HP. Tanpa ini, akun mana pun bisa mengirim teks ke lonceng orang yang tidak dikenalnya.
+- Hal teknis yang diperiksa di awal rencana 7B mengubah satu cara: **pratinjau link dibuat database, bukan fungsi server**, karena fungsi server Supabase tidak bisa mengirim HTML di alamat bawaannya.
+
 # Keputusan yang saya ambil
 
 1. Dibagi menjadi 7A dan 7B; 7A bisa dirilis sendiri.
