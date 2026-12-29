@@ -399,7 +399,10 @@ begin
     new.updated_at := now();
     new.updated_by := coalesce(new.updated_by, auth.uid());
   else -- UPDATE
-    new.created_at := old.created_at;
+    -- Sesi terencana dihitung sejak dimulai, supaya urutan rating benar (bagian 14).
+    if current_setting('sicopa.plan', true) is distinct from 'on' then
+      new.created_at := old.created_at;
+    end if;
     new.created_by := old.created_by;
     new.updated_at := now();
     new.updated_by := auth.uid();
@@ -1203,6 +1206,8 @@ end; $$;
 --     Yang berubah dicatat di player_merges supaya bisa dibatalkan. Tanda
 --     sicopa.merge menyala selama satu merge/undo: trigger roster melewatkannya.
 -- ────────────────────────────────────────────────────────────────────
+alter table public.events
+  add column if not exists wait_ids uuid[] not null default '{}'; -- antrean sesi terencana (bagian 14)
 alter table public.players
   add column if not exists merged_into uuid references public.players on delete set null;
 create index if not exists players_merged_into_idx on public.players (merged_into);
@@ -1283,13 +1288,13 @@ end; $$;
 create or replace function public.guard_merged_event()
 returns trigger language plpgsql set search_path = public as $$
 begin
-  if tg_op = 'INSERT' or new.player_ids is distinct from old.player_ids then
-    perform reject_merged(new.player_ids);
+  if tg_op = 'INSERT' or (new.player_ids, new.wait_ids) is distinct from (old.player_ids, old.wait_ids) then
+    perform reject_merged(new.player_ids || new.wait_ids);
   end if;
   return new;
 end; $$;
 drop trigger if exists guard_merged_event on public.events;
-create trigger guard_merged_event before insert or update of player_ids on public.events
+create trigger guard_merged_event before insert or update of player_ids, wait_ids on public.events
   for each row execute procedure public.guard_merged_event();
 
 create or replace function public.guard_merged_member()
@@ -1329,7 +1334,15 @@ begin
   if a.user_id is not null then
     raise exception 'Only a guest can be merged, not an account.';
   end if;
-  select name into shared from events where player_ids @> array[from_id, to_id] limit 1;
+  select name into shared from events
+    where status = 'planned' and from_id = any(player_ids || wait_ids) and to_id = any(player_ids || wait_ids)
+    limit 1;
+  if found then
+    raise exception '"%" and "%" are both in "%". Take one of them out of that session first.',
+      a.display_name, b.display_name, shared;
+  end if;
+  select name into shared from events
+    where status <> 'cancelled' and player_ids @> array[from_id, to_id] limit 1;
   if found then
     raise exception '"%" and "%" both played in "%", so they are two different people.',
       a.display_name, b.display_name, shared;
@@ -1351,22 +1364,24 @@ begin
   -- Urutan kunci sama dengan simpan skor dan confirm_stage: club, sesi, pemain.
   perform 1 from leagues where id in (
     select league_id from league_members where player_id = from_id) order by id for share;
-  perform 1 from events where player_ids @> array[from_id] order by id for update;
-  select coalesce(array_agg(id), '{}') into evs from events where player_ids @> array[from_id];
+  perform 1 from events where (player_ids @> array[from_id] or wait_ids @> array[from_id]) and status <> 'cancelled'
+    order by id for update;
+  select coalesce(array_agg(id), '{}') into evs from events
+    where (player_ids @> array[from_id] or wait_ids @> array[from_id]) and status <> 'cancelled';
   perform 1 from players where id in (from_id, to_id) order by id for update;
   -- Sesi yang dibuat selama menunggu belum terkunci: ulangi daripada saling mengunci.
-  if exists (select 1 from events where player_ids @> array[from_id] and id <> all(evs)) then
+  if exists (select 1 from events where (player_ids @> array[from_id] or wait_ids @> array[from_id]) and status <> 'cancelled'
+             and id <> all(evs)) then
     raise exception 'Someone else is changing this guest''s sessions. Try again.';
   end if;
   perform check_merge(from_id, to_id);
   perform set_config('sicopa.merge', 'on', true);
 
-  with u as (
-    update events set
-      player_ids = array_replace(player_ids, from_id, to_id),
-      inactive_ids = array_replace(inactive_ids, from_id, to_id)
-    where player_ids @> array[from_id] returning id)
-  select coalesce(array_agg(id), '{}') into evs from u;
+  update events set
+    player_ids = array_replace(player_ids, from_id, to_id),
+    inactive_ids = array_replace(inactive_ids, from_id, to_id),
+    wait_ids = array_replace(wait_ids, from_id, to_id)
+  where id = any(evs);
 
   for seat in select league_id, division_id from league_members where player_id = from_id loop
     select * into theirs from league_members
@@ -1453,8 +1468,9 @@ begin
 
   update events set
     player_ids = array_replace(player_ids, b.id, a.id),
-    inactive_ids = array_replace(inactive_ids, b.id, a.id)
-  where id = any(m.event_ids) and player_ids @> array[b.id];
+    inactive_ids = array_replace(inactive_ids, b.id, a.id),
+    wait_ids = array_replace(wait_ids, b.id, a.id)
+  where id = any(m.event_ids) and b.id = any(player_ids || wait_ids);
 
   for seat in
     select x.league, d.id as division, x.how
@@ -1749,3 +1765,294 @@ begin
   end loop;
 end $$;
 grant execute on function public.claim_info(text) to anon, authenticated;
+
+-- ────────────────────────────────────────────────────────────────────
+-- 14. Sesi terencana: events berstatus 'planned', tanpa jadwal ronde. Peserta
+--     hanya berubah lewat fungsi di bawah, yang mengunci sesinya. start_plan
+--     menjadikannya sesi biasa ('live'); cancel_plan → 'cancelled'.
+-- ────────────────────────────────────────────────────────────────────
+alter table public.events add column if not exists place text;
+alter table public.events add column if not exists end_at timestamptz;
+alter table public.events add column if not exists capacity int check (capacity between 4 and 32);
+alter table public.events add column if not exists access text check (access in ('anyone', 'club'));
+create index if not exists events_planned_idx on public.events (start_at) where status = 'planned';
+create index if not exists events_wait_ids_idx on public.events using gin (wait_ids);
+
+create or replace function public.guard_plan()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if pg_trigger_depth() > 1 or current_setting('sicopa.plan', true) = 'on'
+     or current_setting('sicopa.merge', true) = 'on' then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    if new.status = 'planned' then
+      if new.start_at is null or new.capacity is null or new.access is null then
+        raise exception 'A planned session needs a start time, a number of players and who can join.';
+      end if;
+      if new.stage is not null or new.division_id is not null then
+        raise exception 'Division sessions can''t be planned for joining.';
+      end if;
+      if new.access = 'club' and new.league_id is null then
+        raise exception 'Only a club session can be limited to club members.';
+      end if;
+      if new.rounds <> '[]' or new.scores <> '{}' or new.wait_ids <> '{}'
+         or cardinality(new.player_ids) > new.capacity
+         or cardinality(new.player_ids) <> cardinality(new.player_names) then
+        raise exception 'This session has not started, so it can''t have matches yet.';
+      end if;
+    elsif new.status = 'cancelled' then
+      raise exception 'A new session can''t be cancelled.';
+    end if;
+  elsif old.status = 'planned' then
+    -- Tab lama akan mencoba membuat jadwal atau memulainya sendiri.
+    if new.start_at is null
+       or (new.status, new.rounds, new.scores, new.teams, new.player_ids, new.player_names,
+           new.inactive_ids, new.wait_ids, new.capacity, new.access, new.stage, new.division_id, new.league_id)
+          is distinct from
+          (old.status, old.rounds, old.scores, old.teams, old.player_ids, old.player_names,
+           old.inactive_ids, old.wait_ids, old.capacity, old.access, old.stage, old.division_id, old.league_id)
+    then
+      raise exception 'This session has not started yet. Reload the page.' using errcode = 'PT409';
+    end if;
+  elsif old.status = 'cancelled' and new.status <> 'cancelled' then
+    raise exception 'This session was cancelled.';
+  elsif new.status <> old.status and new.status in ('planned', 'cancelled') then
+    raise exception 'A session that started cannot be planned or cancelled.';
+  end if;
+  return new;
+end; $$;
+drop trigger if exists guard_plan on public.events;
+create trigger guard_plan before insert or update on public.events
+  for each row execute procedure public.guard_plan();
+
+-- Kunci satu rencana, atau gagal dengan alasannya.
+create or replace function public.plan_for_update(eid uuid, host boolean)
+returns public.events language plpgsql security definer set search_path = public as $$
+declare ev events;
+begin
+  select * into ev from events where id = eid for update;
+  if not found then raise exception 'Session not found.'; end if;
+  if host and (ev.owner_id = auth.uid() or is_league_admin(ev.league_id, auth.uid())
+               or is_superadmin(auth.uid())) is not true then
+    raise exception 'Only the host can do this.';
+  end if;
+  if ev.status = 'cancelled' then raise exception 'This session was cancelled.'; end if;
+  if ev.status <> 'planned' then raise exception 'This session has already started.'; end if;
+  return ev;
+end; $$;
+
+-- "Budi" → "Budi 2" bila sudah dipakai: jadwal menulis nama, jadi harus berbeda.
+-- Aturannya sama dengan freeName di apps/web/src/people.ts.
+create or replace function public.free_session_name(names text[], wanted text)
+returns text language plpgsql immutable set search_path = public as $$
+declare
+  used text[] := array(select lower(trim(x)) from unnest(names) x);
+  n int := 1;
+  pick text := trim(wanted);
+begin
+  while lower(pick) = any(used) loop
+    n := n + 1;
+    pick := trim(wanted) || ' ' || n;
+  end loop;
+  return pick;
+end; $$;
+
+create or replace function public.plan_add(ev public.events, pid uuid)
+returns public.events language plpgsql security definer set search_path = public as $$
+declare wanted text;
+begin
+  select display_name into wanted from players where id = pid;
+  if found then
+    ev.player_names := ev.player_names || free_session_name(ev.player_names, wanted);
+    ev.player_ids := ev.player_ids || pid;
+  end if;
+  return ev;
+end; $$;
+
+create or replace function public.plan_drop(ev public.events, pid uuid)
+returns public.events language plpgsql immutable set search_path = public as $$
+declare i int := array_position(ev.player_ids, pid);
+begin
+  if i is not null then
+    ev.player_ids := ev.player_ids[:i - 1] || ev.player_ids[i + 1:];
+    ev.player_names := ev.player_names[:i - 1] || ev.player_names[i + 1:];
+  end if;
+  ev.wait_ids := array_remove(ev.wait_ids, pid);
+  return ev;
+end; $$;
+
+-- Simpan rencana yang sudah dikunci. Tempat kosong diisi dari antrean.
+create or replace function public.plan_save(ev public.events)
+returns void language plpgsql security definer set search_path = public as $$
+declare head uuid;
+begin
+  while ev.status = 'planned' and cardinality(ev.player_ids) < ev.capacity
+        and cardinality(ev.wait_ids) > 0 loop
+    head := ev.wait_ids[1];
+    ev.wait_ids := ev.wait_ids[2:];
+    ev := plan_add(ev, head);
+  end loop;
+  perform set_config('sicopa.plan', 'on', true);
+  update events set
+    name = ev.name, start_at = ev.start_at, end_at = ev.end_at, place = ev.place, notes = ev.notes,
+    capacity = ev.capacity, access = ev.access, format = ev.format, courts = ev.courts,
+    scoring = ev.scoring, randomize_start = ev.randomize_start, standings_sort = ev.standings_sort,
+    tiebreak = ev.tiebreak, compensate = ev.compensate, teams = ev.teams, status = ev.status,
+    created_at = ev.created_at, player_ids = ev.player_ids, player_names = ev.player_names,
+    wait_ids = ev.wait_ids
+  where id = ev.id;
+  perform set_config('sicopa.plan', '', true);
+end; $$;
+
+create or replace function public.join_session(eid uuid, waitlist boolean default false)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  self uuid := self_player(me);
+  ev events := plan_for_update(eid, false);
+begin
+  if self = any(ev.player_ids) then return '{"state":"in"}'; end if;
+  if self = any(ev.wait_ids) then return '{"state":"waiting"}'; end if;
+  if ev.access = 'club' and not exists (
+    select 1 from league_users where league_id = ev.league_id and user_id = me and status = 'member')
+  then
+    raise exception 'Only club members can join this session.';
+  end if;
+  if ev.format like 'mix%' and (select gender from players where id = self) is null then
+    raise exception 'This is a mixed session. Choose your gender first.';
+  end if;
+  if cardinality(ev.player_ids) < ev.capacity then
+    perform plan_save(plan_add(ev, self));
+    return '{"state":"in"}';
+  end if;
+  if not waitlist then return '{"state":"full"}'; end if;
+  ev.wait_ids := ev.wait_ids || self;
+  perform plan_save(ev);
+  return '{"state":"waiting"}';
+end; $$;
+
+create or replace function public.leave_session(eid uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  self uuid := self_player(auth.uid());
+  ev events := plan_for_update(eid, false);
+begin
+  if self = any(ev.player_ids || ev.wait_ids) then perform plan_save(plan_drop(ev, self)); end if;
+end; $$;
+
+create or replace function public.add_to_session(eid uuid, pid uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  ev events := plan_for_update(eid, true);
+  p players;
+begin
+  select * into p from players where id = pid;
+  if p.id is null then raise exception 'Player not found.'; end if;
+  if pid = any(ev.player_ids || ev.wait_ids) then
+    raise exception '% is already in this session.', p.display_name;
+  end if;
+  if (p.user_id = me or (p.user_id is null and (p.owner_id = me or exists (
+        select 1 from league_members where league_id = ev.league_id and player_id = pid)))
+      or exists (select 1 from league_users
+                 where league_id = ev.league_id and user_id = p.user_id and status = 'member')) is not true then
+    raise exception 'You can add your own guests and people in this club. Others need to join themselves.';
+  end if;
+  if cardinality(ev.player_ids) >= ev.capacity then
+    raise exception 'This session is full. Raise the number of players first.';
+  end if;
+  perform plan_save(plan_add(ev, pid));
+end; $$;
+
+create or replace function public.remove_from_session(eid uuid, pid uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform plan_save(plan_drop(plan_for_update(eid, true), pid));
+end; $$;
+
+create or replace function public.edit_plan(eid uuid, patch jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  ev events := plan_for_update(eid, true);
+  k text;
+begin
+  select key into k from jsonb_object_keys(patch) key
+    where key <> all('{name,start_at,end_at,place,capacity,access,format,notes}') limit 1;
+  if found then raise exception '"%" cannot be changed here.', k; end if;
+  if patch ? 'name' then ev.name := coalesce(nullif(trim(patch ->> 'name'), ''), ev.name); end if;
+  if patch ? 'start_at' then ev.start_at := (patch ->> 'start_at')::timestamptz; end if;
+  if patch ? 'end_at' then ev.end_at := (patch ->> 'end_at')::timestamptz; end if;
+  if patch ? 'place' then ev.place := nullif(trim(patch ->> 'place'), ''); end if;
+  if patch ? 'notes' then ev.notes := nullif(trim(patch ->> 'notes'), ''); end if;
+  if patch ? 'access' then ev.access := patch ->> 'access'; end if;
+  if patch ? 'format' then ev.format := patch ->> 'format'; end if;
+  if patch ? 'capacity' then ev.capacity := (patch ->> 'capacity')::int; end if;
+  if ev.start_at is null then raise exception 'A planned session needs a start time.'; end if;
+  if ev.end_at <= ev.start_at then raise exception 'The session has to end after it starts.'; end if;
+  if ev.capacity is null or ev.capacity not between 4 and 32 then
+    raise exception 'A session takes 4 to 32 players.';
+  end if;
+  if ev.capacity < cardinality(ev.player_ids) then
+    raise exception '% players already joined. Take someone out first.', cardinality(ev.player_ids);
+  end if;
+  if ev.access is null or (ev.access = 'club' and ev.league_id is null) then
+    raise exception 'Only a club session can be limited to club members.';
+  end if;
+  if ev.format is null or ev.format <> all('{americano,mexicano,team_americano,team_mexicano,mix_americano,mixicano}') then
+    raise exception 'Unknown format.';
+  end if;
+  ev.courts := ev.capacity / 4;
+  perform plan_save(ev);
+end; $$;
+
+create or replace function public.cancel_plan(eid uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare ev events := plan_for_update(eid, true);
+begin
+  ev.status := 'cancelled';
+  perform plan_save(ev);
+end; $$;
+
+-- seen = peserta yang dilihat pembuat sesi; final_ids = yang benar-benar datang.
+create or replace function public.start_plan(eid uuid, seen uuid[], final_ids uuid[], settings jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare ev events := plan_for_update(eid, true);
+begin
+  if seen is distinct from ev.player_ids or not (final_ids <@ ev.player_ids)
+     or (select count(*) <> count(distinct x) from unnest(final_ids) x) then
+    raise exception 'The players changed while you were checking.' using errcode = 'PT409';
+  end if;
+  if cardinality(final_ids) < 4 then raise exception 'You need at least 4 players.'; end if;
+  ev.player_names := array(select ev.player_names[array_position(ev.player_ids, x)]
+                           from unnest(final_ids) with ordinality t(x, i) order by i);
+  ev.player_ids := final_ids;
+  ev.wait_ids := '{}';
+  ev.status := 'live';
+  ev.start_at := least(ev.start_at, now());
+  ev.created_at := now();
+  ev.format := coalesce(settings ->> 'format', ev.format);
+  ev.courts := greatest(1, least(coalesce((settings ->> 'courts')::int, ev.courts), cardinality(final_ids) / 4));
+  ev.scoring := coalesce(settings -> 'scoring', ev.scoring);
+  ev.randomize_start := coalesce((settings ->> 'randomize_start')::boolean, ev.randomize_start);
+  ev.standings_sort := coalesce(settings ->> 'standings_sort', ev.standings_sort);
+  ev.tiebreak := coalesce(settings ->> 'tiebreak', ev.tiebreak);
+  ev.compensate := coalesce((settings ->> 'compensate')::boolean, ev.compensate);
+  ev.teams := coalesce(settings -> 'teams', '[]');
+  perform plan_save(ev);
+end; $$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['plan_for_update(uuid,boolean)', 'plan_add(events,uuid)',
+                           'plan_drop(events,uuid)', 'plan_save(events)'] loop
+    execute format('revoke execute on function public.%s from public, anon, authenticated', f);
+  end loop;
+  foreach f in array array['join_session(uuid,boolean)', 'leave_session(uuid)', 'add_to_session(uuid,uuid)',
+                           'remove_from_session(uuid,uuid)', 'edit_plan(uuid,jsonb)', 'cancel_plan(uuid)',
+                           'start_plan(uuid,uuid[],uuid[],jsonb)'] loop
+    execute format('revoke execute on function public.%s from public, anon', f);
+    execute format('grant execute on function public.%s to authenticated', f);
+  end loop;
+end $$;

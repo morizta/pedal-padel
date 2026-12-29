@@ -37,6 +37,13 @@ q "begin; select login(1); select 1 from events where id = u(290) for update; se
 sleep 0.3
 q "select login(3); select admin_merge(u(288), pid(9))" >"$dir/kunci2" 2>&1 & two=$!
 wait $one && wait $two || { echo "merge vs simpan skor"; cat "$dir"/kunci?; exit 1; }
+run "$here/planned.sql"
+# Dua orang berebut tempat terakhir: tepat satu yang masuk.
+join() { psql -h "$dir" -U postgres -X -At -q -v ON_ERROR_STOP=1 -c "begin; select login($1); select join_session(u(275)); select pg_sleep(0.5); commit" >"$dir/join$1" 2>&1; }
+join 7 & one=$!
+join 6 & two=$!
+wait $one; wait $two
+[ "$(cat "$dir"/join? | grep -c '"in"')" = 1 ] && [ "$(cat "$dir"/join? | grep -c '"full"')" = 1 ] || { echo "join bersamaan"; cat "$dir"/join?; exit 1; }
 run "$here/../schema.sql" # ...juga saat sudah ada event terkunci
 psql -h "$dir" -U postgres -X -q -v ON_ERROR_STOP=1 -c "do \$\$ begin
   assert res(114) = '{}' and res(115) = '{\"0-1\":[161,162,163,164,8,4]}', 'pengisian awal: ' || res(115)::text;
