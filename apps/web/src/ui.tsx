@@ -450,3 +450,46 @@ export function Toggle({
     </div>
   );
 }
+
+const AVATAR_COLORS = [
+  "bg-rose-200 text-rose-700",
+  "bg-amber-200 text-amber-700",
+  "bg-lime-200 text-lime-700",
+  "bg-emerald-200 text-emerald-700",
+  "bg-sky-200 text-sky-700",
+  "bg-violet-200 text-violet-700",
+  "bg-fuchsia-200 text-fuchsia-700",
+];
+export function avatarColor(name: string): string {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length]!;
+}
+
+export function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  const s =
+    parts.length > 1 ? (parts[0]![0] ?? "") + (parts[1]![0] ?? "") : name.slice(0, 2);
+  return s.toUpperCase();
+}
+
+export function TeamAvatar({ name, src }: { name: string; src?: string | null }) {
+  if (src) {
+    return (
+      <img
+        src={src}
+        alt=""
+        className="h-7 w-7 shrink-0 rounded-full object-cover"
+      />
+    );
+  }
+  return (
+    <span
+      className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${avatarColor(
+        name
+      )}`}
+    >
+      {initialsOf(name)}
+    </span>
+  );
+}

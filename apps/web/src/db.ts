@@ -121,21 +121,22 @@ export async function adminListPlayers(limit = 1000): Promise<Player[]> {
   return (data ?? []).map(mapPlayer);
 }
 
-/** Pemain milik user ini dengan nama persis itu (huruf besar/kecil diabaikan). */
-export async function findMyPlayer(name: string): Promise<Player | null> {
+/** Tamu milik user ini dengan nama persis itu (huruf besar/kecil diabaikan). */
+export async function findMyGuest(name: string): Promise<Player | null> {
   const owner = await currentUserId();
   if (!owner) return null;
   const { data, error } = await db()
     .from("players")
     .select(PLAYER_COLS)
     .eq("owner_id", owner)
+    .is("user_id", null)
     .ilike("display_name", name.trim().replace(/[\\%_]/g, "\\$&"))
     .limit(1);
   if (error) throw error;
   return data?.[0] ? mapPlayer(data[0]) : null;
 }
 
-/** Selalu orang baru; cek findMyPlayer dulu supaya dua orang tidak menyatu. */
+/** Selalu orang baru; cek findMyGuest dulu supaya dua orang tidak menyatu. */
 export async function createPlayer(name: string): Promise<Player> {
   const owner = await currentUserId();
   if (!owner) throw new Error("You must be signed in to add a player.");
@@ -691,57 +692,6 @@ export async function reorderDivisions(
 
 export async function deleteDivision(id: string): Promise<void> {
   const { error } = await db().from("league_divisions").delete().eq("id", id);
-  if (error) throw error;
-}
-
-export interface PlaceablePlayer {
-  id: string;
-  name: string;
-  divisionId: string | null;
-}
-
-/** Yang bisa ditempatkan: roster liga + pemain milik akun yang sudah bergabung. */
-export async function placeablePlayers(
-  league: League
-): Promise<PlaceablePlayer[]> {
-  const { data: users, error } = await db()
-    .from("league_users")
-    .select("user_id")
-    .eq("league_id", league.id)
-    .eq("status", "member");
-  if (error) throw error;
-  const { data: own, error: ownErr } = await db()
-    .from("players")
-    .select(PLAYER_COLS)
-    .in("user_id", (users ?? []).map((u: any) => u.user_id));
-  if (ownErr) throw ownErr;
-
-  const divisionOf = new Map(
-    league.divisions.flatMap((d) => d.memberIds.map((id) => [id, d.id] as const))
-  );
-  const byId = new Map(
-    [...(await playersByIds(league.memberIds)), ...(own ?? []).map(mapPlayer)].map(
-      (p) => [p.id, p]
-    )
-  );
-  return [...byId.values()]
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      divisionId: divisionOf.get(p.id) ?? null,
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-}
-
-/** Tempatkan pemain di divisi (sekaligus masuk roster bila belum). */
-export async function placePlayer(
-  leagueId: string,
-  playerId: string,
-  divisionId: string | null
-): Promise<void> {
-  const { error } = await db()
-    .from("league_members")
-    .upsert({ league_id: leagueId, player_id: playerId, division_id: divisionId });
   if (error) throw error;
 }
 

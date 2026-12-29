@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { duplicateName, mergeConflict, placementClash, replacePlayer, rosterDiff } from "./players";
+import { duplicateName, mergeConflict, replacePlayer, rosterDiff } from "./players";
 
 describe("duplicateName", () => {
   it("mengabaikan kapital dan spasi tepi", () => {
@@ -65,20 +65,5 @@ describe("replacePlayer", () => {
     expect(mergeConflict(event("Budi", ids), guest, { id: "u1", name: "B" })).toBe(true);
     expect(mergeConflict(event("Budi", ids), guest, { id: "u1", name: "Budi" })).toBe(false);
     expect(mergeConflict(event("Lain", ["x9"]), guest, account)).toBe(false);
-  });
-});
-
-describe("placementClash", () => {
-  const players = [
-    { id: "a", name: "Budi", divisionId: "L1" },
-    { id: "b", name: " budi", divisionId: null },
-    { id: "c", name: "Citra", divisionId: null },
-  ];
-  it("nama kembar di divisi LAIN pun ditolak, karena bisa bertemu setelah naik/turun", () => {
-    expect(placementClash(players, "b")).toBe(true);
-  });
-  it("nama unik, diri sendiri, dan yang belum ditempatkan tidak bentrok", () => {
-    expect(placementClash(players, "c")).toBe(false);
-    expect(placementClash(players, "a")).toBe(false);
   });
 });

@@ -40,7 +40,12 @@ import {
   StatusBadge,
   Stepper,
   Toggle,
+  avatarColor,
+  TeamAvatar,
+  initialsOf,
 } from "./ui";
+import { checkGuest, PeoplePanel } from "./people-panel";
+import { stageEvent } from "./stage";
 import {
   isTeamFormat,
   isMixFormat,
@@ -54,7 +59,7 @@ import {
   adminListPlayers,
   mergeGuestIntoAccount,
   createPlayer,
-  findMyPlayer,
+  findMyGuest,
   deletePlayer,
   setPlayerGender,
   globalAvatars,
@@ -81,10 +86,6 @@ import {
   joinWithCode,
   inviteUser,
   searchAccounts,
-  listLeagueMembers,
-  approveMember,
-  removeMember,
-  setMemberRole,
   leaveLeague,
   createEvent,
   deleteEvent,
@@ -96,6 +97,8 @@ import {
   type AccountUser,
   type PlayerMatch,
   type League,
+  type Gender,
+  type Player,
 } from "./db";
 import { useAsync } from "./useAsync";
 import { confirmDialog, alertDialog, DialogHost } from "./dialog";
@@ -1833,6 +1836,9 @@ function ProfileScreen({
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const meQ = useAsync(() => playersByIds(myId ? [myId] : []), [myId]);
+  const savedGender = meQ.data?.[0]?.gender ?? null;
+  const [gender, setGender] = useState<Gender | null>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const avatarFileRef = useRef<HTMLInputElement>(null);
@@ -1883,6 +1889,7 @@ function ProfileScreen({
     setName(profile?.name || displayName(u));
     setUsername(profile?.username || "");
     setAvatarUrl(profile?.avatarUrl || "");
+    setGender(savedGender);
     setErr(null);
     setEditing(true);
   }
@@ -1896,6 +1903,10 @@ function ProfileScreen({
         username: username.trim().toLowerCase().replace(/[^a-z0-9_]/g, ""),
         avatarUrl: avatarUrl.trim() || null,
       });
+      if (myId && gender !== savedGender) {
+        await setPlayerGender(myId, gender);
+        meQ.reload();
+      }
       await updateName(name); // sinkron ke metadata (header)
       profileQ.reload();
       setEditing(false);
@@ -1934,6 +1945,19 @@ function ProfileScreen({
                 placeholder="username"
               />
             </div>
+            <label className="block font-label-caps text-label-caps text-white/60">
+              Gender (for Mix formats)
+              <select
+                value={gender ?? ""}
+                disabled={!meQ.data?.length}
+                onChange={(e) => setGender((e.target.value || null) as Gender | null)}
+                className="mt-3 min-h-11 w-full rounded-lg bg-white px-3 py-2 font-body-md text-base text-on-surface"
+              >
+                <option value="">Not set</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
+            </label>
             <label className="block font-label-caps text-label-caps text-white/60">
               Profile photo (optional)
             </label>
@@ -3665,6 +3689,7 @@ function LeagueScreen({
   const [tab, setTab] = useState<"standings" | "tournaments" | "members">(
     "standings"
   );
+  const peopleRef = useRef<HTMLDivElement>(null);
   const leagueQ = useAsync(() => getLeague(leagueId), [leagueId]);
   const eventsQ = useAsync(() => listEvents(leagueId), [leagueId]);
   const standingsQ = useAsync(() => leagueStandings(leagueId), [leagueId]);
@@ -3809,6 +3834,11 @@ function LeagueScreen({
             onCreateEvent={(divisionId) =>
               onNavigate({ t: "create", leagueId, divisionId })
             }
+            onPlacePlayers={() => {
+              setTab("members");
+              // Tunggu tab tampil dulu, baru gulir.
+              setTimeout(() => peopleRef.current?.scrollIntoView(), 0);
+            }}
             onChanged={() => {
               leagueQ.reload();
               eventsQ.reload();
@@ -3824,7 +3854,7 @@ function LeagueScreen({
           [
             ["standings", "Standings", "leaderboard"],
             ["tournaments", "Matches", "sports_tennis"],
-            ["members", "Members", "group"],
+            ["members", "People", "group"],
           ] as const
         ).map(([k, l, icon]) => (
           <button
@@ -3960,10 +3990,14 @@ function LeagueScreen({
         </div>
       </div>
 
-      <div className={tab === "members" ? "" : "hidden lg:block"}>
-        <LeaguePeople
+      <div
+        ref={peopleRef}
+        className={`scroll-mt-20 ${tab === "members" ? "" : "hidden lg:block"}`}
+      >
+        <PeoplePanel
           league={league}
           isAdmin={isAdmin}
+          locked={league.divisions.some((d) => !!stageEvent(league, events, d.id))}
           onChanged={() => {
             leagueQ.reload();
             standingsQ.reload();
@@ -4172,327 +4206,6 @@ function EditLeagueModal({
   );
 }
 
-function LeaguePeople({
-  league,
-  isAdmin,
-  onChanged,
-}: {
-  league: League;
-  isAdmin: boolean;
-  onChanged: () => void;
-}) {
-  const leagueId = league.id;
-  const membersQ = useAsync(() => listLeagueMembers(leagueId), [leagueId]);
-  const playersQ = useAsync(() => listPlayers(), []);
-
-  const [inviteQ, setInviteQ] = useState("");
-  const [hits, setHits] = useState<AccountUser[]>([]);
-  const [addQ, setAddQ] = useState("");
-
-  const accounts = membersQ.data ?? [];
-  const pending = accounts.filter((m) => m.status === "pending");
-  const activeAccounts = accounts.filter((m) => m.status === "member");
-  const accIds = new Set(accounts.map((m) => m.userId));
-  const accountNames = new Set(activeAccounts.map((a) => a.name.toLowerCase()));
-
-  const allPlayers = playersQ.data ?? [];
-  const rosterIds = league.memberIds;
-  const extraPlayers = allPlayers
-    .filter((p) => rosterIds.includes(p.id))
-    .filter((p) => !accountNames.has(p.name.toLowerCase())); // hindari dobel
-
-  const roleRank: Record<string, number> = { owner: 0, admin: 1, member: 2 };
-  const rows = [
-    ...activeAccounts
-      .slice()
-      .sort(
-        (a, b) =>
-          (roleRank[a.role] ?? 9) - (roleRank[b.role] ?? 9) ||
-          a.name.localeCompare(b.name)
-      )
-      .map((a) => ({
-        key: "u:" + a.userId,
-        name: a.name,
-        username: a.username,
-        badge: a.role,
-        canRemove: isAdmin && a.role !== "owner",
-        onRemove: () => removeMember(leagueId, a.userId),
-        isAdminRole: a.role === "admin",
-        canSetRole: isAdmin && a.role !== "owner",
-        onToggleRole: async () => {
-          const toAdmin = a.role !== "admin";
-          const ok = await confirmDialog(
-            toAdmin
-              ? `Make ${a.name} a league admin? Admins can manage members, tournaments & roster.`
-              : `Demote ${a.name} to a regular member?`,
-            {
-              title: toAdmin ? "Make admin" : "Demote role",
-              confirmText: toAdmin ? "Make admin" : "Demote",
-            }
-          );
-          if (!ok) return;
-          await setMemberRole(leagueId, a.userId, toAdmin ? "admin" : "member");
-        },
-      })),
-    ...extraPlayers
-      .slice()
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((p) => ({
-        key: "p:" + p.id,
-        name: p.name,
-        username: null as string | null,
-        badge: p.isGuest ? "guest" : "account",
-        canRemove: isAdmin,
-        onRemove: async () => {
-          const d = league.divisions.find((x) => x.memberIds.includes(p.id));
-          if (
-            d &&
-            !(await confirmDialog(
-              `Remove ${p.name} from the league? They also lose their place in ${d.name}.`,
-              { title: "Remove player", confirmText: "Remove", tone: "danger" }
-            ))
-          )
-            return;
-          await setR(rosterIds.filter((x) => x !== p.id));
-        },
-        isAdminRole: false,
-        canSetRole: false,
-        onToggleRole: undefined as (() => Promise<void>) | undefined,
-      })),
-  ];
-
-  // Cari akun untuk diundang (≥3 huruf).
-  useEffect(() => {
-    const t = inviteQ.trim();
-    if (!isAdmin || t.length < 3) {
-      setHits([]);
-      return;
-    }
-    const tm = setTimeout(async () => {
-      try {
-        const r = await searchAccounts(t);
-        setHits(r.filter((u) => !accIds.has(u.userId)));
-      } catch {
-        setHits([]);
-      }
-    }, 300);
-    return () => clearTimeout(tm);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inviteQ, isAdmin, accounts.length]);
-
-  const addTerm = addQ.trim().toLowerCase();
-  const addPool = allPlayers.filter(
-    (p) =>
-      !rosterIds.includes(p.id) &&
-      (addTerm ? p.name.toLowerCase().includes(addTerm) : false)
-  );
-
-  async function act(fn: () => Promise<void>) {
-    try {
-      await fn();
-      membersQ.reload();
-      onChanged();
-    } catch (e) {
-      void alertDialog("Failed: " + errMsg(e), { title: "Failed", tone: "danger" });
-    }
-  }
-  async function setR(next: string[]) {
-    await setLeagueMembers(leagueId, rosterIds, next);
-  }
-
-  const badgeCls = (b: string) =>
-    b === "owner"
-      ? "bg-lime-100 text-lime-700"
-      : b === "admin"
-        ? "bg-sky-100 text-sky-700"
-        : b === "guest"
-          ? "bg-amber-100 text-amber-700"
-          : "bg-slate-100 text-slate-500";
-
-  return (
-    <Card title={`🎾 Players & Members (${rows.length})`}>
-      <p className="mb-3 text-xs text-slate-400">
-        <b>Accounts</b> (owner/admin/member) = management access. <b>Guests</b> = play only.
-        Players here are auto-selected when adding a session.
-      </p>
-
-      {isAdmin && pending.length > 0 && (
-        <div className="mb-4">
-          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-amber-600">
-            Join requests ({pending.length})
-          </p>
-          <ul className="space-y-1.5">
-            {pending.map((m) => (
-              <li
-                key={m.userId}
-                className="flex items-center gap-2 rounded-lg bg-amber-50 p-2 text-sm"
-              >
-                <TeamAvatar name={m.name} />
-                <span className="min-w-0 flex-1 truncate">
-                  {m.name}
-                  {m.username && (
-                    <span className="text-slate-400"> @{m.username}</span>
-                  )}
-                </span>
-                <button
-                  onClick={() => act(() => approveMember(leagueId, m.userId))}
-                  className="grid h-7 w-7 place-items-center rounded-full bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
-                  title="Approve"
-                >
-                  ✓
-                </button>
-                <button
-                  onClick={() => act(() => removeMember(leagueId, m.userId))}
-                  className="grid h-7 w-7 place-items-center rounded-full bg-rose-100 text-rose-700 hover:bg-rose-200"
-                  title="Decline"
-                >
-                  ✕
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {isAdmin && (
-        <>
-          <div className="relative mb-2">
-            <input
-              value={inviteQ}
-              onChange={(e) => setInviteQ(e.target.value)}
-              placeholder="Invite an account by name / @username…"
-              className="input w-full"
-            />
-            {hits.length > 0 && (
-              <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-52 overflow-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
-                {hits.map((u) => (
-                  <li key={u.userId}>
-                    <button
-                      onClick={() =>
-                        act(async () => {
-                          await inviteUser(leagueId, u.userId);
-                          setInviteQ("");
-                          setHits([]);
-                        })
-                      }
-                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-primary-container/40"
-                    >
-                      <TeamAvatar name={u.name} />
-                      <span className="min-w-0 flex-1 truncate">
-                        {u.name}
-                        {u.username && (
-                          <span className="text-slate-400"> @{u.username}</span>
-                        )}
-                      </span>
-                      <span className="text-xs font-medium text-primary">
-                        Invite
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="relative mb-3">
-            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-              🔍
-            </span>
-            <input
-              value={addQ}
-              onChange={(e) => setAddQ(e.target.value)}
-              placeholder="Add a player/guest to the roster…"
-              className="input w-full pl-9"
-            />
-            {addTerm && (
-              <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-52 overflow-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
-                {addPool.length === 0 ? (
-                  <li className="px-2 py-1.5 text-xs text-slate-400">
-                    No matching players.
-                  </li>
-                ) : (
-                  addPool.map((p) => (
-                    <li key={p.id}>
-                      <button
-                        onClick={() => {
-                          void act(() => setR([...rosterIds, p.id]));
-                          setAddQ("");
-                        }}
-                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-primary-container/40"
-                      >
-                        <TeamAvatar name={p.name} />
-                        <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                        {p.isGuest && (
-                          <span className="rounded bg-amber-100 px-1 text-[10px] font-semibold uppercase text-amber-700">
-                            guest
-                          </span>
-                        )}
-                        <span className="text-xs font-medium text-primary">
-                          Add
-                        </span>
-                      </button>
-                    </li>
-                  ))
-                )}
-              </ul>
-            )}
-          </div>
-        </>
-      )}
-
-      <StateText
-        loading={membersQ.loading || playersQ.loading}
-        error={membersQ.error || playersQ.error}
-        empty={!membersQ.loading && rows.length === 0}
-        emptyText="No players/members yet."
-      />
-      <ul className="space-y-0.5 rounded-xl border border-slate-200 p-1">
-        {rows.map((r) => (
-          <li
-            key={r.key}
-            className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm"
-          >
-            <TeamAvatar name={r.name} />
-            <span className="min-w-0 flex-1 truncate font-medium text-slate-800">
-              {r.name}
-              {r.username && (
-                <span className="font-normal text-slate-400"> @{r.username}</span>
-              )}
-            </span>
-            <span
-              className={`rounded px-1.5 text-[10px] font-semibold uppercase ${badgeCls(
-                r.badge
-              )}`}
-            >
-              {r.badge}
-            </span>
-            {r.canSetRole && r.onToggleRole && (
-              <button
-                onClick={() => act(r.onToggleRole!)}
-                className="grid h-6 w-6 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-primary"
-                title={r.isAdminRole ? "Demote to member" : "Make admin"}
-              >
-                <span className="material-symbols-outlined text-[18px]">
-                  {r.isAdminRole ? "remove_moderator" : "add_moderator"}
-                </span>
-              </button>
-            )}
-            {r.canRemove && (
-              <button
-                onClick={() => act(r.onRemove)}
-                className="text-slate-300 hover:text-red-600"
-                title="Remove"
-              >
-                ×
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-    </Card>
-  );
-}
-
 /* ---------- Setup ---------- */
 
 const FORMATS: { id: Format; name: string; desc: string }[] = [
@@ -4550,7 +4263,8 @@ function CreateLeagueScreen({
 
   // anggota
   const [invited, setInvited] = useState<AccountUser[]>([]);
-  const [guests, setGuests] = useState<string[]>([]);
+  const [guests, setGuests] = useState<{ name: string; existing: Player | null }[]>([]);
+  const [guestProblem, setGuestProblem] = useState<string | null>(null);
   const [accQ, setAccQ] = useState("");
   const [accHits, setAccHits] = useState<AccountUser[]>([]);
   const [guestName, setGuestName] = useState("");
@@ -4586,10 +4300,19 @@ function CreateLeagueScreen({
     }
   }
 
-  function addGuest() {
-    const n = guestName.trim();
-    if (n && !guests.includes(n)) setGuests([...guests, n]);
-    setGuestName("");
+  async function addGuest() {
+    if (!guestName.trim()) return;
+    const name = guestName.trim();
+    const taken = [...guests, ...invited].map((x) => x.name);
+    try {
+      const g = await checkGuest(name, taken);
+      if (typeof g === "string") return setGuestProblem(g);
+      setGuests([...guests, { name: g.existing?.name ?? name, existing: g.existing }]);
+      setGuestName("");
+      setGuestProblem(null);
+    } catch (e) {
+      setGuestProblem(errMsg(e));
+    }
   }
 
   async function submit() {
@@ -4603,23 +4326,22 @@ function CreateLeagueScreen({
         notes,
         photoUrl: photo,
       });
-      // Undang akun
-      for (const u of invited) {
+      // Liga sudah jadi: kegagalan di sini disebut, tidak membatalkan liga.
+      const failed: string[] = [];
+      for (const u of invited)
+        await inviteUser(lg.id, u.userId).catch(() => failed.push(u.name));
+      for (const g of guests)
         try {
-          await inviteUser(lg.id, u.userId);
+          const p = g.existing ?? (await createPlayer(g.name));
+          await setLeagueMembers(lg.id, [], [p.id]);
         } catch {
-          /* lanjut */
+          failed.push(g.name);
         }
-      }
-      // Tambah tamu ke roster
-      if (guests.length) {
-        const ids: string[] = [];
-        for (const g of guests) {
-          const p = (await findMyPlayer(g)) ?? (await createPlayer(g));
-          if (p) ids.push(p.id);
-        }
-        if (ids.length) await setLeagueMembers(lg.id, [], ids);
-      }
+      if (failed.length)
+        void alertDialog(
+          `The league was created, but these people weren't added: ${failed.join(", ")}. Add them again under People.`,
+          { title: "Some people are missing", tone: "danger" }
+        );
       onCreated(lg.id);
     } catch (e) {
       void alertDialog("Failed to create league: " + errMsg(e), {
@@ -4770,18 +4492,26 @@ function CreateLeagueScreen({
           <div className="flex gap-2">
             <input
               value={guestName}
-              onChange={(e) => setGuestName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addGuest()}
+              onChange={(e) => {
+                setGuestName(e.target.value);
+                setGuestProblem(null);
+              }}
+              onKeyDown={(e) => e.key === "Enter" && void addGuest()}
               placeholder="Guest name…"
               className="input flex-1"
             />
             <button
-              onClick={addGuest}
+              onClick={() => void addGuest()}
               className="rounded-lg bg-navy px-4 text-sm font-semibold text-white"
             >
               Add
             </button>
           </div>
+          {guestProblem && (
+            <p role="alert" className="mt-1.5 text-sm text-error">
+              {guestProblem}
+            </p>
+          )}
         </Field>
 
         {(invited.length > 0 || guests.length > 0) && (
@@ -4805,11 +4535,11 @@ function CreateLeagueScreen({
             ))}
             {guests.map((g) => (
               <li
-                key={"g" + g}
+                key={"g" + g.name}
                 className="flex items-center gap-1.5 rounded-full bg-amber-100 py-1 pl-2 pr-1 text-sm text-amber-800"
               >
-                <TeamAvatar name={g} />
-                {g}
+                <TeamAvatar name={g.name} />
+                {g.name}
                 <span className="text-[10px] uppercase">guest</span>
                 <button
                   onClick={() => setGuests(guests.filter((x) => x !== g))}
@@ -5545,7 +5275,7 @@ function CreateScreen({
   async function addGuest(rawName: string) {
     const n = rawName.trim();
     if (!n || names.includes(n)) return;
-    const p = (await findMyPlayer(n)) ?? (await createPlayer(n)); // jadi record (untuk history)
+    const p = (await findMyGuest(n)) ?? (await createPlayer(n)); // jadi record (untuk history)
     if (p) setPicked([...selected, { id: p.id, name: p.name, isGuest: true }]);
   }
   function togglePlayer(p: { id: string; name: string; isGuest: boolean }) {
@@ -6356,48 +6086,8 @@ function chunkPairs<T>(arr: readonly T[]): T[][] {
   return out;
 }
 
-const AVATAR_COLORS = [
-  "bg-rose-200 text-rose-700",
-  "bg-amber-200 text-amber-700",
-  "bg-lime-200 text-lime-700",
-  "bg-emerald-200 text-emerald-700",
-  "bg-sky-200 text-sky-700",
-  "bg-violet-200 text-violet-700",
-  "bg-fuchsia-200 text-fuchsia-700",
-];
-function avatarColor(name: string): string {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
-  return AVATAR_COLORS[h % AVATAR_COLORS.length]!;
-}
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  const s =
-    parts.length > 1 ? (parts[0]![0] ?? "") + (parts[1]![0] ?? "") : name.slice(0, 2);
-  return s.toUpperCase();
-}
 
 /** Avatar: foto profil bila ada, selain itu inisial berwarna (konsisten per nama). */
-function TeamAvatar({ name, src }: { name: string; src?: string | null }) {
-  if (src) {
-    return (
-      <img
-        src={src}
-        alt=""
-        className="h-7 w-7 shrink-0 rounded-full object-cover"
-      />
-    );
-  }
-  return (
-    <span
-      className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${avatarColor(
-        name
-      )}`}
-    >
-      {initialsOf(name)}
-    </span>
-  );
-}
 
 /** Kerangka kartu tim — header "Tim N" + isi (2 baris kursi). */
 function TeamCard({
