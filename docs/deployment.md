@@ -37,7 +37,7 @@ Kode tombol **"Lanjut dengan Google"** sudah ada di [`apps/web/src/auth.tsx`](..
 
 Sekali per project Supabase, setelah `schema.sql` dijalankan:
 
-1. **Edge Functions → Deploy a new function → Via Editor**. Nama: `push`. Tempel seluruh isi [`supabase/functions/push/index.ts`](../supabase/functions/push/index.ts) → **Deploy**.
+1. **Edge Functions → Deploy a new function → Via Editor**. Nama: `push`. Tempel seluruh isi [`supabase/functions/push/index.ts`](../supabase/functions/push/index.ts) → **Deploy**. Lalu di tab **Settings** fungsi itu, matikan **Verify JWT with legacy secret** → **Save changes**. Kunci `sb_publishable_...` (dipakai produksi) bukan JWT, jadi bisa ditolak bila setelan itu menyala. Aman dimatikan: fungsinya tidak menerima isi apa pun dan hanya mengirim antrean yang memang sudah waktunya.
 2. Buka `/admin` di aplikasi sebagai superadmin → **Turn on phone notifications**. Kunci pengirimnya dibuat otomatis.
 3. Di HP: Profile → **Turn on**, lalu di `/admin` → **Send me a test**.
 
