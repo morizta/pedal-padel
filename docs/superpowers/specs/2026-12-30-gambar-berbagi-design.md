@@ -1,6 +1,6 @@
 # Tahap 6: hasil sesi dan gambar berbagi
 
-Status: menunggu persetujuan. Arah produk: [PRODUCT.md](../../../PRODUCT.md).
+Status: disetujui 30 Desember 2026. Arah produk: [PRODUCT.md](../../../PRODUCT.md).
 Acuan tampilan: [mockup SICOPA](2026-12-29-sicopa-produk-mockup.html), skenario "Isi skor" dan lembar Share.
 
 ## Tujuan
