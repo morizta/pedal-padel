@@ -234,7 +234,7 @@ function SessionInner({
   const leagueQ = useAsync(
     () =>
       event.leagueId ? getLeague(event.leagueId) : Promise.resolve(undefined),
-    [event.leagueId]
+    [event.leagueId, user?.id]
   );
   const isLeagueAdmin =
     leagueQ.data?.myRole === "owner" || leagueQ.data?.myRole === "admin";

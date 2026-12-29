@@ -120,6 +120,10 @@ begin
     = '{"1":1,"5":2,"3":1,"9":2,"4":1,"2":2,"6":3}', 'divisi';
   assert (select points = 0 and played = 0 and prev_rank is null from club_ranking(u(730)) where name = 'C9');
 
+  -- Main tetapi 0 poin tetap di atas yang belum pernah main, dan tidak dianggap turun.
+  update match_results set score_a = 0, score_b = 0 where event_id in (select id from events where league_id = u(730));
+  assert (select rank = 1 and prev_rank = 1 from club_ranking(u(730)) where name = 'C3')
+    and (select rank = 2 from club_ranking(u(730)) where name = 'C9'), 'nol poin';
   -- Pemain yang sudah dihapus dilewati, lawannya tetap dihitung.
   update match_results set a1 = null where event_id = u(761);
   assert (select played from club_ranking(u(730)) where name = 'C2') = 8;

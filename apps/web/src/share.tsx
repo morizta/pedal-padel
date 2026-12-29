@@ -170,9 +170,9 @@ function StandingsTable({
         {showPlusM && <span style={{ textAlign: "center" }}>+M</span>}
         <span style={{ textAlign: "right" }}>P</span>
       </div>
-      {rows.map((r) => (
+      {rows.map((r, i) => (
         <div
-          key={r.rank}
+          key={i} // seri bernomor sama
           style={{
             display: "grid",
             gridTemplateColumns: cols,
@@ -255,7 +255,7 @@ function Podium({ rows, dark }: { rows: ShareRow[]; dark: boolean }) {
         const size = sizes[Math.min(order.indexOf(r), 2)] ?? 200;
         return (
           <div
-            key={r.rank}
+            key={order.indexOf(r)}
             style={{
               display: "flex",
               flexDirection: "column",

@@ -10,6 +10,7 @@ import {
   type League,
   type LeaguePatch,
 } from "./db";
+import { useAuth } from "./auth";
 import { alertDialog, confirmDialog } from "./dialog";
 import { DivisionSettings } from "./divisions";
 import { LoadError } from "./league-screen";
@@ -27,7 +28,9 @@ export function LeagueSettingsScreen({
   onNavigate: (v: View) => void;
   onBack: () => void;
 }) {
-  const leagueQ = useAsync(() => getLeague(leagueId), [leagueId]);
+  const { user } = useAuth();
+  // user?.id: peran ikut berubah saat masuk di halaman ini.
+  const leagueQ = useAsync(() => getLeague(leagueId), [leagueId, user?.id]);
   const eventsQ = useAsync(() => listEvents(leagueId), [leagueId]);
   const reload = () => {
     leagueQ.reload();

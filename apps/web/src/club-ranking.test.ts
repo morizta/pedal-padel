@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { monthStart, movement, clubPlace, playedAny, rankGroups, type ClubRank } from "./club-ranking";
+import { monthStart, movement, clubPlace, playedAny, rankGroups, shareRows, type ClubRank } from "./club-ranking";
 
 const row = (id: string, over: Partial<ClubRank> = {}): ClubRank => ({
   id, name: id, divisionId: null, rank: 1, prevRank: null,
@@ -40,4 +40,9 @@ it("naik positif, turun negatif, pemain baru tidak bergerak", () => {
 it("bulan tanpa match: anggota divisi bernilai 0 tidak dihitung", () => {
   expect(playedAny([row("a", { played: 0 })])).toBe(false);
   expect(playedAny([row("a")])).toBe(true);
+});
+
+it("gambar: yang belum main tidak ikut, seri tetap bernomor sama", () => {
+  const got = shareRows([row("a"), row("b"), row("z", { played: 0 })]);
+  expect(got.map((r) => [r.name, r.rank])).toEqual([["a", 1], ["b", 1]]);
 });

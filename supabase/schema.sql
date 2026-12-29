@@ -2169,7 +2169,7 @@ grant execute on function public.reset_club_code(uuid) to authenticated;
 grant execute on function public.club_invite(text) to anon, authenticated;
 
 -- Jumlah poin semua match club sejak `since` (null = semuanya). Club berdivisi:
--- satu urutan per divisi sekarang. Tamu ikut. prev_rank = urutan sebelum sesi
+-- satu urutan per divisi sekarang, yang belum main paling bawah. Tamu ikut. prev_rank = urutan sebelum sesi
 -- terakhir. Aturannya sama dengan computeStandings tanpa kompensasi di engine.
 create or replace function public.club_ranking(lid uuid, since timestamptz default null)
 returns table (division_id uuid, rank int, prev_rank int, player_id uuid, name text,
@@ -2199,7 +2199,7 @@ language sql stable set search_path = public as $$
     left join side using (pid) left join roster ro using (pid)
     group by pid, ro.did)
   select s.did,
-    (rank() over (partition by s.did order by s.p desc, s.d desc, s.w desc))::int,
+    (rank() over (partition by s.did order by s.n = 0, s.p desc, s.d desc, s.w desc))::int,
     case when s.p0 is not null then
       (rank() over (partition by s.did, s.p0 is null order by s.p0 desc, s.d0 desc, s.w0 desc))::int end,
     pl.id, pl.display_name, s.p::float8, s.d::float8, s.n::int, s.w::int, s.l::int, s.t::int

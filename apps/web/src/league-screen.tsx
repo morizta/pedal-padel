@@ -53,7 +53,8 @@ export function LeagueScreen({
   onNavigate: (v: View) => void;
 }) {
   const { user } = useAuth();
-  const leagueQ = useAsync(() => getLeague(leagueId), [leagueId]);
+  // user?.id: peran ikut berubah saat masuk di halaman ini.
+  const leagueQ = useAsync(() => getLeague(leagueId), [leagueId, user?.id]);
   const eventsQ = useAsync(() => listEvents(leagueId), [leagueId]);
   const meQ = useAsync(() => (user ? myPlayerId() : Promise.resolve(null)), [user?.id]);
   const league = leagueQ.data;

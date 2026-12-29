@@ -29,7 +29,8 @@ export function DivisionScreen({
   onBack: () => void;
 }) {
   const { user } = useAuth();
-  const leagueQ = useAsync(() => getLeague(leagueId), [leagueId]);
+  // user?.id: peran ikut berubah saat masuk di halaman ini.
+  const leagueQ = useAsync(() => getLeague(leagueId), [leagueId, user?.id]);
   const eventsQ = useAsync(() => listEvents(leagueId), [leagueId]);
   const league = leagueQ.data;
   const events = eventsQ.data;

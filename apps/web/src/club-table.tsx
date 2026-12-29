@@ -1,6 +1,6 @@
 /** Ranking satu club: bulan ini atau sepanjang waktu, dan posisiku. */
 import { useState } from "react";
-import { monthStart, movement, clubPlace, playedAny, rankGroups, type ClubRank } from "./club-ranking";
+import { monthStart, movement, clubPlace, playedAny, rankGroups, shareRows, type ClubRank } from "./club-ranking";
 import { clubRanking } from "./db";
 import { LoadError } from "./league-screen";
 import { Chip } from "./match-fields";
@@ -82,16 +82,7 @@ export function ClubRanking({
               playedAny(g.rows) && (
                 <ShareButton
                   title={g.name ? `${club.name}, ${g.name}` : club.name}
-                  rows={g.rows.map((r) => ({
-                    rank: r.rank,
-                    name: r.name,
-                    wins: r.wins,
-                    losses: r.losses,
-                    ties: r.ties,
-                    diff: r.diff,
-                    plusM: 0,
-                    points: r.points,
-                  }))}
+                  rows={shareRows(g.rows)}
                   label="Share"
                 />
               )
