@@ -1,5 +1,5 @@
 /** Divisi liga: panel putaran, pengaturan divisi, dan review promosi/degradasi. */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { planDivisionMoves } from "@pedal/engine";
 import {
   confirmStage,
@@ -215,7 +215,8 @@ function ManageDivisions({
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   // Ketukan langsung tampil; penyimpanan antre berurutan di belakang.
-  const [rules, setRules] = useState(league.matchRules);
+  const [rulePatch, setRulePatch] = useState<Partial<MatchRules>>({});
+  const rules = { ...league.matchRules, ...rulePatch };
   const [swaps, setSwaps] = useState<Record<string, number>>({});
   const queue = useRef<Promise<void>>(Promise.resolve());
   const pending = useRef(0);
@@ -227,13 +228,18 @@ function ManageDivisions({
       } catch (e) {
         // Kembali ke data server; perubahan yang gagal tidak boleh tampak tersimpan.
         setSwaps({});
-        setRules(league.matchRules);
+        setRulePatch({});
         void fail(e);
       }
       if (--pending.current === 0) onChanged();
     });
     return queue.current;
   }
+
+  // Data server sudah termuat ulang: ketukan yang tersimpan tak perlu ditahan.
+  useEffect(() => {
+    if (!pending.current) setRulePatch({});
+  }, [league]);
 
   /** Perubahan susunan divisi: tombol dikunci sampai selesai. */
   async function act(fn: () => Promise<void>) {
@@ -244,9 +250,13 @@ function ManageDivisions({
   }
 
   function changeRules(patch: Partial<MatchRules>) {
-    const next = { ...rules, ...patch };
-    setRules(next);
-    void save(() => updateLeague(league.id, { matchRules: next }));
+    setRulePatch((cur) => ({ ...cur, ...patch }));
+    void save(async () => {
+      // Baca dulu: admin lain bisa baru mengubah aturan yang lain.
+      const now = await getLeague(league.id);
+      if (!now) throw new Error("League not found.");
+      await updateLeague(league.id, { matchRules: { ...now.matchRules, ...patch } });
+    });
   }
 
   async function add() {

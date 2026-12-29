@@ -1,5 +1,5 @@
 /** Aturan pertandingan: bawaan, isian awal, dan syarat mulai (teruji di match-rules.test.ts). */
-import type { DbEvent, Gender } from "./db";
+import type { DbEvent, Gender, League } from "./db";
 import { duplicateName } from "./players";
 import { isMixFormat, isTeamFormat, type Format, type ScoringConfig } from "./session";
 import type { RankMode, SortBy } from "./session-screen";
@@ -53,6 +53,24 @@ export function formatProblem(
     if (men < 2 || players.length - men < 2)
       return "Mix formats need at least 2 men and 2 women.";
   }
+  return null;
+}
+
+/** Yang berubah di liga sejak layar mulai Matchday dibuka, atau null. */
+export function staleReason(
+  opened: League,
+  now: League | undefined,
+  divisionId: string
+): string | null {
+  const members = (l: League | undefined) =>
+    l?.divisions.find((d) => d.id === divisionId)?.memberIds.slice().sort().join();
+  if (members(now) === undefined) return "This division no longer exists.";
+  if (now!.currentStage !== opened.currentStage)
+    return "This matchday was already confirmed. Go back to the league to start the next one.";
+  if (members(now) !== members(opened))
+    return "This division's players changed. Check who's playing, then start again.";
+  if (JSON.stringify(now!.matchRules) !== JSON.stringify(opened.matchRules))
+    return "The league's rules changed. Check them, then start again.";
   return null;
 }
 

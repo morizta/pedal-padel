@@ -24,6 +24,7 @@ import {
   filterPeople,
   freeName,
   sameName,
+  stillHere,
   type PeopleFilter,
   type Person,
 } from "./people";
@@ -155,12 +156,14 @@ export function PeoplePanel({
   const peopleQ = useAsync(() => leaguePeople(league), [league]);
   const accountsQ = useAsync(() => listLeagueMembers(league.id), [league]);
   const people = peopleQ.data ?? [];
+  const loadError = peopleQ.error ?? accountsQ.error;
   const pending = (accountsQ.data ?? []).filter((a) => a.status === "pending");
 
   const [filter, setFilter] = useState<PeopleFilter>("all");
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [picked, setPicked] = useState<string[]>([]);
+  const [ticked, setPicked] = useState<string[]>([]);
+  const picked = stillHere(ticked, people);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -254,7 +257,7 @@ export function PeoplePanel({
           </section>
         )}
 
-        {isAdmin && peopleQ.data && (
+        {isAdmin && peopleQ.data && accountsQ.data && (
           <AddBox
             league={league}
             people={people}
@@ -288,10 +291,16 @@ export function PeoplePanel({
           </p>
         )}
 
-        {peopleQ.error ? (
+        {loadError ? (
           <p role="alert" className="text-sm text-error">
-            Couldn't load people: {peopleQ.error}{" "}
-            <button onClick={peopleQ.reload} className="min-h-11 font-semibold underline">
+            Couldn't load people: {loadError}{" "}
+            <button
+              onClick={() => {
+                peopleQ.reload();
+                accountsQ.reload();
+              }}
+              className="min-h-11 font-semibold underline"
+            >
               Try again
             </button>
           </p>
@@ -439,16 +448,21 @@ function AddBox({
   const [hits, setHits] = useState<AccountUser[]>([]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
   const term = text.trim();
+  const isHandle = term.startsWith("@");
+  const found = hits.filter((u) => !knownUsers.includes(u.userId));
 
   useEffect(() => {
     setHits([]);
+    setSearching(term.length >= 3);
     if (term.length < 3) return;
     let stale = false;
     const t = setTimeout(() => {
       searchAccounts(term)
         .then((r) => !stale && setHits(r))
-        .catch((e) => !stale && setProblem("Couldn't search accounts: " + errMsg(e)));
+        .catch((e) => !stale && setProblem("Couldn't search accounts: " + errMsg(e)))
+        .finally(() => !stale && setSearching(false));
     }, 300);
     return () => {
       stale = true;
@@ -484,7 +498,8 @@ function AddBox({
       className="space-y-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (term && !busy) void addGuest();
+        // Tunggu hasil pencarian: jangan membuat tamu bila akunnya ada.
+        if (term && !busy && !searching && !isHandle) void addGuest();
       }}
     >
       <label className="block text-sm font-semibold" htmlFor="add-person">
@@ -508,9 +523,7 @@ function AddBox({
       )}
       {term && (
         <ul className="space-y-2">
-          {hits
-            .filter((u) => !knownUsers.includes(u.userId))
-            .map((u) => (
+          {found.map((u) => (
               <li key={u.userId}>
                 <button
                   type="button"
@@ -531,11 +544,27 @@ function AddBox({
                   <span className="shrink-0 text-primary">Add account</span>
                 </button>
               </li>
-            ))}
+          ))}
           <li>
-            <button type="submit" disabled={busy} className={`${outline} w-full truncate text-left`}>
-              Add “{term}” as a guest
-            </button>
+            {isHandle ? (
+              !found.length && (
+                <p className="text-sm text-on-surface-variant">
+                  {searching
+                    ? "Searching…"
+                    : term.length < 3
+                      ? "Keep typing the username."
+                      : "No other account has that username."}
+                </p>
+              )
+            ) : (
+              <button
+                type="submit"
+                disabled={busy || searching}
+                className={`${outline} w-full truncate text-left`}
+              >
+                {searching ? "Searching accounts…" : `Add “${term}” as a guest`}
+              </button>
+            )}
           </li>
         </ul>
       )}
@@ -664,7 +693,7 @@ function PersonMenu({
       )}
       <section className="space-y-2">
         <h4 className="text-sm font-semibold">Gender</h4>
-        {!p.userId || !p.gender ? (
+        {!p.userId || (p.role && !p.gender) ? (
           <GenderButtons
             value={p.gender}
             disabled={busy}
@@ -673,11 +702,13 @@ function PersonMenu({
             }
           />
         ) : (
-          <p className="text-sm">{p.gender === "male" ? "Male" : "Female"}</p>
+          <p className="text-sm">
+            {p.gender === "male" ? "Male" : p.gender ? "Female" : "Not set"}
+          </p>
         )}
         {p.userId && (
           <p className="text-xs text-on-surface-variant">
-            Once set, only {p.name} can change this, in Profile.
+            {p.gender ? "Only" : "Once set, only"} {p.name} can change this, in Profile.
           </p>
         )}
       </section>

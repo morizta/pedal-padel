@@ -83,6 +83,12 @@ export function filterPeople(
   );
 }
 
+/** Pilihan yang orangnya masih ada di liga (bisa saja baru dikeluarkan). */
+export const stillHere = (
+  picked: readonly string[],
+  people: readonly { playerId: string }[]
+): string[] => picked.filter((id) => people.some((p) => p.playerId === id));
+
 /** "Budi" → "Budi 2", "Budi 3", … yang belum dipakai. */
 export function freeName(name: string, taken: readonly string[]): string {
   const used = new Set(taken.map(norm));

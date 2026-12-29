@@ -92,6 +92,24 @@ begin
   assert not exists (select 1 from league_members where league_id = u(14) and player_id = pid(5));
   assert (select pid(5) = any(player_ids) from events where id = u(72)), 'hasil tetap ada';
 
+  -- Orang luar tidak bisa mencaplok tamu/akun orang lain lewat liganya sendiri
+  perform login(6);
+  insert into leagues (id, name, owner_id) values (u(16), 'Milik 6', u(6));
+  perform rejects('insert into league_members (league_id, player_id) values (u(16), u(124))', 'your own guests');
+  perform rejects('insert into league_members (league_id, player_id) values (u(16), pid(5))', 'your own guests');
+  insert into players (id, display_name, owner_id) values (u(126), 'Tamu 6', u(6));
+  insert into league_members (league_id, player_id) values (u(16), u(126)), (u(16), pid(6));
+  -- Admin kedua tetap bisa memindahkan tamu pemilik yang sudah di roster (upsert)
+  perform login(4);
+  insert into league_members (league_id, player_id, division_id) values (u(14), u(121), u(42))
+    on conflict (league_id, player_id) do update set division_id = excluded.division_id;
+  -- Akun yang sudah keluar tetapi masih di roster: gendernya bukan urusan admin
+  perform login(1);
+  perform invite_user(u(14), u(2));
+  insert into league_members (league_id, player_id) values (u(14), pid(2));
+  delete from league_users where league_id = u(14) and user_id = u(2);
+  perform rejects($q$select update_league_player(u(14), pid(2), null, 'male')$q$, 'not in this league');
+
   -- Superadmin selalu boleh
   perform login(3);
   perform update_league_player(u(15), u(122), 'Cici');

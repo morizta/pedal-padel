@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { League, LeagueMember, Player } from "./db";
-import { filterPeople, freeName, mergePeople, sameName } from "./people";
+import { filterPeople, freeName, mergePeople, sameName, stillHere } from "./people";
 
 const acc = (
   userId: string,
@@ -67,4 +67,8 @@ it("filterPeople: filter dan pencarian", () => {
 it("freeName: angka naik sampai bebas", () => {
   expect(freeName("Budi", ["Budi"])).toBe("Budi 2");
   expect(freeName(" Budi ", ["budi", " BUDI 2"])).toBe("Budi 3");
+});
+
+it("stillHere: orang yang sudah dikeluarkan tidak ikut dipindahkan", () => {
+  expect(stillHere(["pA", "hilang", "g1"], people)).toEqual(["pA", "g1"]);
 });

@@ -24,7 +24,7 @@ import {
   RulesSummary,
   ScoringFields,
 } from "./match-fields";
-import { formatProblem, initialSettings, startProblem } from "./match-rules";
+import { formatProblem, initialSettings, staleReason, startProblem } from "./match-rules";
 import {
   FilterChips,
   GenderButtons,
@@ -141,6 +141,10 @@ function NewSession({
   onLeagueChanged: () => void;
 }) {
   const [step, setStep] = useState<1 | 2>(1);
+  // Liga saat layar dibuka: putaran berikutnya tidak boleh dimulai dari sini.
+  const [opened, setOpened] = useState(league);
+  const moved = !!division && league!.currentStage !== opened!.currentStage;
+  const stage = opened?.currentStage;
   const [initial] = useState(() => initialSettings(events));
   // Matchday: anggota divisi sudah tercentang. Selain itu mulai dari kosong.
   const [picked, setPicked] = useState<string[]>(() =>
@@ -161,7 +165,7 @@ function NewSession({
   const [autoTeams, setAutoTeams] = useState<{ id: string; name: string }[][]>([]);
 
   const [name, setName] = useState(
-    division ? `Matchday ${league!.currentStage} – ${division.name}` : ""
+    division ? `Matchday ${stage} – ${division.name}` : ""
   );
   const [description, setDescription] = useState("");
   const [notes, setNotes] = useState("");
@@ -221,12 +225,12 @@ function NewSession({
   });
 
   const title = division
-    ? `Matchday ${league!.currentStage} · ${division.name}`
+    ? `Matchday ${stage} · ${division.name}`
     : league?.divisions.length
       ? "Extra session"
       : "New session";
   const startLabel = division
-    ? `Start Matchday ${league!.currentStage}`
+    ? `Start Matchday ${stage}`
     : startMode === "schedule"
       ? "Schedule session"
       : "Start session";
@@ -258,15 +262,11 @@ function NewSession({
     setProblem(null);
     try {
       if (division) {
-        // Aturan & putaran bisa berubah dari HP lain sejak layar ini dibuka.
+        // Liga bisa berubah dari HP lain sejak layar ini dibuka.
         const now = await getLeague(league!.id);
-        const stale =
-          now?.currentStage !== league!.currentStage
-            ? "This matchday was already confirmed. Go back to the league to see the next one."
-            : JSON.stringify(now.matchRules) !== JSON.stringify(league!.matchRules)
-              ? "The league's rules changed. Check them, then start again."
-              : null;
+        const stale = staleReason(opened!, now, division.id);
         if (stale) {
+          if (now?.currentStage === opened!.currentStage) setOpened(now);
           onLeagueChanged();
           setProblem(stale);
           setBusy(false);
@@ -276,7 +276,7 @@ function NewSession({
       const event = await createEvent({
         leagueId,
         divisionId: division?.id,
-        stage: division && league!.currentStage,
+        stage: division && stage,
         name: name.trim() || "Untitled Session",
         ...rules,
         courts: Math.min(courts, maxCourts),
@@ -581,7 +581,7 @@ function NewSession({
               </button>
               <button
                 onClick={() => void start()}
-                disabled={busy || uploading || !!cannotStart}
+                disabled={busy || uploading || moved || !!cannotStart}
                 className={`${primary} flex-1`}
               >
                 {busy ? "Creating…" : startLabel}
@@ -680,6 +680,9 @@ function WhoIsPlaying({
         addOutside({ ...g, isGuest: true });
       }
       add([g.id]);
+      // Tamu baru belum berdivisi: jangan tersembunyi oleh filter lain.
+      setFilter(division ? { division: division.id } : "all");
+      setQuery("");
       return true;
     } catch (e) {
       setProblem(errMsg(e));

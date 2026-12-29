@@ -64,7 +64,7 @@ Skor dan ronde disimpan lewat RPC `save_session`: hanya match yang disentuh yang
 
 ### Orang di liga
 
-`leaguePeople` menggabungkan akun aktif (`league_users`) dan roster (`league_members`) lewat ID pemain, jadi semua admin melihat isi yang sama. RLS `players` hanya mengizinkan pembuat tamu, karena itu admin lain memakai RPC `update_league_player` (nama tamu, gender) dan `remove_from_league`. Tamu yang ada di beberapa liga hanya bisa diubah pembuatnya atau admin semua liga itu. Klasemen liga dihitung lewat ID dengan nama terbaru; sesi lama tanpa ID dicocokkan lewat nama (`resolveNames`).
+`leaguePeople` menggabungkan akun aktif (`league_users`) dan roster (`league_members`) lewat ID pemain, jadi semua admin melihat isi yang sama. RLS `players` hanya mengizinkan pembuat tamu, karena itu admin lain memakai RPC `update_league_player` (nama tamu, gender) dan `remove_from_league`. Tamu yang ada di beberapa liga hanya bisa diubah pembuatnya atau admin semua liga itu. Trigger `guard_roster_insert` hanya menerima tamu milik sendiri atau akun yang sudah bergabung, supaya hak ini tidak bisa dicaplok. Klasemen liga dihitung lewat ID dengan nama terbaru; sesi lama tanpa ID dicocokkan lewat nama (`resolveNames`).
 
 ### Divisi & promosi/degradasi
 

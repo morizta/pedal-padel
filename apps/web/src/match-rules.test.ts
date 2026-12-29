@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { DbEvent } from "./db";
-import { DEFAULT_RULES, formatProblem, initialSettings, startProblem } from "./match-rules";
+import type { DbEvent, League } from "./db";
+import { DEFAULT_RULES, formatProblem, initialSettings, staleReason, startProblem } from "./match-rules";
 
 const g = (s: string) => [...s].map((c) => ({ gender: c === "m" ? "male" : c === "f" ? "female" : null } as const));
 const ev = (createdAt: number, stage: number | null, courts: number) =>
@@ -46,4 +46,22 @@ describe("startProblem", () => {
   });
   it("pasangan belum lengkap", () =>
     expect(startProblem({ ...ok, format: "team_americano", teamsReady: false })).toMatch(/Pair/));
+});
+
+describe("staleReason", () => {
+  const lg = (stage: number, members: string[], points = 24) =>
+    ({ currentStage: stage, matchRules: { ...DEFAULT_RULES, scoring: { type: "point", points } },
+       divisions: [{ id: "d", memberIds: members }] }) as unknown as League;
+  const opened = lg(1, ["a", "b"]);
+  it("tidak berubah (urutan anggota diabaikan) → null", () =>
+    expect(staleReason(opened, lg(1, ["b", "a"]), "d")).toBeNull());
+  it("putaran sudah dikonfirmasi atau divisi hilang", () => {
+    expect(staleReason(opened, lg(2, ["a", "b"]), "d")).toMatch(/already confirmed/);
+    expect(staleReason(opened, undefined, "d")).toMatch(/no longer exists/);
+    expect(staleReason(opened, lg(1, ["a"]), "x")).toMatch(/no longer exists/);
+  });
+  it("anggota divisi berubah", () =>
+    expect(staleReason(opened, lg(1, ["a", "c"]), "d")).toMatch(/players changed/));
+  it("aturan berubah", () =>
+    expect(staleReason(opened, lg(1, ["a", "b"], 16), "d")).toMatch(/rules changed/));
 });

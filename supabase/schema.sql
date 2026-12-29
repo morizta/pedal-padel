@@ -817,6 +817,29 @@ drop trigger if exists guard_match_rules on public.leagues;
 create trigger guard_match_rules before update on public.leagues
   for each row execute procedure public.guard_match_rules();
 
+-- Roster memberi admin hak mengubah tamu, jadi hanya tamu sendiri atau akun yang
+-- sudah bergabung yang boleh dimasukkan. Tanpa ini siapa pun bisa mencaplok tamu
+-- orang lain ke liganya sendiri. Baris yang sudah ada tetap boleh di-upsert.
+create or replace function public.guard_roster_insert()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and not public.is_superadmin(auth.uid())
+     and not exists (select 1 from players
+                     where id = new.player_id and owner_id = auth.uid())
+     and not exists (select 1 from league_members
+                     where league_id = new.league_id and player_id = new.player_id)
+     and not exists (select 1 from players p join league_users lu on lu.user_id = p.user_id
+                     where p.id = new.player_id and lu.league_id = new.league_id
+                       and lu.status = 'member')
+  then
+    raise exception 'You can only add your own guests, or accounts that joined this league.';
+  end if;
+  return new;
+end; $$;
+drop trigger if exists guard_roster_insert on public.league_members;
+create trigger guard_roster_insert before insert on public.league_members
+  for each row execute procedure public.guard_roster_insert();
+
 -- Ganti nama tamu dan/atau gender pemain di liga lid. Null = tidak diubah.
 create or replace function public.update_league_player(
   lid uuid, pid uuid, new_name text default null, new_gender text default null)
@@ -830,7 +853,8 @@ begin
     raise exception 'Only league admins can manage people.';
   end if;
   select * into p from players where id = pid for update;
-  if not exists (select 1 from league_members where league_id = lid and player_id = pid)
+  if not (p.user_id is null and exists (
+            select 1 from league_members where league_id = lid and player_id = pid))
      and not exists (select 1 from league_users
                      where league_id = lid and user_id = p.user_id and status = 'member') then
     raise exception 'This player is not in this league.';

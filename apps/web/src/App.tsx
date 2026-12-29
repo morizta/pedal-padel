@@ -1821,7 +1821,8 @@ function ProfileScreen({
   const [avatarUrl, setAvatarUrl] = useState("");
   const meQ = useAsync(() => playersByIds(myId ? [myId] : []), [myId]);
   const savedGender = meQ.data?.[0]?.gender ?? null;
-  const [gender, setGender] = useState<Gender | null>(null);
+  // undefined = belum disentuh, jadi menyimpan nama tidak menghapus gender.
+  const [gender, setGender] = useState<Gender | null>();
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const avatarFileRef = useRef<HTMLInputElement>(null);
@@ -1872,7 +1873,7 @@ function ProfileScreen({
     setName(profile?.name || displayName(u));
     setUsername(profile?.username || "");
     setAvatarUrl(profile?.avatarUrl || "");
-    setGender(savedGender);
+    setGender(undefined);
     setErr(null);
     setEditing(true);
   }
@@ -1886,7 +1887,7 @@ function ProfileScreen({
         username: username.trim().toLowerCase().replace(/[^a-z0-9_]/g, ""),
         avatarUrl: avatarUrl.trim() || null,
       });
-      if (myId && gender !== savedGender) {
+      if (myId && gender !== undefined && gender !== savedGender) {
         await setPlayerGender(myId, gender);
         meQ.reload();
       }
@@ -1931,7 +1932,7 @@ function ProfileScreen({
             <label className="block font-label-caps text-label-caps text-white/60">
               Gender (for Mix formats)
               <select
-                value={gender ?? ""}
+                value={(gender === undefined ? savedGender : gender) ?? ""}
                 disabled={!meQ.data?.length}
                 onChange={(e) => setGender((e.target.value || null) as Gender | null)}
                 className="mt-3 min-h-11 w-full rounded-lg bg-white px-3 py-2 font-body-md text-base text-on-surface"

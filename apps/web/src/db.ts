@@ -347,7 +347,7 @@ export interface AccountHit {
 
 /** Cari USER akun by nama ATAU username. Hasil membawa username + avatar. */
 export async function searchUsers(query: string): Promise<AccountHit[]> {
-  const q = query.trim().replace(/[%,]/g, "");
+  const q = query.trim().replace(/^@|[%,]/g, "");
   if (!q) return [];
   const { data: profs, error } = await db()
     .from("profiles")
@@ -1025,7 +1025,7 @@ export interface AccountUser {
 
 /** Cari user akun (untuk invite) — mengembalikan user_id (= auth/profile id). */
 export async function searchAccounts(query: string): Promise<AccountUser[]> {
-  const q = query.trim().replace(/[%,]/g, "");
+  const q = query.trim().replace(/^@|[%,]/g, "");
   if (!q) return [];
   const { data, error } = await db()
     .from("profiles")
