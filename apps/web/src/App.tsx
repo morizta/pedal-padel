@@ -243,7 +243,8 @@ function AppShell({
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
           <button
             onClick={() => onNavigate({ t: "home" })}
-            className="flex items-center gap-2"
+            aria-label="SICOPA home"
+            className="flex min-h-11 items-center gap-2"
           >
             <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary-fixed">
               <span className="material-symbols-outlined fill text-on-primary-fixed">
@@ -385,7 +386,7 @@ function MyEventsScreen({
     <div className="mx-auto max-w-2xl space-y-6">
       <button
         onClick={onBack}
-        className="flex items-center gap-1 text-sm font-medium text-on-surface-variant hover:text-on-surface"
+        className="flex min-h-11 items-center gap-1 text-sm font-medium text-on-surface-variant hover:text-on-surface"
       >
         <span className="material-symbols-outlined text-[18px]">arrow_back</span>
         Back
@@ -455,7 +456,7 @@ function MyMatchesScreen({
     <div className="mx-auto max-w-2xl space-y-6">
       <button
         onClick={onBack}
-        className="flex items-center gap-1 text-sm font-medium text-on-surface-variant hover:text-on-surface"
+        className="flex min-h-11 items-center gap-1 text-sm font-medium text-on-surface-variant hover:text-on-surface"
       >
         <span className="material-symbols-outlined text-[18px]">arrow_back</span>
         Back
@@ -474,7 +475,7 @@ function MyMatchesScreen({
           All Matches
         </h2>
         <p className="mt-1 text-sm text-on-surface-variant">
-          {history.length} matches, most recent first.
+          {history.length} {history.length === 1 ? "match" : "matches"}, most recent first.
         </p>
       </div>
 
@@ -516,7 +517,7 @@ function AdminPanel({
   const back = (
     <button
       onClick={onBack}
-      className="flex items-center gap-1 text-sm font-medium text-on-surface-variant hover:text-on-surface"
+      className="flex min-h-11 items-center gap-1 text-sm font-medium text-on-surface-variant hover:text-on-surface"
     >
       <span className="material-symbols-outlined text-[18px]">arrow_back</span>
       Back
@@ -850,7 +851,7 @@ function MergePlayerModal({
   async function submit() {
     if (!target || conflicts.length) return;
     const ok = await confirmDialog(
-      `Merge guest "${guest.name}" → account "${target.name}"?\n\n${affected.length} sessions · ${totalMatches} matches will be reassigned to the account, then the guest row is deleted. This action CANNOT be undone.`,
+      `Merge guest "${guest.name}" → account "${target.name}"?\n\n${affected.length} sessions · ${totalMatches} ${totalMatches === 1 ? "match" : "matches"} will be reassigned to the account, then the guest row is deleted. This action CANNOT be undone.`,
       { title: "Merge player", confirmText: "Merge", tone: "danger" }
     );
     if (!ok) return;
@@ -940,7 +941,7 @@ function MergePlayerModal({
           <div>
             <div className="mb-1.5 font-label-caps text-label-caps text-on-surface-variant">
               Preview — what will be moved ({affected.length} sessions ·{" "}
-              {totalMatches} matches)
+              {totalMatches} {totalMatches === 1 ? "match" : "matches"})
             </div>
             {affected.length === 0 ? (
               <p className="rounded-lg bg-surface-container-low px-3 py-3 text-sm text-on-surface-variant">
@@ -955,7 +956,7 @@ function MergePlayerModal({
                   >
                     <span className="min-w-0 truncate">{a.name}</span>
                     <span className="shrink-0 text-xs text-on-surface-variant">
-                      {a.matches} matches · {fmtDate(a.date)}
+                      {a.matches} {a.matches === 1 ? "match" : "matches"} · {fmtDate(a.date)}
                     </span>
                   </li>
                 ))}
@@ -1261,7 +1262,7 @@ function ProfileScreen({
                     </span>
                   )}
                   <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
-                    {me?.played ?? 0} MATCH
+                    {me?.played ?? 0} {me?.played === 1 ? "MATCH" : "MATCHES"}
                   </span>
                   {me?.st && me.played > 0 && (
                     <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
@@ -1300,7 +1301,7 @@ function ProfileScreen({
             <ProfileStat
               label="Rating"
               value={me && me.played > 0 ? Math.round(me.rating!) : "–"}
-              sub="rating"
+              sub="starts at 1000"
             />
             <ProfileStat
               label="Reliability"
@@ -1373,7 +1374,7 @@ function ProfileScreen({
           <button
             key={k}
             onClick={() => setTab(k)}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 transition ${
+            className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl min-h-11 transition ${
               tab === k
                 ? "bg-primary-fixed text-on-primary-fixed"
                 : "text-on-surface-variant"
@@ -1401,7 +1402,7 @@ function ProfileScreen({
           {myTournaments.length > 0 && (
             <button
               onClick={() => onNavigate({ t: "myEvents" })}
-              className="text-xs font-semibold text-primary"
+              className="min-h-11 min-w-11 text-sm font-semibold text-primary"
             >
               See all
             </button>
@@ -1467,7 +1468,7 @@ function ProfileScreen({
           {history.length > 0 && (
             <button
               onClick={() => onNavigate({ t: "myMatches" })}
-              className="text-xs font-semibold text-primary"
+              className="min-h-11 min-w-11 text-sm font-semibold text-primary"
             >
               See all
             </button>
@@ -1671,16 +1672,8 @@ function LeaderboardScreen({
       {/* Header */}
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="material-symbols-outlined fill text-[18px] text-elo-gold">
-              military_tech
-            </span>
-            <span className="font-label-caps text-label-caps text-on-surface-variant">
-              GLOBAL RANKING
-            </span>
-          </div>
-          <h2 className="mt-1 font-display text-2xl font-bold">
-            Ranking
+          <h2 className="font-display text-2xl font-bold">
+            Global ranking
           </h2>
           <p className="mt-1 max-w-xl text-sm text-on-surface-variant">
             Rating from every session. Everyone starts at 1000.
@@ -1791,7 +1784,7 @@ function LeaderboardScreen({
                         )}
                       </span>
                       <span className="text-xs text-on-surface-variant">
-                        {r.played} matches · {wl} · {wr}% wins
+                        {r.played} {r.played === 1 ? "match" : "matches"} · {wl} · {wr}% wins
                       </span>
                     </span>
                   </button>
@@ -1893,24 +1886,24 @@ function PodiumCard({
           glow: "bg-amber-400/25",
           ring: "ring-amber-400",
           medal: "bg-gradient-to-br from-amber-300 to-amber-500 text-navy",
-          badge: "bg-amber-400/15 text-amber-600",
-          elo: "text-amber-500",
+          badge: "bg-amber-400/20 text-amber-900",
+          elo: "text-amber-800",
         }
       : rank === 2
         ? {
             bar: "bg-gradient-to-r from-slate-300 to-slate-400",
             glow: "bg-slate-300/25",
             ring: "ring-slate-300",
-            medal: "bg-gradient-to-br from-slate-300 to-slate-400 text-white",
-            badge: "bg-slate-300/20 text-slate-500",
+            medal: "bg-gradient-to-br from-slate-300 to-slate-400 text-navy",
+            badge: "bg-slate-300/30 text-slate-700",
             elo: "text-on-surface",
           }
         : {
             bar: "bg-gradient-to-r from-orange-300 to-orange-500",
             glow: "bg-orange-400/20",
             ring: "ring-orange-400",
-            medal: "bg-gradient-to-br from-orange-300 to-orange-500 text-white",
-            badge: "bg-orange-400/15 text-orange-600",
+            medal: "bg-gradient-to-br from-orange-300 to-orange-500 text-navy",
+            badge: "bg-orange-400/15 text-orange-900",
             elo: "text-on-surface",
           };
   const cardCls = champ
@@ -2039,7 +2032,7 @@ function PlayerProfileScreen({
     <div className="mx-auto max-w-2xl space-y-5">
       <button
         onClick={onBack}
-        className="flex items-center gap-1 text-sm font-medium text-on-surface-variant hover:text-on-surface"
+        className="flex min-h-11 items-center gap-1 text-sm font-medium text-on-surface-variant hover:text-on-surface"
       >
         <span className="material-symbols-outlined text-[18px]">arrow_back</span>
         Back
@@ -2072,7 +2065,7 @@ function PlayerProfileScreen({
                 </span>
               )}
               <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
-                {me?.played ?? 0} MATCH
+                {me?.played ?? 0} {me?.played === 1 ? "MATCH" : "MATCHES"}
               </span>
             </div>
           </div>
@@ -2096,7 +2089,7 @@ function PlayerProfileScreen({
             <ProfileStat
               label="Rating"
               value={me && me.played > 0 ? Math.round(me.rating!) : "–"}
-              sub="rating"
+              sub="starts at 1000"
             />
             <ProfileStat
               label="Reliability"
@@ -2289,7 +2282,7 @@ function CreateLeagueScreen({
     <div className="mx-auto max-w-2xl space-y-5">
       <button
         onClick={onCancel}
-        className="flex items-center gap-1 text-sm font-medium text-on-surface-variant hover:text-on-surface"
+        className="flex min-h-11 items-center gap-1 text-sm font-medium text-on-surface-variant hover:text-on-surface"
       >
         <span className="material-symbols-outlined text-[18px]">arrow_back</span>
         Back

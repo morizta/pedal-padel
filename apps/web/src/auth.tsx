@@ -118,7 +118,8 @@ export function AuthBar({
     return (
       <button
         onClick={onProfile}
-        className="flex items-center gap-2 rounded-xl border border-white/15 px-2.5 py-1.5 text-sm text-white/90 transition hover:bg-white/10"
+        aria-label="Your profile"
+        className="flex min-h-11 items-center gap-2 rounded-xl border border-white/15 px-2.5 py-1.5 text-sm text-white/90 transition hover:bg-white/10"
       >
         <span className="grid h-7 w-7 place-items-center rounded-full bg-primary-fixed text-xs font-bold text-on-primary-fixed">
           {displayName(user).charAt(0).toUpperCase()}
@@ -132,7 +133,7 @@ export function AuthBar({
     <>
       <button
         onClick={() => setOpen(true)}
-        className="flex items-center gap-1.5 rounded-xl bg-primary-fixed px-4 py-2 text-sm font-bold text-on-primary-fixed shadow-sm transition hover:bg-primary-fixed-dim"
+        className="flex min-h-11 items-center gap-1.5 rounded-xl bg-primary-fixed px-4 py-2 text-sm font-bold text-on-primary-fixed shadow-sm transition hover:bg-primary-fixed-dim"
       >
         <span className="material-symbols-outlined text-[18px]">login</span>
         Sign in

@@ -100,8 +100,8 @@ const STATUS_STYLE: Record<
   "scheduled" | "live" | "finished",
   { label: string; cls: string }
 > = {
-  scheduled: { label: "Scheduled", cls: "bg-elo-bronze/15 text-elo-bronze" },
-  live: { label: "Live", cls: "bg-win-green/15 text-win-green" },
+  scheduled: { label: "Scheduled", cls: "bg-amber-100 text-amber-900" },
+  live: { label: "Live", cls: "bg-green-100 text-green-900" },
   finished: {
     label: "Finished",
     cls: "bg-surface-container text-on-surface-variant",
@@ -452,13 +452,13 @@ export function Toggle({
 }
 
 const AVATAR_COLORS = [
-  "bg-rose-200 text-rose-700",
-  "bg-amber-200 text-amber-700",
-  "bg-lime-200 text-lime-700",
-  "bg-emerald-200 text-emerald-700",
-  "bg-sky-200 text-sky-700",
-  "bg-violet-200 text-violet-700",
-  "bg-fuchsia-200 text-fuchsia-700",
+  "bg-rose-200 text-rose-900",
+  "bg-amber-200 text-amber-900",
+  "bg-lime-200 text-lime-900",
+  "bg-emerald-200 text-emerald-900",
+  "bg-sky-200 text-sky-900",
+  "bg-violet-200 text-violet-900",
+  "bg-fuchsia-200 text-fuchsia-900",
 ];
 export function avatarColor(name: string): string {
   let h = 0;
@@ -513,9 +513,9 @@ export function StateText({
   empty: boolean;
   emptyText: string;
 }) {
-  if (loading) return <p className="text-sm text-slate-400">Loading…</p>;
+  if (loading) return <p className="text-sm text-on-surface-variant">Loading…</p>;
   if (error) return <p className="text-sm text-red-600">Failed: {error}</p>;
-  if (empty) return <p className="text-sm text-slate-400">{emptyText}</p>;
+  if (empty) return <p className="text-sm text-on-surface-variant">{emptyText}</p>;
   return null;
 }
 
