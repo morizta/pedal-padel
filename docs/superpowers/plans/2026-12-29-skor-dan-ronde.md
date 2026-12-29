@@ -88,7 +88,7 @@ Aturan `save_session`, dalam satu transaksi dengan baris event dikunci (`for upd
 4. Bila `new_rounds` ada: ronde lama yang tidak ada lagi dalam bentuk identik tidak boleh punya skor (`a + b > 0`) → `A round with scores cannot change.` (PT409). Kunci 0-0 milik ronde itu dibuang.
 5. Gabungkan `changed`. Setiap kuncinya harus cocok dengan `index`-`court` di ronde akhir → jika tidak, `Unknown match.`
 
-Trigger baru `guard_event_results` (before update on events):
+Trigger baru `guard_stage_results` (before update on events). Postgres menjalankan trigger menurut abjad; nama ini membuatnya jalan setelah `guard_stage_event`, sehingga Matchday terkunci tetap memberi pesan "locked":
 - `rounds` berubah → `rounds_version = old.rounds_version + 1`; selain itu nilainya dipaksa sama dengan yang lama.
 - Status lama dan baru sama-sama `finished`, dan `scores`, `rounds`, atau `teams` berubah → `This session is finished. Reopen it to change scores.` (PT409). Kecuali `player_ids` ikut berubah (merge tamu).
 
@@ -182,7 +182,7 @@ removeLastRound(): void;
 - [ ] **Step 2: Ronde.** Buka di `firstOpenRound`. Ronde lengkap diberi tanda centang. Setelah menambah, pindah ke ronde baru; setelah menghapus, ke ronde terakhir. Judul "Round 2 of 7".
 - [ ] **Step 3: Tombol.** Terjadwal: **Add 1 round**. Dinamis: **Next round**, dengan syarat yang ada sekarang. **Remove last round** hanya tampil saat `canRemoveRound`.
 - [ ] **Step 4: Finish.** Isi konfirmasi: `6 of 7 matches have no score. They won't count.` bila ada yang kosong, selain itu `Every match has a score.` Matchday tanpa skor: tidak bisa diselesaikan, pesan `Enter at least one score first.`
-- [ ] **Step 5: Edit details** untuk pengelola: nama (wajib), mulai, foto, deskripsi, catatan, memakai `Modal` dari `divisions.tsx` dan editor yang ada. Tanggal hanya bisa diubah selama belum ada skor. Tersedia juga saat sesi selesai, kecuali Matchday yang sudah dikonfirmasi.
+- [ ] **Step 5: Edit details** untuk pengelola: nama (wajib), mulai, foto, deskripsi, catatan, memakai `Modal` dari `divisions.tsx` (diekspor) dan editor yang ada. Tanggal hanya bisa diubah selama belum ada skor. Tersedia juga saat sesi selesai, kecuali Matchday yang sudah dikonfirmasi.
 - [ ] **Step 6:** Typecheck, tes, dan build lolos. Commit `feat(sesi): pemilih skor sah, tambah/hapus satu ronde, ubah detail`.
 
 ### Task 6: Uji alur lengkap dan dokumentasi
