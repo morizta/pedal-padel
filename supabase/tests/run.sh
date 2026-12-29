@@ -26,7 +26,7 @@ claim() { psql -h "$dir" -U postgres -X -q -v ON_ERROR_STOP=1 -c "begin; select 
 claim 7 & one=$!
 claim 6 & two=$!
 ok=0; wait $one && ok=$((ok + 1)); wait $two && ok=$((ok + 1))
-[ $ok = 1 ] && cat "$dir/claim6" "$dir/claim7" | grep -q 'already used' || { echo "klaim bersamaan: $ok berhasil"; cat "$dir"/claim?; exit 1; }
+[ $ok = 1 ] && grep -q 'already used' "$dir/claim6" "$dir/claim7" || { echo "klaim bersamaan: $ok berhasil"; cat "$dir"/claim?; exit 1; }
 # Merge menunggu simpanan skor di sesi yang sama, bukan saling mengunci.
 q() { psql -h "$dir" -U postgres -X -q -v ON_ERROR_STOP=1 -c "$1"; }
 q "select login(1); insert into players (id, display_name, owner_id) values (u(288), 'Kunci', u(1));
