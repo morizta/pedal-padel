@@ -16,7 +16,7 @@ begin
   assert res(110) = '{"0-1":[161,162,163,164,15,9]}', res(110)::text;
 
   perform save_session(u(110), 0, sc('0-1',10,14), '{}');
-  assert res(110) = '{"0-1":[161,162,163,164,10,14]}', 'skor diubah: ' || res(110);
+  assert res(110) = '{"0-1":[161,162,163,164,10,14]}', 'skor diubah: ' || res(110)::text;
   perform save_session(u(110), 0, sc('0-1',0,0), '{}');
   assert res(110) = '{}', '0-0 belum main';
   perform save_session(u(110), 0, sc('0-1',15,9), '{}');
@@ -46,8 +46,16 @@ begin
   assert res(112) -> '0-1' -> 0 = '161';
   assert res(113) = '{"0-1":[null,null,null,null,3,2]}', res(113)::text;
 
+  -- Skor yang tidak mungkin tidak boleh meracuni ranking semua orang
+  insert into events (id, owner_id, name, format, courts, scoring, player_ids, player_names, rounds, scores)
+  select u(115 + n::int), u(1), 'Mustahil', 'americano', 1, '{}', array[u(161),u(162),u(163),u(164)], '{A,B,C,D}',
+         jsonb_build_array(rnd(0,'A','B','C','D')), jsonb_build_object('0-1', x)
+  from unnest(array['{"a":1e400,"b":1}','{"a":"NaN","b":1}','{"a":1000001,"b":-1000000}','{"a":24,"b":-1}']::jsonb[])
+       with ordinality t(x, n);
+  assert res(116) || res(117) || res(118) || res(119) = '{}', 'skor mustahil: ' || (res(116) || res(117) || res(118) || res(119))::text;
+
   delete from players where id = u(165);
-  assert res(111) = '{"5-1":[null,164,163,162,7,3]}', 'pemain dihapus: ' || res(111);
+  assert res(111) = '{"5-1":[null,164,163,162,7,3]}', 'pemain dihapus: ' || res(111)::text;
   delete from events where id = u(111);
   assert res(111) = '{}', 'sesi dihapus';
 

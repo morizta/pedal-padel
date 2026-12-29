@@ -22,6 +22,6 @@ run "$here/results.sql"
 FIXTURE="$here/ranking-fixture.json" run "$here/ranking.sql"
 run "$here/../schema.sql" # ...juga saat sudah ada event terkunci
 psql -h "$dir" -U postgres -X -q -v ON_ERROR_STOP=1 -c "do \$\$ begin
-  assert res(114) = '{}' and res(115) = '{\"0-1\":[161,162,163,164,8,4]}', 'pengisian awal: ' || res(115);
+  assert res(114) = '{}' and res(115) = '{\"0-1\":[161,162,163,164,8,4]}', 'pengisian awal: ' || res(115)::text;
 end \$\$"
 echo "SQL tests: OK"

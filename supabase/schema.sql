@@ -1096,6 +1096,9 @@ returns void language sql security definer set search_path = public as $$
   cross join jsonb_array_elements(r -> 'matches') m
   cross join lateral (select ev.scores -> ((r ->> 'index') || '-' || (m ->> 'court')) as s) x
   where (s ->> 'a')::numeric + (s ->> 'b')::numeric > 0
+    -- Siapa pun bisa mengirim skor sesinya sendiri lewat API: satu angka mustahil
+    -- (NaN, 1e400) tidak boleh menggagalkan ranking semua orang.
+    and (s ->> 'a')::numeric between 0 and 1000 and (s ->> 'b')::numeric between 0 and 1000
   on conflict do nothing;
 $$;
 revoke execute on function public.sync_match_results(public.events) from public, anon, authenticated;
