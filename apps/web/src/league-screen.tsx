@@ -371,7 +371,7 @@ function LeagueSessions({
             {[
               { id: "all", name: "All" },
               ...league.divisions,
-              { id: "mixed", name: "Mixed" },
+              { id: "mixed", name: "Everyone together" },
             ].map((d) => (
               <Chip
                 key={d.id}

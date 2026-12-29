@@ -141,8 +141,8 @@ export function NewSessionScreen(props: Props) {
 }
 
 const divisionNote = (name: string) =>
-  `${name} only. Counts for division points, not promotion.`;
-const MIXED_NOTE = "Anyone can play. Counts only in the league totals.";
+  `Just for ${name}. Adds points, but nobody moves up or down.`;
+const MIXED_NOTE = "Anyone in the league can play. Adds to the league totals only, and nobody moves up or down.";
 
 function KindChooser({
   league,
@@ -166,7 +166,7 @@ function KindChooser({
     <li>
       <button
         onClick={run}
-        className="flex min-h-16 w-full items-center gap-3 rounded-xl py-3 text-left transition hover:bg-surface-container-low"
+        className="-mx-3 flex min-h-16 w-[calc(100%+1.5rem)] items-center gap-3 rounded-xl p-3 text-left transition hover:bg-surface-container-low"
       >
         <span className="min-w-0 flex-1">
           <span className="block break-words font-semibold">{title}</span>
@@ -192,10 +192,10 @@ function KindChooser({
                 ? row(`Matchday ${stage}`, "Already started", "Open", () =>
                     onOpen(running.id)
                   )
-                : row(`Matchday ${stage}`, "Counts for promotion", "Choose", () =>
+                : row(`Matchday ${stage}`, "Official match. Decides who moves up or down.", "Choose", () =>
                     onKind("matchday", d.id)
                   )}
-              {row("Division session", divisionNote(d.name), "Choose", () =>
+              {row("Extra session", divisionNote(d.name), "Choose", () =>
                 onKind("division", d.id)
               )}
             </ul>
@@ -205,7 +205,7 @@ function KindChooser({
       {!only && (
         <Card title="All divisions">
           <ul>
-            {row("Mixed session", MIXED_NOTE, "Choose", () => onKind("mixed"))}
+            {row("Everyone together", MIXED_NOTE, "Choose", () => onKind("mixed"))}
           </ul>
         </Card>
       )}
@@ -262,7 +262,7 @@ function NewSession({
       ? ""
       : matchday
         ? `Matchday ${stage} – ${division.name}`
-        : `${division.name} session`
+        : `Extra session – ${division.name}`
   );
   const [description, setDescription] = useState("");
   const [notes, setNotes] = useState("");
@@ -323,11 +323,11 @@ function NewSession({
 
   const title = !division
     ? league?.divisions.length
-      ? "Mixed session"
+      ? "Everyone together"
       : "New session"
     : matchday
       ? `Matchday ${stage} · ${division.name}`
-      : `${division.name} session`;
+      : `Extra session · ${division.name}`;
   const startLabel = matchday
     ? `Start Matchday ${stage}`
     : startMode === "schedule"

@@ -170,7 +170,8 @@ export function DivisionScreen({
 
       <Card title="Division points">
         <p className="mb-3 text-sm text-on-surface-variant">
-          From Matchdays and {division.name} sessions. Doesn't affect promotion.
+          From Matchdays and extra sessions. These points don't decide who moves up
+          or down.
         </p>
         {points.length ? (
           <StandingsTable standings={points} names={names} note={whereNow} />

@@ -22,9 +22,9 @@ export function sessionLabel(e: DbEvent, league: Pick<League, "divisions">): str
     case "matchday":
       return [`Matchday ${e.stage}`, name].filter(Boolean).join(" · ");
     case "division":
-      return `${name ?? "Division"} session`;
+      return ["Extra session", name].filter(Boolean).join(" · ");
     case "mixed":
-      return league.divisions.length ? "All divisions" : "";
+      return league.divisions.length ? "Everyone together" : "";
   }
 }
 

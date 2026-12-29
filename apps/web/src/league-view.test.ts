@@ -22,8 +22,8 @@ const ev = (divisionId: string | null, stage: number | null, patch: Partial<DbEv
 it("sessionKind & sessionLabel", () => {
   const t = (e: DbEvent, l = league) => [sessionKind(e), sessionLabel(e, l)];
   expect(t(ev("U", 2))).toEqual(["matchday", "Matchday 2 · Liga 1"]);
-  expect(t(ev("U", null))).toEqual(["division", "Liga 1 session"]);
-  expect(t(ev(null, null))).toEqual(["mixed", "All divisions"]);
+  expect(t(ev("U", null))).toEqual(["division", "Extra session · Liga 1"]);
+  expect(t(ev(null, null))).toEqual(["mixed", "Everyone together"]);
   expect(t(ev(null, 1))).toEqual(["matchday", "Matchday 1"]); // divisi sudah dihapus
   expect(t(ev(null, null), { ...league, divisions: [] })).toEqual(["mixed", ""]);
 });
