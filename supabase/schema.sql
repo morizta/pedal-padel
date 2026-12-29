@@ -2683,3 +2683,67 @@ do $$ begin
   end if;
 exception when others then raise warning 'cron: %', sqlerrm;
 end $$;
+
+-- ────────────────────────────────────────────────────────────────────
+-- 18. Pratinjau link di WhatsApp dan media sosial. nginx meneruskan perayapnya
+--     ke sini; PostgREST menyajikan domain bernama "text/html" sebagai halaman.
+--     Isinya hanya yang memang bisa dibaca siapa pun yang memegang linknya.
+-- ────────────────────────────────────────────────────────────────────
+do $$ begin
+  create domain public."text/html" as text;
+exception when duplicate_object then null;
+end $$;
+
+create or replace function public.link_preview(path text)
+returns public."text/html" language plpgsql stable security definer set search_path = public as $$
+declare
+  kind text := split_part(path, '/', 2);
+  ref text := split_part(path, '/', 3);
+  title text; about text; e events; l leagues; n int;
+  site text := 'https://sicopa.cloud';
+begin
+  if kind in ('session', 'club')
+     and ref ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    if kind = 'session' then
+      select * into e from events where id = ref::uuid;
+      title := e.name;
+      -- WIB: aplikasi pengirim pesan tidak memberi tahu zona waktu pembacanya.
+      about := case
+        when e.status = 'cancelled' then 'This session was cancelled.'
+        when e.status = 'finished' then 'Finished. See the result.'
+        when e.status = 'planned' or e.start_at > now() then concat_ws(' · ',
+          to_char(e.start_at at time zone 'Asia/Jakarta', 'FMDay FMDD FMMonth, HH24:MI "WIB"'), nullif(e.place, ''),
+          case when e.status = 'planned' then case e.capacity - cardinality(e.player_ids)
+            when 1 then '1 spot left' when 0 then 'Full, waitlist open'
+            else e.capacity - cardinality(e.player_ids) || ' spots left' end end)
+        -- Sesi yang lupa diselesaikan bukan "sedang dimainkan".
+        when e.updated_at > now() - interval '1 day' then concat_ws(' · ', 'Playing now', nullif(e.place, ''))
+        else 'See the score.' end;
+    else
+      select * into l from leagues where id = ref::uuid;
+      select count(*) into n from league_members where league_id = l.id;
+      title := l.name;
+      about := concat_ws(' · ', nullif(l.place, ''), n || case n when 1 then ' person' else ' people' end);
+    end if;
+  elsif kind = 'join' then
+    select 'Join ' || i.name || ' on SICOPA', i.members || case i.members when 1 then ' member' else ' members' end
+      into title, about from club_invite(ref) i;
+  end if;
+  if title is null then
+    path := '/';
+    title := 'SICOPA: padel sessions, clubs and ranking';
+    about := 'Play padel, keep score, see who''s on top.';
+  end if;
+  title := replace(replace(replace(replace(title, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;');
+  about := replace(replace(replace(replace(about, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;');
+  return format('<!doctype html><html lang="en"><head><meta charset="utf-8"><title>%1$s</title>'
+    '<meta name="description" content="%2$s">'
+    '<meta property="og:type" content="website"><meta property="og:site_name" content="SICOPA">'
+    '<meta property="og:title" content="%1$s"><meta property="og:description" content="%2$s">'
+    '<meta property="og:url" content="%3$s%4$s">'
+    '<meta property="og:image" content="%3$s/og.jpg">'
+    '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
+    '<meta name="twitter:card" content="summary_large_image"></head>'
+    '<body><h1>%1$s</h1><p>%2$s</p></body></html>', title, about, site, path);
+end; $$;
+grant execute on function public.link_preview(text) to anon, authenticated;

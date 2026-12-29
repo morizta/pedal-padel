@@ -47,6 +47,7 @@ wait $one; wait $two
 FIXTURE="$here/club-ranking-fixture.json" run "$here/club.sql"
 run "$here/notify.sql"
 run "$here/push.sql"
+run "$here/preview.sql"
 # Club dari versi lama: kodenya masih di kolom leagues.join_code.
 q "alter table leagues disable trigger user; delete from club_codes where league_id in (u(10), u(700));
    update leagues set join_code = 'LAMA22' where id = u(700); alter table leagues enable trigger user" >/dev/null
