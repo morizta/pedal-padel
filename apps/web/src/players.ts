@@ -4,7 +4,7 @@ import type { DbEvent } from "./db";
 type Ref = { id: string; name: string };
 type EventPlayers = Pick<DbEvent, "players" | "playerIds" | "teams" | "rounds">;
 
-const norm = (name: string) => name.trim().toLowerCase();
+export const norm = (name: string) => name.trim().toLowerCase();
 
 /** Nama pertama yang muncul dua kali (abaikan kapital & spasi tepi). */
 export function duplicateName(names: readonly string[]): string | null {

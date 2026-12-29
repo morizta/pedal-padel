@@ -13,6 +13,8 @@ import {
   type Standing,
 } from "@pedal/engine";
 import type { Format, ScoringConfig, Scores } from "./session";
+import { mergePeople, type Person } from "./people";
+import { resolveNames } from "./standings-by-id";
 import { scorePatch, type ScoreDraft } from "./scores";
 import {
   duplicateName,
@@ -119,35 +121,27 @@ export async function adminListPlayers(limit = 1000): Promise<Player[]> {
   return (data ?? []).map(mapPlayer);
 }
 
-export async function createPlayer(
-  name: string,
-  opts: { guest?: boolean; gender?: Gender } = {}
-): Promise<Player | undefined> {
-  const clean = name.trim();
-  if (!clean) return undefined;
+/** Pemain milik user ini dengan nama persis itu (huruf besar/kecil diabaikan). */
+export async function findMyPlayer(name: string): Promise<Player | null> {
   const owner = await currentUserId();
-  if (!owner) throw new Error("You must be signed in to add a player.");
-
-  // Dedupe by nama (case-insensitive) milik user ini.
-  const { data: existing } = await db()
+  if (!owner) return null;
+  const { data, error } = await db()
     .from("players")
     .select(PLAYER_COLS)
     .eq("owner_id", owner)
-    .ilike("display_name", clean)
+    .ilike("display_name", name.trim().replace(/[\\%_]/g, "\\$&"))
     .limit(1);
-  if (existing && existing.length) {
-    const p = mapPlayer(existing[0]!);
-    // Isi gender bila belum ada & disediakan.
-    if (opts.gender && !p.gender) {
-      await db().from("players").update({ gender: opts.gender }).eq("id", p.id);
-      return { ...p, gender: opts.gender };
-    }
-    return p;
-  }
+  if (error) throw error;
+  return data?.[0] ? mapPlayer(data[0]) : null;
+}
 
+/** Selalu orang baru; cek findMyPlayer dulu supaya dua orang tidak menyatu. */
+export async function createPlayer(name: string): Promise<Player> {
+  const owner = await currentUserId();
+  if (!owner) throw new Error("You must be signed in to add a player.");
   const { data, error } = await db()
     .from("players")
-    .insert({ display_name: clean, owner_id: owner, gender: opts.gender ?? null })
+    .insert({ display_name: name.trim(), owner_id: owner })
     .select(PLAYER_COLS)
     .single();
   if (error) throw error;
@@ -159,8 +153,15 @@ export async function setPlayerGender(
   id: string,
   gender: Gender | null
 ): Promise<void> {
-  const { error } = await db().from("players").update({ gender }).eq("id", id);
+  const { data, error } = await db()
+    .from("players")
+    .update({ gender })
+    .eq("id", id)
+    .select("id");
   if (error) throw error;
+  // RLS menolak tanpa error: nol baris berarti bukan pemain milik user ini.
+  if (!data?.length)
+    throw new Error("Only the account owner can change this, in Profile.");
 }
 
 /* ---------- Upload foto ke Supabase Storage (ganti base64) ---------- */
@@ -744,6 +745,73 @@ export async function placePlayer(
   if (error) throw error;
 }
 
+/** Semua orang di liga (akun aktif + roster), sama untuk admin mana pun. */
+export async function leaguePeople(league: League): Promise<Person[]> {
+  const accounts = await listLeagueMembers(league.id);
+  const { data, error } = await db()
+    .from("players")
+    .select(PLAYER_COLS)
+    .or(
+      [
+        `user_id.in.(${accounts.map((a) => a.userId).join(",")})`,
+        `id.in.(${league.memberIds.join(",")})`,
+      ].join(",")
+    );
+  if (error) throw error;
+  const rows = data ?? [];
+  return mergePeople(
+    accounts,
+    rows.map(mapPlayer),
+    Object.fromEntries(rows.map((r) => [r.id, r.user_id])),
+    league
+  );
+}
+
+/** Pindahkan beberapa orang sekaligus (sekaligus masuk roster bila belum). */
+export async function movePlayers(
+  leagueId: string,
+  playerIds: string[],
+  divisionId: string | null
+): Promise<void> {
+  const { error } = await db()
+    .from("league_members")
+    .upsert(
+      playerIds.map((player_id) => ({
+        league_id: leagueId,
+        player_id,
+        division_id: divisionId,
+      }))
+    );
+  if (error) throw error;
+}
+
+/** Nama tamu / gender, juga untuk tamu yang dibuat admin lain. */
+export async function updateLeaguePlayer(
+  leagueId: string,
+  playerId: string,
+  patch: { name?: string; gender?: Gender }
+): Promise<void> {
+  const { error } = await db().rpc("update_league_player", {
+    lid: leagueId,
+    pid: playerId,
+    new_name: patch.name ?? null,
+    new_gender: patch.gender ?? null,
+  });
+  if (error) throw error;
+}
+
+/** Cabut akses dan tempat di roster sekaligus; hasil lama tetap ada. */
+export async function removeFromLeague(
+  leagueId: string,
+  playerId: string
+): Promise<void> {
+  const { error } = await db().rpc("remove_from_league", {
+    lid: leagueId,
+    pid: playerId,
+  });
+  if (error) throw error;
+}
+
 /** Terapkan naik/turun putaran `stage` (atomik; ditolak bila sudah dikonfirmasi). */
 /** Data di server sudah berubah sejak dimuat → muat ulang, jangan coba lagi. */
 export const isConflict = (e: unknown): boolean =>
@@ -1314,19 +1382,6 @@ export async function deleteEvent(id: string): Promise<void> {
   if (error) throw error;
 }
 
-/* ---------- Agregasi ---------- */
-
-export function eventResults(event: DbEvent): MatchResult[] {
-  const out: MatchResult[] = [];
-  for (const r of event.rounds) {
-    for (const m of r.matches) {
-      const s = event.scores[`${r.index}-${m.court}`];
-      if (s && s.a + s.b > 0) out.push({ match: m, scoreA: s.a, scoreB: s.b });
-    }
-  }
-  return out;
-}
-
 // ── Identitas berbasis ID (terjemah saat baca; data tetap simpan nama) ──
 // Peta nama→id untuk satu event (player_names[i] ↔ player_ids[i]).
 function nameToId(e: DbEvent): Map<string, string> {
@@ -1338,7 +1393,7 @@ function nameToId(e: DbEvent): Map<string, string> {
   return m;
 }
 
-/** Sama seperti eventResults tapi tim memakai ID pemain (fallback: nama). */
+/** Hasil match yang sudah berskor; tim memakai ID pemain (fallback: nama). */
 export function eventResultsById(event: DbEvent): MatchResult[] {
   const map = nameToId(event);
   const toId = (nm: string) => map.get(nm) ?? nm; // fallback nama (event lama)
@@ -1389,7 +1444,7 @@ export interface LeagueStandings {
   eventCount: number;
   /** Per divisi saat ini (playerId = ID, poin mentah); null bila tanpa divisi. */
   groups: { name: string; standings: Standing[] }[] | null;
-  /** ID → nama tampilan, untuk groups. */
+  /** ID → nama terbaru. */
   names: Record<string, string>;
 }
 
@@ -1400,22 +1455,23 @@ export async function leagueStandings(
     listEvents(leagueId),
     getLeague(leagueId),
   ]);
-  if (!league?.divisions.length) {
-    const results = events.flatMap(eventResults);
-    return {
-      standings: computeStandings(results),
-      eventCount: events.length,
-      groups: null,
-      names: {},
-    };
-  }
-
-  const names = buildNameById(events);
-  for (const p of await playersByIds(league.memberIds)) names[p.id] = p.name;
+  const names = buildNameById(events); // pemain yang sudah dihapus: nama terakhir
+  const current = await playersByIds([
+    ...new Set([...Object.keys(names), ...(league?.memberIds ?? [])]),
+  ]);
+  for (const p of current) names[p.id] = p.name;
+  const known = [
+    ...current,
+    ...events.flatMap((e) =>
+      e.playerIds.flatMap((id, i) => (id ? [{ id, name: e.players[i] ?? id }] : []))
+    ),
+  ];
+  const results = resolveNames(events.flatMap(eventResultsById), known);
+  const divided = !!league?.divisions.length;
   return {
-    standings: [],
+    standings: divided ? [] : computeStandings(results),
     eventCount: events.length,
-    groups: groupByDivision(events.flatMap(eventResultsById), league.divisions),
+    groups: divided ? groupByDivision(results, league!.divisions) : null,
     names,
   };
 }

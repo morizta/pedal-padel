@@ -54,6 +54,7 @@ import {
   adminListPlayers,
   mergeGuestIntoAccount,
   createPlayer,
+  findMyPlayer,
   deletePlayer,
   setPlayerGender,
   globalAvatars,
@@ -3850,7 +3851,12 @@ function LeagueScreen({
             standings.length > 0 ? (
               <ShareButton
                 title={league.name}
-                rows={buildShareRows(standings)}
+                rows={buildShareRows(
+                  standings.map((s) => ({
+                    ...s,
+                    playerId: playerNames[s.playerId] ?? s.playerId,
+                  }))
+                )}
                 label="Share"
               />
             ) : undefined
@@ -3892,7 +3898,7 @@ function LeagueScreen({
               No scores yet. Add a session & enter scores to fill the standings.
             </p>
           ) : (
-            <StandingsTable standings={standings} />
+            <StandingsTable standings={standings} names={playerNames} />
           )}
           <Legend
             items={[
@@ -4609,7 +4615,7 @@ function CreateLeagueScreen({
       if (guests.length) {
         const ids: string[] = [];
         for (const g of guests) {
-          const p = await createPlayer(g, { guest: true });
+          const p = (await findMyPlayer(g)) ?? (await createPlayer(g));
           if (p) ids.push(p.id);
         }
         if (ids.length) await setLeagueMembers(lg.id, [], ids);
@@ -5539,7 +5545,7 @@ function CreateScreen({
   async function addGuest(rawName: string) {
     const n = rawName.trim();
     if (!n || names.includes(n)) return;
-    const p = await createPlayer(n, { guest: true }); // jadi record (untuk history)
+    const p = (await findMyPlayer(n)) ?? (await createPlayer(n)); // jadi record (untuk history)
     if (p) setPicked([...selected, { id: p.id, name: p.name, isGuest: true }]);
   }
   function togglePlayer(p: { id: string; name: string; isGuest: boolean }) {
