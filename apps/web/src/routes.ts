@@ -24,7 +24,7 @@ export function leagueTab(
 
 export type View =
   | { t: "home" }
-  | { t: "leagues" }
+  | { t: "leagues"; tab?: "sessions" | "clubs" } // Explore
   | { t: "league"; id: string; tab?: LeagueTab }
   | { t: "division"; id: string; divisionId: string }
   | { t: "leagueSettings"; id: string }
@@ -42,7 +42,6 @@ export type View =
   | { t: "session"; id: string }
   | { t: "leaderboard" }
   | { t: "player"; id: string }
-  | { t: "discover" }
   | { t: "profile" };
 
 /* ---------- Routing: petakan View ↔ URL path (back/forward + link share) ---------- */
@@ -52,89 +51,101 @@ export function viewToPath(v: View): string {
     case "home":
       return "/";
     case "leagues":
-      return "/jelajah";
+      return "/explore" + (v.tab ? `?tab=${v.tab}` : "");
     case "league":
-      return `/liga/${v.id}` + (v.tab ? `?tab=${v.tab}` : "");
+      return `/club/${v.id}` + (v.tab ? `?tab=${v.tab}` : "");
     case "division":
-      return `/liga/${v.id}/divisi/${v.divisionId}`;
+      return `/club/${v.id}/division/${v.divisionId}`;
     case "leagueSettings":
-      return `/liga/${v.id}/pengaturan`;
+      return `/club/${v.id}/settings`;
     case "createLeague":
-      return "/liga/baru";
+      return "/club/new";
     case "create":
-      if (!v.leagueId) return "/main/baru";
+      if (!v.leagueId) return "/session/new";
       return (
-        `/main/baru?liga=${v.leagueId}` +
-        (v.divisionId ? `&divisi=${v.divisionId}` : "") +
-        // Divisi tanpa jenis: tautan lama berarti Matchday, jadi sebut "pilih".
-        (v.kind || v.divisionId ? `&jenis=${v.kind ?? "pilih"}` : "")
+        `/session/new?club=${v.leagueId}` +
+        (v.divisionId ? `&division=${v.divisionId}` : "") +
+        // Divisi tanpa jenis: tautan lama berarti Matchday, jadi sebut "choose".
+        (v.kind || v.divisionId ? `&kind=${v.kind ?? "choose"}` : "")
       );
     case "myEvents":
-      return "/turnamen-saya";
+      return "/sessions";
     case "myLeagues":
-      return "/liga-saya";
+      return "/clubs";
     case "myMatches":
-      return "/pertandingan-saya";
+      return "/matches";
     case "admin":
       return "/admin";
     case "session":
-      return `/main/${v.id}`;
+      return `/session/${v.id}`;
     case "leaderboard":
       return "/ranking";
     case "player":
-      return `/pemain/${encodeURIComponent(v.id)}`;
-    case "discover":
-      return "/temukan";
+      return `/player/${encodeURIComponent(v.id)}`;
     case "profile":
-      return "/profil";
+      return "/profile";
   }
 }
 
+/** Alamat berbahasa Indonesia = link lama yang sudah dibagikan; hanya dibaca. */
 export function pathToView(pathname: string, search: string): View {
   const [a, b, c, d] = pathname.split("/").filter(Boolean);
   const q = new URLSearchParams(search);
   switch (a) {
     case undefined:
       return { t: "home" };
-    case "jelajah":
-      return { t: "leagues" };
+    case "explore":
+    case "jelajah": {
+      const tab = (["sessions", "clubs"] as const).find((t) => t === q.get("tab"));
+      return { t: "leagues", ...(tab && { tab }) };
+    }
+    case "temukan":
+      return { t: "leagues", tab: "clubs" };
+    case "clubs":
+    case "liga-saya":
+      return { t: "myLeagues" };
+    case "club":
     case "liga": {
-      if (!b) return { t: "leagues" };
-      if (b === "baru") return { t: "createLeague" };
-      if (c === "divisi" && d) return { t: "division", id: b, divisionId: d };
-      if (c === "pengaturan") return { t: "leagueSettings", id: b };
+      if (!b) return { t: "myLeagues" };
+      if (b === "new" || b === "baru") return { t: "createLeague" };
+      if ((c === "division" || c === "divisi") && d)
+        return { t: "division", id: b, divisionId: d };
+      if (c === "settings" || c === "pengaturan")
+        return { t: "leagueSettings", id: b };
       const tab = TABS.find((t) => t === q.get("tab"));
       return { t: "league", id: b, ...(tab && { tab }) };
     }
+    case "session":
     case "main":
-      if (!b || b === "baru") {
-        const divisionId = q.get("divisi");
+      if (!b || b === "new" || b === "baru") {
+        const divisionId = q.get("division") ?? q.get("divisi");
+        const asked = q.get("kind") ?? q.get("jenis");
         // Tautan lama tanpa jenis: sesi divisi dulu selalu Matchday.
         const kind =
-          KINDS.find((k) => k === q.get("jenis")) ??
-          (divisionId && !q.has("jenis") ? "matchday" : undefined);
+          KINDS.find((k) => k === asked) ??
+          (divisionId && asked === null ? "matchday" : undefined);
         return {
           t: "create",
-          leagueId: q.get("liga"),
+          leagueId: q.get("club") ?? q.get("liga"),
           ...(divisionId && { divisionId }),
           ...(kind && { kind }),
         };
       }
       return { t: "session", id: b };
+    case "sessions":
     case "turnamen-saya":
       return { t: "myEvents" };
-    case "liga-saya":
-      return { t: "myLeagues" };
+    case "matches":
     case "pertandingan-saya":
       return { t: "myMatches" };
     case "admin":
       return { t: "admin" };
     case "ranking":
       return { t: "leaderboard" };
+    case "player":
     case "pemain":
       return b ? { t: "player", id: decodeURIComponent(b) } : { t: "leaderboard" };
-    case "temukan":
-      return { t: "discover" };
+    case "profile":
     case "profil":
       return { t: "profile" };
     default:
@@ -215,8 +226,11 @@ export function useRoutedView() {
         void mayLeave().then((ok) => ok && window.history.back());
         return;
       }
-      shown.current = here();
-      setView(pathToView(window.location.pathname, window.location.search));
+      const v = pathToView(window.location.pathname, window.location.search);
+      shown.current = viewToPath(v);
+      if (shown.current !== here()) // link lama di riwayat
+        window.history.replaceState(window.history.state, "", shown.current);
+      setView(v);
     };
     window.addEventListener("popstate", onPop);
     // Normalkan URL awal agar cocok dengan view awal (mis. path tak dikenal → "/").

@@ -8,6 +8,12 @@ const open = (url: string) => {
 
 it.each<View>([
   { t: "home" },
+  { t: "leagues" },
+  { t: "leagues", tab: "clubs" },
+  { t: "myLeagues" },
+  { t: "myEvents" },
+  { t: "myMatches" },
+  { t: "profile" },
   { t: "createLeague" },
   { t: "league", id: "L" },
   { t: "league", id: "L", tab: "people" },
@@ -31,6 +37,24 @@ it("tautan lama dan alamat ngawur", () => {
   expect(open("/liga/L?tab=xx")).toEqual({ t: "league", id: "L" });
   expect(open("/liga/L/divisi")).toEqual({ t: "league", id: "L" });
 });
+
+it.each([
+  ["/liga/L?tab=people", "/club/L?tab=people"],
+  ["/liga/L/divisi/D", "/club/L/division/D"],
+  ["/liga/L/pengaturan", "/club/L/settings"],
+  ["/liga/baru", "/club/new"],
+  ["/liga", "/clubs"],
+  ["/liga-saya", "/clubs"],
+  ["/jelajah", "/explore"],
+  ["/temukan", "/explore?tab=clubs"],
+  ["/main/S", "/session/S"],
+  ["/main/baru?liga=L&divisi=D", "/session/new?club=L&division=D&kind=matchday"],
+  ["/main/baru?liga=L&divisi=D&jenis=pilih", "/session/new?club=L&division=D&kind=choose"],
+  ["/turnamen-saya", "/sessions"],
+  ["/pertandingan-saya", "/matches"],
+  ["/pemain/a%20b", "/player/a%20b"],
+  ["/profil", "/profile"],
+])("link lama %s", (old, now) => expect(viewToPath(open(old))).toBe(now));
 
 it("tab yang tidak ada di jenis liga itu jatuh ke tab pertama", () => {
   expect(leagueTab("divisions", true)).toBe("divisions");

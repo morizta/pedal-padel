@@ -101,7 +101,6 @@ function activeTab(v: View): TabKey {
     case "leagueSettings":
     case "createLeague":
     case "myLeagues":
-    case "discover":
       return "leagues";
     case "create":
     case "myEvents":
@@ -233,12 +232,6 @@ export function App() {
           key={view.id}
           id={view.id}
           onBack={() => back({ t: "leaderboard" })}
-        />
-      )}
-      {view.t === "discover" && (
-        <DiscoverScreen
-          onBack={() => back({ t: "home" })}
-          onOpenLeague={(id) => go({ t: "league", id })}
         />
       )}
       {view.t === "profile" && (
@@ -3252,136 +3245,6 @@ function PlayerProfileScreen({
 }
 
 /** Discover: gabung via kode (private) atau cari & request liga public. */
-function DiscoverScreen({
-  onBack,
-  onOpenLeague,
-}: {
-  onBack: () => void;
-  onOpenLeague: (id: string) => void;
-}) {
-  const list = useAsync(() => discoverLeagues(), []);
-  const [q, setQ] = useState("");
-  const [code, setCode] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const all = list.data ?? [];
-  const shown = q.trim()
-    ? all.filter((l) => l.name.toLowerCase().includes(q.trim().toLowerCase()))
-    : all;
-
-  async function joinByCode() {
-    if (!code.trim()) return;
-    setBusy(true);
-    try {
-      const id = await joinWithCode(code);
-      onOpenLeague(id);
-    } catch (e) {
-      void alertDialog("Failed: " + errMsg(e), { title: "Failed", tone: "danger" });
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function request(id: string) {
-    setBusy(true);
-    try {
-      await requestJoin(id);
-      list.reload();
-      void alertDialog("Request sent. Waiting for league owner approval.", {
-        title: "Sent",
-      });
-    } catch (e) {
-      void alertDialog("Failed: " + errMsg(e), { title: "Failed", tone: "danger" });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="space-y-4">
-      <button
-        onClick={onBack}
-        className="text-sm text-slate-500 hover:text-slate-900"
-      >
-        ← Back
-      </button>
-
-      <Card title="🔑 Join via Code">
-        <div className="flex gap-2">
-          <input
-            value={code}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-            onKeyDown={(e) => e.key === "Enter" && joinByCode()}
-            placeholder="Private league code…"
-            className="input flex-1 font-mono tracking-wider"
-          />
-          <button
-            onClick={joinByCode}
-            disabled={busy || !code.trim()}
-            className="rounded-lg bg-navy px-4 text-sm font-medium text-white hover:opacity-90 disabled:bg-surface-container disabled:text-outline"
-          >
-            Join
-          </button>
-        </div>
-      </Card>
-
-      <Card title="🌐 Public Leagues">
-        <div className="relative mb-3">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-            🔍
-          </span>
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search league names…"
-            className="input w-full pl-9"
-          />
-        </div>
-        <StateText
-          loading={list.loading}
-          error={list.error}
-          empty={!list.loading && shown.length === 0}
-          emptyText="No public leagues."
-        />
-        <ul className="space-y-2">
-          {shown.map((l) => (
-            <li
-              key={l.id}
-              className="flex items-center gap-2 rounded-xl border border-slate-200 p-3"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold">{l.name}</div>
-                <div className="text-xs text-slate-400">
-                  {l.memberCount} members · {fmtDate(l.createdAt)}
-                </div>
-              </div>
-              {l.myStatus === "member" ? (
-                <button
-                  onClick={() => onOpenLeague(l.id)}
-                  className="shrink-0 rounded-lg bg-primary-container px-3 py-1.5 text-sm font-medium text-on-primary-container hover:brightness-95"
-                >
-                  Open
-                </button>
-              ) : l.myStatus === "pending" ? (
-                <span className="shrink-0 rounded-lg bg-elo-gold/15 px-3 py-1.5 text-sm font-medium text-elo-bronze">
-                  Pending
-                </span>
-              ) : (
-                <button
-                  onClick={() => request(l.id)}
-                  disabled={busy}
-                  className="shrink-0 rounded-lg bg-navy px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:bg-surface-container disabled:text-outline"
-                >
-                  Join
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Card>
-    </div>
-  );
-}
-
 /* ---------- Setup ---------- */
 
 /** Halaman buat liga (proper): foto, nama, deskripsi, notes (WYSIWYG),
