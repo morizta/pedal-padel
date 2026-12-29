@@ -228,7 +228,7 @@ export function RankingFields({
 }) {
   return (
     <Fold title="Ranking rules" summary={rankingText(value)}>
-      <Field label="Leaderboard sort">
+      <Field label="Ranking sort">
         <SortToggle
           value={value.standingsSort}
           onChange={(standingsSort) => onChange({ standingsSort })}

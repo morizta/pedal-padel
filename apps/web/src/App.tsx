@@ -89,7 +89,7 @@ const NAV_TABS: { key: TabKey; label: string; icon: string; view: View }[] = [
   { key: "home", label: "Home", icon: "dashboard", view: { t: "home" } },
   { key: "leagues", label: "Explore", icon: "explore", view: { t: "leagues" } },
   { key: "main", label: "Play", icon: "sports_tennis", view: { t: "create", leagueId: null } },
-  { key: "rank", label: "Rankings", icon: "leaderboard", view: { t: "leaderboard" } },
+  { key: "rank", label: "Ranking", icon: "leaderboard", view: { t: "leaderboard" } },
   { key: "profile", label: "Profile", icon: "person", view: { t: "profile" } },
 ];
 
@@ -431,13 +431,13 @@ function DashboardScreen({
           <div className="min-w-0">
             <h1 className="font-display text-2xl font-extrabold tracking-tight">
               {user
-                ? `Hi, ${myName.split(" ")[0]}! 👋`
-                : "Welcome to SICOPA 🎾"}
+                ? `Hi, ${myName.split(" ")[0]}!`
+                : "Welcome to SICOPA"}
             </h1>
             <p className="mt-1 text-sm text-white/60">
               {user
                 ? "Ready to play today? Check your stats below."
-                : "Browse rankings, leagues & tournaments. Sign in / Sign up (top right) to start playing."}
+                : "Browse ranking, clubs & sessions. Sign in / Sign up (top right) to start playing."}
             </p>
           </div>
           {user &&
@@ -457,7 +457,7 @@ function DashboardScreen({
                 </div>
                 <div className="text-xs text-white/60">
                   {nextMatch.startAt
-                    ? `🗓 ${fmtDate(nextMatch.startAt)}`
+                    ? `${fmtDate(nextMatch.startAt)}`
                     : "Ongoing"}
                 </div>
               </button>
@@ -504,7 +504,7 @@ function DashboardScreen({
           <span className="material-symbols-outlined text-on-surface-variant">
             groups
           </span>
-          My Leagues
+          My Clubs
         </button>
       </div>
 
@@ -525,24 +525,24 @@ function DashboardScreen({
             tabs={[
               {
                 key: "turnamen",
-                label: "Tournament",
+                label: "Session",
                 icon: "sports_tennis",
                 node: (
                   <DashEventList
                     events={latestEventsD}
                     onNavigate={onNavigate}
-                    emptyText="No tournaments yet."
+                    emptyText="No sessions yet."
                   />
                 ),
               },
               {
                 key: "liga",
-                label: "League",
+                label: "Club",
                 icon: "emoji_events",
                 node: (
                   <DashLeagueList
                     onNavigate={onNavigate}
-                    emptyText="No leagues yet."
+                    emptyText="No clubs yet."
                     items={latestLeaguesD.map((l) => ({
                       id: l.id,
                       name: l.name,
@@ -570,7 +570,7 @@ function DashboardScreen({
             tabs={[
               {
                 key: "turnamen",
-                label: "Tournament",
+                label: "Session",
                 icon: "sports_tennis",
                 action: (
                   <button
@@ -584,13 +584,13 @@ function DashboardScreen({
                   <DashEventList
                     events={myEvents}
                     onNavigate={onNavigate}
-                    emptyText="No tournaments yet. Click 'Play Now'."
+                    emptyText="No sessions yet. Click 'Play Now'."
                   />
                 ),
               },
               {
                 key: "liga",
-                label: "League",
+                label: "Club",
                 icon: "emoji_events",
                 action: (
                   <button
@@ -603,7 +603,7 @@ function DashboardScreen({
                 node: (
                   <DashLeagueList
                     onNavigate={onNavigate}
-                    emptyText="No leagues joined yet. Create or explore leagues."
+                    emptyText="No clubs joined yet. Create or explore clubs."
                     items={myLeagues.map((l) => ({
                       id: l.id,
                       name: l.name,
@@ -638,7 +638,7 @@ function DashboardScreen({
             <div className="mt-3 grid grid-cols-2 gap-2 text-center">
               {[
                 {
-                  k: "ELO",
+                  k: "Rating",
                   v: myRating?.matchesPlayed
                     ? Math.round(myRating.rating)
                     : 1000,
@@ -670,7 +670,7 @@ function DashboardScreen({
           )}
 
           <DashCard
-            title="Global Rankings"
+            title="Global Ranking"
             action={
               <button
                 onClick={() => onNavigate({ t: "leaderboard" })}
@@ -830,7 +830,7 @@ function DashEventList({
               <span className="block truncate font-semibold">{e.name}</span>
               <span className="text-xs text-on-surface-variant">
                 {FORMAT_LABEL[e.format]} · {e.players.length - e.inactiveIds.length} players ·{" "}
-                {e.startAt ? `🗓 ${fmtDate(e.startAt)}` : fmtDate(e.createdAt)}
+                {e.startAt ? `${fmtDate(e.startAt)}` : fmtDate(e.createdAt)}
               </span>
             </span>
             <StatusBadge event={e} />
@@ -954,8 +954,8 @@ function MyEventsScreen({
           onClick={async () => {
             if (
               await confirmDialog(
-                `Delete tournament "${e.name}"? This action is permanent.`,
-                { title: "Delete tournament", confirmText: "Delete", tone: "danger" }
+                `Delete session "${e.name}"? This action is permanent.`,
+                { title: "Delete session", confirmText: "Delete", tone: "danger" }
               )
             ) {
               await deleteEvent(e.id);
@@ -963,8 +963,8 @@ function MyEventsScreen({
             }
           }}
           className="grid w-11 shrink-0 place-items-center rounded-2xl border border-outline-variant/40 text-outline transition hover:border-error hover:bg-error-container hover:text-error"
-          aria-label="Delete tournament"
-          title="Delete tournament"
+          aria-label="Delete session"
+          title="Delete session"
         >
           <span className="material-symbols-outlined text-[20px]">delete</span>
         </button>
@@ -989,12 +989,12 @@ function MyEventsScreen({
             sports_tennis
           </span>
           <span className="font-label-caps text-label-caps text-on-surface-variant">
-            MY TOURNAMENTS
+            MY SESSIONS
           </span>
         </div>
-        <h2 className="mt-1 font-display text-2xl font-bold">Manage Tournaments</h2>
+        <h2 className="mt-1 font-display text-2xl font-bold">Your sessions</h2>
         <p className="mt-1 text-sm text-on-surface-variant">
-          Tournaments you created or joined — ongoing & finished.
+          Sessions you created or played in.
         </p>
       </div>
 
@@ -1002,7 +1002,7 @@ function MyEventsScreen({
         loading={q.loading}
         error={q.error}
         empty={!q.loading && all.length === 0}
-        emptyText="No tournaments yet. Click 'Play Now' on the home screen."
+        emptyText="No sessions yet. Click 'Play Now' on the home screen."
       />
 
       {ongoing.length > 0 && (
@@ -1087,12 +1087,12 @@ function MyLeaguesScreen({
             emoji_events
           </span>
           <span className="font-label-caps text-label-caps text-on-surface-variant">
-            MY LEAGUES
+            MY CLUBS
           </span>
         </div>
-        <h2 className="mt-1 font-display text-2xl font-bold">Manage Leagues</h2>
+        <h2 className="mt-1 font-display text-2xl font-bold">Manage Clubs</h2>
         <p className="mt-1 text-sm text-on-surface-variant">
-          Leagues you manage or have joined.
+          Clubs you manage or have joined.
         </p>
       </div>
 
@@ -1100,7 +1100,7 @@ function MyLeaguesScreen({
         loading={q.loading}
         error={q.error}
         empty={!q.loading && all.length === 0}
-        emptyText="No leagues joined yet. Create or explore a league first."
+        emptyText="No clubs joined yet. Create or explore a club first."
       />
 
       {managed.length > 0 && (
@@ -1253,8 +1253,8 @@ function AdminPanel({
 
   async function delLeague(id: string, name: string) {
     if (
-      !(await confirmDialog(`Delete league "${name}"? Permanent.`, {
-        title: "Delete league",
+      !(await confirmDialog(`Delete club "${name}"? Permanent.`, {
+        title: "Delete club",
         confirmText: "Delete",
         tone: "danger",
       }))
@@ -1269,8 +1269,8 @@ function AdminPanel({
   }
   async function delEvent(id: string, name: string) {
     if (
-      !(await confirmDialog(`Delete tournament "${name}"? Permanent.`, {
-        title: "Delete tournament",
+      !(await confirmDialog(`Delete session "${name}"? Permanent.`, {
+        title: "Delete session",
         confirmText: "Delete",
         tone: "danger",
       }))
@@ -1285,8 +1285,8 @@ function AdminPanel({
   }
 
   const stats = [
-    { k: "Leagues", v: leagues.length },
-    { k: "Tournaments", v: events.length },
+    { k: "Clubs", v: leagues.length },
+    { k: "Sessions", v: events.length },
     { k: "Accounts", v: userCountQ.data ?? "—" },
     { k: "Players", v: players.length },
   ];
@@ -1305,7 +1305,7 @@ function AdminPanel({
         </div>
         <h2 className="mt-1 font-display text-2xl font-bold">Admin Panel</h2>
         <p className="mt-1 text-sm text-on-surface-variant">
-          Centralized moderation — all leagues & tournaments on the platform.
+          Centralized moderation — all clubs & sessions on the platform.
         </p>
       </div>
 
@@ -1326,8 +1326,8 @@ function AdminPanel({
       <div className="flex w-fit rounded-xl border border-outline-variant/40 bg-surface-container p-1 text-sm">
         {(
           [
-            ["turnamen", "Tournament", "sports_tennis"],
-            ["liga", "League", "emoji_events"],
+            ["turnamen", "Session", "sports_tennis"],
+            ["liga", "Club", "emoji_events"],
             ["pemain", "Player", "group"],
           ] as const
         ).map(([k, l, icon]) => (
@@ -1371,7 +1371,7 @@ function AdminPanel({
               <button
                 onClick={() => delLeague(l.id, l.name)}
                 className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-outline hover:bg-error-container hover:text-error"
-                title="Delete league"
+                title="Delete club"
               >
                 <span className="material-symbols-outlined text-[18px]">
                   delete
@@ -1416,7 +1416,7 @@ function AdminPanel({
                 <button
                   onClick={() => delEvent(e.id, e.name)}
                   className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-outline hover:bg-error-container hover:text-error"
-                  title="Delete tournament"
+                  title="Delete session"
                 >
                   <span className="material-symbols-outlined text-[18px]">
                     delete
@@ -1540,7 +1540,7 @@ function MergePlayerModal({
   async function submit() {
     if (!target || conflicts.length) return;
     const ok = await confirmDialog(
-      `Merge guest "${guest.name}" → account "${target.name}"?\n\n${affected.length} tournaments · ${totalMatches} matches will be reassigned to the account, then the guest row is deleted. This action CANNOT be undone.`,
+      `Merge guest "${guest.name}" → account "${target.name}"?\n\n${affected.length} sessions · ${totalMatches} matches will be reassigned to the account, then the guest row is deleted. This action CANNOT be undone.`,
       { title: "Merge player", confirmText: "Merge", tone: "danger" }
     );
     if (!ok) return;
@@ -1552,7 +1552,7 @@ function MergePlayerModal({
         target.id,
         target.name
       );
-      await alertDialog(`Done — ${res.events} tournaments updated.`, {
+      await alertDialog(`Done — ${res.events} sessions updated.`, {
         title: "Merged",
       });
       onDone();
@@ -1629,12 +1629,12 @@ function MergePlayerModal({
           {/* Preview */}
           <div>
             <div className="mb-1.5 font-label-caps text-label-caps text-on-surface-variant">
-              Preview — what will be moved ({affected.length} tournaments ·{" "}
+              Preview — what will be moved ({affected.length} sessions ·{" "}
               {totalMatches} matches)
             </div>
             {affected.length === 0 ? (
               <p className="rounded-lg bg-surface-container-low px-3 py-3 text-sm text-on-surface-variant">
-                This guest has no tournament history yet.
+                This guest has no session history yet.
               </p>
             ) : (
               <ul className="space-y-1.5">
@@ -1656,7 +1656,7 @@ function MergePlayerModal({
                 <span className="material-symbols-outlined text-[16px]">
                   warning
                 </span>
-                This guest & account both played in {conflicts.length} tournaments —
+                This guest & account both played in {conflicts.length} sessions —
                 merge is blocked to avoid clashes.
               </p>
             )}
@@ -1936,7 +1936,7 @@ function ProfileScreen({
                 <div className="text-sm text-white/60">@{shownUser}</div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   <span className="rounded border border-primary-fixed/30 bg-primary-fixed/10 px-2 py-1 font-label-caps text-label-caps text-primary-fixed">
-                    {me?.played ? Math.round(me.rating ?? 1000) : 1000} ELO
+                    {me?.played ? Math.round(me.rating ?? 1000) : 1000} Rating
                   </span>
                   {me?.rank != null && (
                     <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
@@ -1981,7 +1981,7 @@ function ProfileScreen({
               sub={me?.rank != null ? `of ${me.totalRanked}` : "not played"}
             />
             <ProfileStat
-              label="ELO"
+              label="Rating"
               value={me && me.played > 0 ? Math.round(me.rating!) : "–"}
               sub="rating"
             />
@@ -2047,7 +2047,7 @@ function ProfileScreen({
         {(
           [
             ["matches", "Matches", "history"],
-            ["tournaments", "Tournaments", "sports_tennis"],
+            ["tournaments", "Sessions", "sports_tennis"],
           ] as const
         ).map(([k, l, icon]) => (
           <button
@@ -2076,7 +2076,7 @@ function ProfileScreen({
             <span className="material-symbols-outlined text-[20px] text-primary">
               sports_tennis
             </span>
-            Recent Tournaments
+            Recent sessions
           </h3>
           {myTournaments.length > 0 && (
             <button
@@ -2091,7 +2091,7 @@ function ProfileScreen({
           loading={eventsQ.loading}
           error={eventsQ.error}
           empty={!eventsQ.loading && !eventsQ.error && myTournaments.length === 0}
-          emptyText="No tournaments joined yet."
+          emptyText="No sessions joined yet."
         />
         <ul className="space-y-2">
           {myTournaments.slice(0, 5).map((e) => {
@@ -2375,7 +2375,7 @@ function ExploreScreen({
           Explore
         </h2>
         <p className="text-sm text-on-surface-variant">
-          Discover leagues, tournaments, and players.
+          Discover clubs, sessions, and players.
         </p>
       </div>
 
@@ -2383,8 +2383,8 @@ function ExploreScreen({
       <div className="flex rounded-2xl border border-outline-variant/40 bg-surface-container p-1 shadow-sm">
         {(
           [
-            ["turnamen", "Tournament", "sports_tennis"],
-            ["liga", "League", "emoji_events"],
+            ["turnamen", "Session", "sports_tennis"],
+            ["liga", "Club", "emoji_events"],
             ["pemain", "Player", "group"],
           ] as const
         ).map(([k, l, icon]) => (
@@ -2420,8 +2420,8 @@ function ExploreScreen({
             tab === "pemain"
               ? "Search players / @username…"
               : tab === "turnamen"
-                ? "Search tournaments…"
-                : "Search leagues…"
+                ? "Search sessions…"
+                : "Search clubs…"
           }
           className="input h-12 pl-10"
         />
@@ -2436,7 +2436,7 @@ function ExploreScreen({
             className="flex items-center gap-1.5 rounded-xl bg-primary-fixed px-4 py-2.5 font-semibold text-on-primary-fixed transition hover:bg-primary-fixed-dim"
           >
             <span className="material-symbols-outlined text-[20px]">add</span>
-            Create League
+            Create club
           </button>
         </div>
       )}
@@ -2449,7 +2449,7 @@ function ExploreScreen({
             className="flex items-center gap-1.5 rounded-xl bg-primary-fixed px-4 py-2.5 font-semibold text-on-primary-fixed transition hover:bg-primary-fixed-dim"
           >
             <span className="material-symbols-outlined text-[20px]">add</span>
-            Create Tournament
+            Create session
           </button>
         </div>
       )}
@@ -2460,7 +2460,7 @@ function ExploreScreen({
             <input
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="Have a league code? Enter it…"
+              placeholder="Have a club code? Enter it…"
               className="input flex-1 font-data-mono tracking-wider"
             />
             <button
@@ -2475,7 +2475,7 @@ function ExploreScreen({
             loading={leaguesQ.loading}
             error={leaguesQ.error}
             empty={!leaguesQ.loading && ligaShown.length === 0}
-            emptyText="No public leagues."
+            emptyText="No public clubs."
           />
           <ul className="space-y-2">
             {ligaShown.map((l) => (
@@ -2534,7 +2534,7 @@ function ExploreScreen({
             loading={eventsQ.loading}
             error={eventsQ.error}
             empty={!eventsQ.loading && turnamenShown.length === 0}
-            emptyText="No public tournaments."
+            emptyText="No public sessions."
           />
           <ul className="space-y-2">
             {turnamenShown.map((e) => (
@@ -2746,14 +2746,14 @@ function LeaderboardScreen({
               military_tech
             </span>
             <span className="font-label-caps text-label-caps text-on-surface-variant">
-              GLOBAL ELO RANKINGS
+              GLOBAL RANKING
             </span>
           </div>
           <h2 className="mt-1 font-display text-2xl font-bold">
-            Players &amp; Rankings
+            Ranking
           </h2>
           <p className="mt-1 max-w-xl text-sm text-on-surface-variant">
-            Combined rankings across all sessions (starting rating 1000).
+            Rating from every session. Everyone starts at 1000.
           </p>
         </div>
         <div className="relative md:w-72">
@@ -2826,7 +2826,7 @@ function LeaderboardScreen({
           <div className="flex items-center gap-3 border-b border-outline-variant/30 bg-surface-container-low px-4 py-2.5 font-label-caps text-label-caps text-on-surface-variant">
             <span className="w-8">RANK</span>
             <span className="flex-1">PLAYER</span>
-            <span>ELO</span>
+            <span>Rating</span>
           </div>
           <ul className="divide-y divide-outline-variant/20">
             {restShown.map((r) => {
@@ -3038,7 +3038,7 @@ function PodiumCard({
         {Math.round(r.rating ?? 1000)}
       </span>
       <span className="font-label-caps text-label-caps text-reliability-dimmed">
-        ELO
+        Rating
       </span>
       <span className="mt-1 text-[11px] text-on-surface-variant">
         {wr}% wins
@@ -3164,7 +3164,7 @@ function PlayerProfileScreen({
               sub={me?.rank != null ? `of ${me.totalRanked}` : "not played"}
             />
             <ProfileStat
-              label="ELO"
+              label="Rating"
               value={me && me.played > 0 ? Math.round(me.rating!) : "–"}
               sub="rating"
             />
@@ -3342,12 +3342,12 @@ function CreateLeagueScreen({
         }
       if (failed.length)
         void alertDialog(
-          `The league was created, but these people weren't added: ${failed.join(", ")}. Add them again under People.`,
+          `The club was created, but these people weren't added: ${failed.join(", ")}. Add them again under People.`,
           { title: "Some people are missing", tone: "danger" }
         );
       onCreated(lg.id, divided);
     } catch (e) {
-      void alertDialog("Failed to create league: " + errMsg(e), {
+      void alertDialog("Failed to create club: " + errMsg(e), {
         title: "Failed",
         tone: "danger",
       });
@@ -3365,9 +3365,9 @@ function CreateLeagueScreen({
         Back
       </button>
 
-      <h2 className="font-display text-2xl font-bold">Create League</h2>
+      <h2 className="font-display text-2xl font-bold">Create club</h2>
 
-      <Card title="🏆 League Info">
+      <Card title="Club info">
         {/* Foto */}
         <div className="mb-4 flex items-center gap-4">
           <button
@@ -3383,7 +3383,7 @@ function CreateLeagueScreen({
             )}
           </button>
           <div className="text-sm">
-            <div className="font-semibold">League photo (optional)</div>
+            <div className="font-semibold">Club photo (optional)</div>
             <div className="text-on-surface-variant">
               Tap to choose an image.
             </div>
@@ -3405,16 +3405,16 @@ function CreateLeagueScreen({
           />
         </div>
 
-        <Field label="League name">
+        <Field label="Club name">
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Local League 2026"
+            placeholder="e.g. Kemang Smashers"
             className="input w-full"
           />
         </Field>
 
-        <Field label="League type">
+        <Field label="Club type">
           <Toggle
             value={!divided}
             onChange={(v) => setDivided(!v)}
@@ -3424,7 +3424,7 @@ function CreateLeagueScreen({
           <p className="mt-1 text-xs text-on-surface-variant">
             {divided
               ? "Upper and lower divisions, with promotion after every matchday. You set them up next."
-              : "Everyone shares one standings table. You can add divisions later."}
+              : "Everyone shares one ranking table. You can add divisions later."}
           </p>
         </Field>
 
@@ -3432,7 +3432,7 @@ function CreateLeagueScreen({
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Short league description…"
+            placeholder="Short club description…"
             rows={2}
             className="input w-full resize-y"
           />
@@ -3450,8 +3450,8 @@ function CreateLeagueScreen({
           <Toggle
             value={visibility === "private"}
             onChange={(v) => setVisibility(v ? "private" : "public")}
-            onLabel="🔒 Private"
-            offLabel="🌐 Public"
+            onLabel="Private"
+            offLabel="Public"
           />
           <p className="mt-1 text-xs text-on-surface-variant">
             {visibility === "private"
@@ -3461,7 +3461,7 @@ function CreateLeagueScreen({
         </Field>
       </Card>
 
-      <Card title="👥 Initial Members (optional)">
+      <Card title="First members (optional)">
         {/* Undang akun */}
         <Field label="Invite an account (@username)">
           <div className="relative">
@@ -3575,7 +3575,7 @@ function CreateLeagueScreen({
         disabled={busy || !name.trim()}
         className="w-full rounded-xl bg-primary-fixed px-4 py-3 font-semibold text-on-primary-fixed transition hover:bg-primary-fixed-dim disabled:cursor-not-allowed disabled:bg-surface-container disabled:text-outline"
       >
-        {busy ? "Creating…" : "Create League"}
+        {busy ? "Creating…" : "Create club"}
       </button>
     </div>
   );

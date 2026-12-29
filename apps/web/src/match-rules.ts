@@ -66,11 +66,11 @@ export function staleReason(
     l?.divisions.find((d) => d.id === divisionId)?.memberIds.slice().sort().join();
   if (members(now) === undefined) return "This division no longer exists.";
   if (now!.currentStage !== opened.currentStage)
-    return "This matchday was already confirmed. Go back to the league to start the next one.";
+    return "This matchday was already confirmed. Go back to the club to start the next one.";
   if (members(now) !== members(opened))
     return "This division's players changed. Check who's playing, then start again.";
   if (JSON.stringify(now!.matchRules) !== JSON.stringify(opened.matchRules))
-    return "The league's rules changed. Check them, then start again.";
+    return "The club's rules changed. Check them, then start again.";
   return null;
 }
 

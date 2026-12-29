@@ -50,7 +50,7 @@ export function LeagueSettingsScreen({
         Back
       </button>
       <div>
-        <h2 className="font-display text-2xl font-bold">League settings</h2>
+        <h2 className="font-display text-2xl font-bold">Club settings</h2>
         {league && (
           <p className="mt-1 break-words text-sm text-on-surface-variant">
             {league.name}
@@ -61,11 +61,11 @@ export function LeagueSettingsScreen({
       {!league || !events ? (
         !error && (
           <p className="text-on-surface-variant">
-            {leagueQ.loading || eventsQ.loading ? "Loading…" : "League not found."}
+            {leagueQ.loading || eventsQ.loading ? "Loading…" : "Club not found."}
           </p>
         )
       ) : !league.myRole ? (
-        <p>Only league members can open these settings.</p>
+        <p>Only club members can open these settings.</p>
       ) : (
         <>
           {isAdmin && (
@@ -120,7 +120,7 @@ function LeagueDetails({ league, onSaved }: { league: League; onSaved: () => voi
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     const release = addLeaveGuard(() =>
-      confirmDialog("Your changes to the league details are not saved.", {
+      confirmDialog("Your changes to the club details are not saved.", {
         title: "Leave without saving?",
         confirmText: "Leave anyway",
         cancelText: "Stay",
@@ -161,12 +161,12 @@ function LeagueDetails({ league, onSaved }: { league: League; onSaved: () => voi
   }
 
   return (
-    <Card title="League details">
-      <Field label="League name">
+    <Card title="Club details">
+      <Field label="Club name">
         <input
           value={form.name}
           onChange={(e) => set({ name: e.target.value })}
-          aria-label="League name"
+          aria-label="Club name"
           className="input w-full"
         />
       </Field>
@@ -256,7 +256,7 @@ function LeagueDetails({ league, onSaved }: { league: League; onSaved: () => voi
 
 function LeaveOrDelete({ league, onGone }: { league: League; onGone: () => void }) {
   const owner = league.myRole === "owner";
-  const label = owner ? "Delete league" : "Leave league";
+  const label = owner ? "Delete club" : "Leave club";
 
   async function run() {
     const ok = await confirmDialog(
@@ -287,8 +287,8 @@ function LeaveOrDelete({ league, onGone }: { league: League; onGone: () => void 
     <Card title={label}>
       <p className="mb-3 text-sm text-on-surface-variant">
         {owner
-          ? "Sessions are kept, but divisions, standings and members are gone for good."
-          : "Your past results stay in the league."}
+          ? "Sessions are kept, but divisions, ranking and members are gone for good."
+          : "Your past results stay in the club."}
       </p>
       <button onClick={() => void run()} className={`${outlineBtn} !text-error`}>
         {label}

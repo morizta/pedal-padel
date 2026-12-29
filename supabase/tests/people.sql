@@ -34,8 +34,8 @@ begin
   assert (select gender from players where id = u(121)) = 'male', 'null = tidak diubah';
 
   -- Tamu yang juga di liga lain
-  perform rejects(cici || $q$'Baru')$q$, 'another league');
-  perform rejects(cici || $q$null, 'female')$q$, 'another league');
+  perform rejects(cici || $q$'Baru')$q$, 'another club');
+  perform rejects(cici || $q$null, 'female')$q$, 'another club');
   assert nama(u(122)) = 'Cici';
 
   -- Nama kembar: roster, akun, dan liga kedua
@@ -48,8 +48,8 @@ begin
   perform update_league_player(u(14), u(122), 'Cica');
 
   -- Bukan orang liga ini (termasuk yang masih pending)
-  perform rejects($q$select update_league_player(u(14), u(124), 'X')$q$, 'not in this league');
-  perform rejects($q$select update_league_player(u(14), pid(6), null, 'male')$q$, 'not in this league');
+  perform rejects($q$select update_league_player(u(14), u(124), 'X')$q$, 'not in this club');
+  perform rejects($q$select update_league_player(u(14), pid(6), null, 'male')$q$, 'not in this club');
 
   -- Akun: nama milik sendiri; gender hanya bila kosong
   perform rejects($q$select update_league_player(u(14), pid(5), 'X')$q$, 'Profile');
@@ -59,10 +59,10 @@ begin
 
   -- Anggota biasa & orang luar
   perform login(5);
-  perform rejects(budi || $q$'X')$q$, 'Only league admins');
-  perform rejects('select remove_from_league(u(14), u(122))', 'Only league admins');
+  perform rejects(budi || $q$'X')$q$, 'Only club admins');
+  perform rejects('select remove_from_league(u(14), u(122))', 'Only club admins');
   perform login(6);
-  perform rejects('select remove_from_league(u(14), u(122))', 'Only league admins');
+  perform rejects('select remove_from_league(u(14), u(122))', 'Only club admins');
 
   -- Keluarkan
   perform login(4);
@@ -108,7 +108,7 @@ begin
   perform invite_user(u(14), u(2));
   insert into league_members (league_id, player_id) values (u(14), pid(2));
   delete from league_users where league_id = u(14) and user_id = u(2);
-  perform rejects($q$select update_league_player(u(14), pid(2), null, 'male')$q$, 'not in this league');
+  perform rejects($q$select update_league_player(u(14), pid(2), null, 'male')$q$, 'not in this club');
 
   -- Superadmin selalu boleh
   perform login(3);

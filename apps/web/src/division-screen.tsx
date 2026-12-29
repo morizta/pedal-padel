@@ -66,7 +66,7 @@ export function DivisionScreen({
             <p>
               {league
                 ? "This division doesn't exist anymore."
-                : "League not found."}
+                : "Club not found."}
             </p>
             {league && (
               <button

@@ -673,7 +673,7 @@ export function ShareModal({
         await navigator.share({
           files: [out.file],
           title,
-          text: `${title} Standings — via SICOPA`,
+          text: `${title} ranking, via SICOPA`,
         });
       } else {
         download(out.file);
@@ -737,7 +737,7 @@ export function ShareModal({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-outline-variant/30 px-5 py-4">
           <div>
-            <h3 className="font-display text-lg font-bold">Share Standings</h3>
+            <h3 className="font-display text-lg font-bold">Share ranking</h3>
             <p className="text-xs text-on-surface-variant">
               Pick a template, then Share / Download
             </p>

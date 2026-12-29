@@ -139,7 +139,7 @@ export function MatchdayPanel({
       {divisions.length < 2 ? (
         isAdmin && (
           <p className="text-sm text-on-surface-variant">
-            Add a second division in League settings to use promotion.
+            Add a second division in Club settings to use promotion.
           </p>
         )
       ) : (
@@ -259,7 +259,7 @@ export function DivisionSettings({
     void save(async () => {
       // Baca dulu: admin lain bisa baru mengubah aturan yang lain.
       const now = await getLeague(league.id);
-      if (!now) throw new Error("League not found.");
+      if (!now) throw new Error("Club not found.");
       await updateLeague(league.id, { matchRules: { ...now.matchRules, ...patch } });
     });
   }
@@ -272,7 +272,7 @@ export function DivisionSettings({
 
   async function remove(d: Division) {
     const ok = await confirmDialog(
-      `Delete division "${d.name}"? Its players stay in the league without a division.`,
+      `Delete division "${d.name}"? Its players stay in the club without a division.`,
       { title: "Delete division", confirmText: "Delete", tone: "danger" }
     );
     if (!ok) return;
@@ -295,7 +295,7 @@ export function DivisionSettings({
           <p className="text-sm text-on-surface-variant">
             {divisions.length
               ? "The top one is the upper division."
-              : "Split the league into divisions with promotion and relegation after every matchday. Add the top division first."}
+              : "Split the club into divisions with promotion and relegation after every matchday. Add the top division first."}
           </p>
         {divisions.map((d, i) => {
           const below = divisions[i + 1];
@@ -501,7 +501,7 @@ function ReviewStage({
     setBusy(true);
     const refetch = async () => {
       const [l, e] = await Promise.all([getLeague(league.id), listEvents(league.id)]);
-      if (!l) throw new Error("League not found.");
+      if (!l) throw new Error("Club not found.");
       return { league: l, events: e };
     };
     const reviewAgain = (fresh: { league: League; events: DbEvent[] }) => {

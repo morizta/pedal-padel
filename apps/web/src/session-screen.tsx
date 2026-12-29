@@ -484,7 +484,7 @@ function SessionInner({
         />
       )}
       {(event.description || event.notes || event.photoUrl) && (
-        <Card title="ℹ️ About this tournament">
+        <Card title="About this session">
           {event.photoUrl && (
             <img
               src={event.photoUrl}
@@ -509,7 +509,7 @@ function SessionInner({
           <span className="material-symbols-outlined text-[20px]">lock</span>
           {event.locked
             ? "Matchday confirmed — results are locked."
-            : "Tournament finished — results are locked."}
+            : "Session finished. Results are locked."}
           {canManage && !event.locked && " Use Reopen (top right) to edit again."}
         </div>
       )}
@@ -562,7 +562,7 @@ function SessionInner({
         {(
           [
             ["rounds", "Rounds", "sports_tennis"],
-            ["leaderboard", "Leaderboard", "leaderboard"],
+            ["leaderboard", "Ranking", "leaderboard"],
           ] as const
         ).map(([k, label, icon]) => (
           <button
@@ -935,7 +935,7 @@ function RoundsPanel({
                     className="flex flex-1 items-center justify-between gap-2 rounded-lg p-1 text-left transition enabled:hover:bg-surface-container-high disabled:cursor-default"
                   >
                     <span className={`flex items-center gap-1 ${nameCls(aWin, bWin)}`}>
-                      {aWin && <span className="text-xs">🏆</span>}
+                      {aWin && <span aria-hidden className="material-symbols-outlined fill text-[16px]">emoji_events</span>}
                       {m.teamA.join(" & ")}
                     </span>
                     <ScoreChip value={s?.a} win={aWin} />
@@ -952,7 +952,7 @@ function RoundsPanel({
                       className={`flex items-center justify-end gap-1 ${nameCls(bWin, aWin)}`}
                     >
                       {m.teamB.join(" & ")}
-                      {bWin && <span className="text-xs">🏆</span>}
+                      {bWin && <span aria-hidden className="material-symbols-outlined fill text-[16px]">emoji_events</span>}
                     </span>
                   </button>
                 </div>
@@ -1259,7 +1259,7 @@ function Leaderboard({
   const ranks = computeRanks(standings, rankMode, tieKey);
   return (
     <Card
-      title="🏆 Standings"
+      title="Ranking"
       action={
         <ShareButton
           title={session.config.name}
@@ -1378,7 +1378,7 @@ function TeamLeaderboard({
     .sort(sortTeamStandings(sortBy));
   const ranks = computeRanks(standings, rankMode, teamTieKey);
   return (
-    <Card title="🏆 Team Standings">
+    <Card title="Team ranking">
       {(
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

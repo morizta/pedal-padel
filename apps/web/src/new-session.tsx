@@ -97,7 +97,7 @@ export function NewSessionScreen(props: Props) {
     <div className="mx-auto max-w-2xl space-y-4">
       {error && (
         <p role="alert" className="text-sm text-error">
-          Couldn't load the league: {error}{" "}
+          Couldn't load the club: {error}{" "}
           <button onClick={reload} className="min-h-11 font-semibold underline">
             Try again
           </button>
@@ -132,7 +132,7 @@ export function NewSessionScreen(props: Props) {
               <p className="text-sm text-on-surface-variant">Loading…</p>
             ) : (
               // Jangan diam-diam membuat sesi biasa bila liga/divisinya terhapus.
-              <p>{league ? "Division not found." : "League not found."}</p>
+              <p>{league ? "Division not found." : "Club not found."}</p>
             ))}
         </>
       )}
@@ -142,7 +142,7 @@ export function NewSessionScreen(props: Props) {
 
 const divisionNote = (name: string) =>
   `Just for ${name}. Adds points, but nobody moves up or down.`;
-const MIXED_NOTE = "Anyone in the league can play. Adds to the league totals only, and nobody moves up or down.";
+const MIXED_NOTE = "Anyone in the club can play. Adds to the club ranking only, and nobody moves up or down.";
 
 function KindChooser({
   league,
@@ -444,7 +444,7 @@ function NewSession({
                   rel="noreferrer"
                   className="font-semibold text-primary underline"
                 >
-                  League settings
+                  Club settings
                 </a>{" "}
                 (opens in a new tab).
               </p>
@@ -652,7 +652,7 @@ function NewSession({
                   {(
                     [
                       ...(league
-                        ? [["inherit", `Same as league (${league.visibility})`]]
+                        ? [["inherit", `Same as club (${league.visibility})`]]
                         : []),
                       ["public", "Public"],
                       ["private", "Private"],
@@ -882,7 +882,7 @@ function WhoIsPlaying({
               ? "Search for a player above, or add a guest."
               : pool.length
                 ? "Nobody here. Try another filter."
-                : "This league has no people yet. Add a guest below."}
+                : "This club has no people yet. Add a guest below."}
           </p>
         )}
         <ul>

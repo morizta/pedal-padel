@@ -27,7 +27,7 @@ import { useAsync } from "./useAsync";
 const TAB_LABEL: Record<LeagueTab, string> = {
   matchday: "Matchday",
   divisions: "Divisions",
-  standings: "Standings",
+  standings: "Ranking",
   sessions: "Sessions",
   people: "People",
 };
@@ -76,7 +76,7 @@ export function LeagueScreen({
       <LoadError error={leagueQ.error} onRetry={reload} />
     ) : (
       <p className="text-on-surface-variant">
-        {leagueQ.loading ? "Loading…" : "League not found."}
+        {leagueQ.loading ? "Loading…" : "Club not found."}
       </p>
     );
 
@@ -94,7 +94,7 @@ export function LeagueScreen({
 
       <div
         role="tablist"
-        aria-label="League sections"
+        aria-label="Club sections"
         className="flex rounded-2xl border border-outline-variant/40 bg-surface-container p-1"
       >
         {leagueTabs(divided).map((k) => (
@@ -148,7 +148,7 @@ export function LeagueScreen({
               standingsQ.loading && <p className="text-on-surface-variant">Loading…</p>
             )}
             {league.notes && (
-              <Card title="League notes">
+              <Card title="Club notes">
                 <NotesHtml html={league.notes} />
               </Card>
             )}
@@ -245,7 +245,7 @@ function LeagueHeader({
         {league.myRole && (
           <button
             onClick={() => onNavigate({ t: "leagueSettings", id: league.id })}
-            aria-label="League settings"
+            aria-label="Club settings"
             className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-white/80 transition hover:bg-white/10 hover:text-white"
           >
             <span className="material-symbols-outlined text-[22px]">settings</span>
@@ -283,7 +283,7 @@ function LeagueHeader({
           </button>
         )}
         <span className="text-white/70">
-          {league.visibility === "private" ? "Private league" : "Public league"}
+          {league.visibility === "private" ? "Private club" : "Public club"}
         </span>
       </div>
     </section>
@@ -304,7 +304,7 @@ function TotalsCard({ league, data }: { league: League; data: LeagueStandings })
       />
     );
   return (
-    <Card title="League standings" action={share(league.name, standings)}>
+    <Card title="Club ranking" action={share(league.name, standings)}>
       {groups ? (
         <div className="space-y-6">
           <p className="text-sm text-on-surface-variant">
@@ -328,7 +328,7 @@ function TotalsCard({ league, data }: { league: League; data: LeagueStandings })
         <StandingsTable standings={standings} names={names} />
       ) : (
         <p className="text-sm text-on-surface-variant">
-          No scores yet. Start a session and enter scores to fill the standings.
+          No scores yet. Start a session and enter scores to fill the ranking.
         </p>
       )}
       <Legend

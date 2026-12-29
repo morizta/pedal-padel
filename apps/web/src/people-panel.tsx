@@ -50,7 +50,7 @@ export async function checkGuest(
   const existing = await findMyGuest(clean);
   if (!existing) return { existing };
   const same = await confirmDialog(
-    `You already have a guest named ${existing.name} from another league or session. Is this the same person? Their results will be counted together.`,
+    `You already have a guest named ${existing.name} from another club or session. Is this the same person? Their results will be counted together.`,
     { title: "Same person?", confirmText: "Same person", cancelText: "Someone else" }
   );
   return same
@@ -271,8 +271,8 @@ export function PeoplePanel({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Find someone in this league"
-            aria-label="Find someone in this league"
+            placeholder="Find someone in this club"
+            aria-label="Find someone in this club"
             className={input}
           />
           <FilterChips league={league} value={filter} onChange={setFilter} />
@@ -421,7 +421,7 @@ export function PersonText({
       <span className="block truncate font-semibold">{p.name}</span>
       <span className="block truncate text-xs text-on-surface-variant">
         {[
-          !p.userId ? "Guest" : p.role ? `@${p.username ?? "account"}` : "Left the league",
+          !p.userId ? "Guest" : p.role ? `@${p.username ?? "account"}` : "Left the club",
           role,
           division,
         ]
@@ -653,8 +653,8 @@ function PersonMenu({
     const up = p.role !== "admin";
     const ok = await confirmDialog(
       up
-        ? `Make ${p.name} a league admin? Admins manage people, divisions and sessions.`
-        : `Remove ${p.name} as admin? They stay in the league as a member.`,
+        ? `Make ${p.name} a club admin? Admins manage people, divisions and sessions.`
+        : `Remove ${p.name} as admin? They stay in the club as a member.`,
       { title: up ? "Make admin" : "Remove admin", confirmText: up ? "Make admin" : "Remove admin" }
     );
     if (ok)
@@ -663,10 +663,10 @@ function PersonMenu({
 
   async function remove() {
     const ok = await confirmDialog(
-      `Remove ${p.name} from the league?${
+      `Remove ${p.name} from the club?${
         division ? ` They lose their place in ${division}.` : ""
       } Past results stay.`,
-      { title: "Remove from league", confirmText: "Remove", tone: "danger" }
+      { title: "Remove from club", confirmText: "Remove", tone: "danger" }
     );
     if (ok && (await run(() => removeFromLeague(league.id, p.playerId)))) onClose();
   }
@@ -687,7 +687,7 @@ function PersonMenu({
           <h4 className="text-sm font-semibold">Name</h4>
           <RenameGuest league={league} person={p} onRenamed={() => void run(async () => {})} />
           <p className="text-xs text-on-surface-variant">
-            Standings show the new name. Past sessions keep the old one.
+            The ranking shows the new name. Past sessions keep the old one.
           </p>
         </section>
       )}
@@ -724,7 +724,7 @@ function PersonMenu({
             onClick={() => void remove()}
             className={`${outline} w-full text-error`}
           >
-            Remove from league
+            Remove from club
           </button>
         )}
       </div>

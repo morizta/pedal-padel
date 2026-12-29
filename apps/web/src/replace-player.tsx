@@ -179,7 +179,7 @@ export function ReplacePlayer({
               )}
               {peopleQ.error ? (
                 <p role="alert" className="text-sm text-error">
-                  Couldn't load the people in this league. {peopleQ.error}{" "}
+                  Couldn't load the people in this club. {peopleQ.error}{" "}
                   <button
                     onClick={peopleQ.reload}
                     className="min-h-11 font-semibold underline"
@@ -195,8 +195,8 @@ export function ReplacePlayer({
                       : pool.length
                         ? "Nobody here. Try another search or filter."
                         : isAdmin
-                          ? "Everyone in this league is already playing. Add a guest below."
-                          : "Everyone in this league is already playing. Ask a league admin to add someone."}
+                          ? "Everyone in this club is already playing. Add a guest below."
+                          : "Everyone in this club is already playing. Ask a club admin to add someone."}
                   </p>
                 )
               )}

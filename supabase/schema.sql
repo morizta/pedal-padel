@@ -332,9 +332,9 @@ returns void language plpgsql security definer set search_path = public as $$
 declare v text;
 begin
   select visibility into v from public.leagues where id = lid;
-  if v is null then raise exception 'Liga tidak ditemukan'; end if;
+  if v is null then raise exception 'Club not found.'; end if;
   if v <> 'public' then
-    raise exception 'Liga privat — butuh kode atau undangan';
+    raise exception 'This club is private. Ask for a code or an invite.';
   end if;
   insert into public.league_users (league_id, user_id, status, role)
   values (lid, auth.uid(), 'pending', 'member')
@@ -347,7 +347,7 @@ returns uuid language plpgsql security definer set search_path = public as $$
 declare lid uuid;
 begin
   select id into lid from public.leagues where join_code = code;
-  if lid is null then raise exception 'Kode tidak valid'; end if;
+  if lid is null then raise exception 'That code is not valid.'; end if;
   insert into public.league_users (league_id, user_id, status, role)
   values (lid, auth.uid(), 'member', 'member')
   on conflict (league_id, user_id) do update set status = 'member';
@@ -359,7 +359,7 @@ create or replace function public.invite_user(lid uuid, uid uuid)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_league_admin(lid, auth.uid()) then
-    raise exception 'Hanya admin liga yang bisa mengundang';
+    raise exception 'Only club admins can invite people.';
   end if;
   insert into public.league_users (league_id, user_id, status, role)
   values (lid, uid, 'member', 'member')
@@ -582,13 +582,13 @@ begin
     -- events_update mengizinkan pemilik event; slot divisi khusus admin liga.
     if not (public.is_league_admin(new.league_id, auth.uid())
             or public.is_superadmin(auth.uid())) then
-      raise exception 'Only league admins can start a division session.';
+      raise exception 'Only club admins can start a division session.';
     end if;
     -- Sesi divisi (tanpa stage) tidak terikat putaran: bebas jumlah dan waktunya.
     if new.stage is null then
       if not exists (select 1 from league_divisions
                      where id = new.division_id and league_id = new.league_id) then
-        raise exception 'This division is not part of the league. Reload and try again.';
+        raise exception 'This division is not part of the club. Reload and try again.';
       end if;
       return new;
     end if;
@@ -667,7 +667,7 @@ returns int language plpgsql security definer set search_path = public as $$
 declare cur int;
 begin
   if not (public.is_league_admin(lid, auth.uid()) or public.is_superadmin(auth.uid())) then
-    raise exception 'Only league admins can confirm a matchday.';
+    raise exception 'Only club admins can confirm a matchday.';
   end if;
 
   select current_stage into cur from leagues where id = lid for update;
@@ -677,7 +677,7 @@ begin
   perform 1 from events where league_id = lid and stage = cur for update;
 
   if (select count(*) from league_divisions where league_id = lid) < 2 then
-    raise exception 'A league needs at least two divisions.';
+    raise exception 'A club needs at least two divisions.';
   end if;
   if exists (
     select 1 from league_divisions d where d.league_id = lid and not exists (
@@ -728,7 +728,7 @@ begin
       (select count(*) from mv where src = d.id and dst = d.below) <> d.swap_down
       or (select count(*) from mv where src = d.below and dst = d.id) <> d.swap_down)
   ) then
-    raise exception 'The number of players moving up and down must match the league setting.';
+    raise exception 'The number of players moving up and down must match the club setting.';
   end if;
 
   insert into league_moves (league_id, stage, player_id, from_division_id, to_division_id,
@@ -880,7 +880,7 @@ begin
                      where p.id = new.player_id and lu.league_id = new.league_id
                        and lu.status = 'member')
   then
-    raise exception 'You can only add your own guests, or accounts that joined this league.';
+    raise exception 'You can only add your own guests, or accounts that joined this club.';
   end if;
   return new;
 end; $$;
@@ -898,14 +898,14 @@ declare
   clean text := trim(new_name);
 begin
   if not (public.is_league_admin(lid, me) or public.is_superadmin(me)) then
-    raise exception 'Only league admins can manage people.';
+    raise exception 'Only club admins can manage people.';
   end if;
   select * into p from players where id = pid for update;
   if not (p.user_id is null and exists (
             select 1 from league_members where league_id = lid and player_id = pid))
      and not exists (select 1 from league_users
                      where league_id = lid and user_id = p.user_id and status = 'member') then
-    raise exception 'This player is not in this league.';
+    raise exception 'This player is not in this club.';
   end if;
 
   if p.user_id is not null then
@@ -916,7 +916,7 @@ begin
     select 1 from league_members m
     where m.player_id = pid and not public.is_league_admin(m.league_id, me))
   then
-    raise exception 'This guest also plays in another league you don''t manage. Ask the person who added them to change it.';
+    raise exception 'This guest also plays in another club you don''t manage. Ask the person who added them to change it.';
   end if;
 
   if clean = '' then raise exception 'The name cannot be empty.'; end if;
@@ -930,7 +930,7 @@ begin
                  where lu.league_id = mine.league_id and lu.user_id = o.user_id
                    and lu.status = 'member')))
   then
-    raise exception 'The name "%" is already used in this league.', clean;
+    raise exception 'The name "%" is already used in this club.', clean;
   end if;
 
   update players set
@@ -945,15 +945,15 @@ returns void language plpgsql security definer set search_path = public as $$
 declare uid uuid;
 begin
   if not (public.is_league_admin(lid, auth.uid()) or public.is_superadmin(auth.uid())) then
-    raise exception 'Only league admins can manage people.';
+    raise exception 'Only club admins can manage people.';
   end if;
   select user_id into uid from players where id = pid;
   if exists (select 1 from league_users
              where league_id = lid and user_id = uid and role = 'owner') then
-    raise exception 'The league owner cannot be removed.';
+    raise exception 'The club owner cannot be removed.';
   end if;
   if uid = auth.uid() then
-    raise exception 'You cannot remove yourself. Leave the league instead.';
+    raise exception 'You cannot remove yourself. Leave the club instead.';
   end if;
   delete from league_members where league_id = lid and player_id = pid;
   delete from league_users where league_id = lid and user_id = uid;

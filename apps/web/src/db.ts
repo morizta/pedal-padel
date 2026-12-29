@@ -278,7 +278,7 @@ export async function mergeGuestIntoAccount(
   const clash = affected.find((e) => mergeConflict(e, guest, account));
   if (clash)
     throw new Error(
-      `Guest and account are both in tournament "${clash.name}". Merge cancelled to avoid a conflict.`
+      `Guest and account are both in session "${clash.name}". Merge cancelled to avoid a conflict.`
     );
 
   for (const e of affected) {
@@ -561,12 +561,12 @@ export interface NewLeague {
 
 export async function createLeague(input: NewLeague): Promise<League> {
   const owner = await currentUserId();
-  if (!owner) throw new Error("You must be signed in to create a league.");
+  if (!owner) throw new Error("You must be signed in to create a club.");
   const visibility = input.visibility ?? "private";
   const { data, error } = await db()
     .from("leagues")
     .insert({
-      name: input.name.trim() || "Untitled League",
+      name: input.name.trim() || "Untitled Club",
       owner_id: owner,
       description: input.description?.trim() || null,
       notes: input.notes?.trim() || null,
@@ -596,7 +596,7 @@ export async function updateLeague(
 ): Promise<void> {
   const row: Record<string, unknown> = {};
   if (patch.name !== undefined)
-    row.name = patch.name.trim() || "Untitled League";
+    row.name = patch.name.trim() || "Untitled Club";
   if (patch.description !== undefined)
     row.description = patch.description?.trim() || null;
   if (patch.notes !== undefined) row.notes = patch.notes?.trim() || null;

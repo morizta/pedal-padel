@@ -101,7 +101,7 @@ export function initialPicks(plan: DivisionPlan): Picks {
 /** Alasan konfirmasi belum boleh; null = siap. */
 export function reviewProblem(plan: DivisionPlan, picks: Picks): string | null {
   if (plan.shortDivisionIds.length)
-    return "Not enough ranked players to move. Lower the promotion number in League settings.";
+    return "Not enough ranked players to move. Lower the promotion number in Club settings.";
   for (const [i, b] of plan.boundaries.entries()) {
     const p = picks[i]!;
     if (p.down.length !== b.swap || p.up.length !== b.swap)

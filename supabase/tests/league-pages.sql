@@ -20,12 +20,12 @@ do $$ begin
   -- Sesi divisi: boleh lebih dari satu, kapan saja
   perform ses17(81, 51, null, 'live');
   perform ses17(82, 51, null, 'live');
-  perform rejects('select ses17(89, 59, null, ''live'')', 'not part of the league');
+  perform rejects('select ses17(89, 59, null, ''live'')', 'not part of the club');
   perform rejects('select ses17(89, null, 1, ''live'')', 'no longer on that matchday');
   perform login(6);
-  perform rejects('select ses17(89, 51, null, ''live'')', 'row-level|Only league admins');
+  perform rejects('select ses17(89, 51, null, ''live'')', 'row-level|Only club admins');
   -- Tanpa liga pun tidak bisa menempel ke divisi
-  perform rejects('select ses17(89, 51, null, ''live'', null)', 'Only league admins|not part');
+  perform rejects('select ses17(89, 51, null, ''live'', null)', 'Only club admins|not part');
 
   -- Sesi divisi tidak membekukan penempatan dan aturan
   perform login(1);
