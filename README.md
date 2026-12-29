@@ -123,6 +123,7 @@ Produksi: image di-push ke Docker Hub **`akhaza/pedalpadel-client:latest`** (mul
 - [x] Routing URL (back/forward + link share) + halaman Saya: `/clubs`, `/sessions`, `/matches`; alamat lama berbahasa Indonesia tetap terbuka
 - [x] Divisi liga dengan promosi/degradasi per Matchday, halaman tiap divisi, dan sesi khusus divisi ([arsitektur](docs/architecture.md))
 - [x] Ganti pemain di tengah sesi; ronde yang sudah punya skor tidak berubah
+- [x] Sesi terencana: satu link undangan, Join, daftar tunggu, lalu mulai ([arsitektur](docs/architecture.md))
 - [x] Visibilitas global: turnamen liga private ikut ranking (private = gating gabung) ([DESIGN.md §19.2](DESIGN.md))
 - [x] Lanjut ronde tanpa sesi baru (Tambah ronde) untuk format terjadwal
 - [x] Kolom audit (`created_at/by`, `updated_at/by`) di semua tabel

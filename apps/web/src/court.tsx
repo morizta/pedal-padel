@@ -98,9 +98,9 @@ export function CourtPreview({
                 >
                   <span
                     aria-hidden
-                    className="material-symbols-outlined grid h-10 w-10 place-items-center rounded-full border-2 border-dashed border-white/70 text-[20px]"
+                    className="grid h-10 w-10 place-items-center rounded-full border-2 border-dashed border-white/70"
                   >
-                    add
+                    <span className="material-symbols-outlined text-[20px]">add</span>
                   </span>
                   Join
                 </button>

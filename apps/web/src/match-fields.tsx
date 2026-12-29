@@ -104,7 +104,7 @@ export function Chip({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`min-h-11 rounded-full px-4 text-sm font-semibold transition ${
+      className={`min-h-11 min-w-11 rounded-full px-4 text-sm font-semibold transition ${
         active
           ? "bg-primary-fixed text-on-primary-fixed"
           : "border border-outline-variant text-on-surface-variant hover:bg-surface-container"

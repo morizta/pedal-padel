@@ -115,6 +115,25 @@ Merge menukar **ID pemain** saja (`events.player_ids`, `inactive_ids`, `league_m
 - Urutan kunci di semua fungsi: club, sesi, lalu pemain. Terbalik berarti deadlock dengan simpan skor.
 - Fungsi baru harus dicabut dari `anon` dan `authenticated` satu per satu, karena Supabase memberi hak panggil ke semua orang secara bawaan. `supabase/tests/stubs.sql` meniru itu.
 
+### Sesi terencana
+
+Baris `events` biasa berstatus `planned`, tanpa jadwal ronde. Saat dimulai baris yang sama menjadi `live`, jadi link-nya tidak berubah.
+
+`planned` → `live` → `finished`, atau `planned` → `cancelled`. Tidak ada jalan kembali ke `planned`.
+
+| Fungsi | Yang boleh |
+|---|---|
+| `join_session(sesi, antre)`, `leave_session(sesi)` | Akun mana pun; `access = 'club'` hanya anggota club |
+| `add_to_session`, `remove_from_session`, `edit_plan`, `cancel_plan`, `start_plan` | Pembuat sesi, admin club, superadmin |
+
+- Semua fungsi mengunci barisnya dulu lewat `plan_for_update()`. Trigger `guard_plan` menolak perubahan peserta, jadwal, dan status dari luar fungsi ini, termasuk dari tab lama.
+- `plan_save()` mengisi tempat kosong dari `wait_ids` (urut), jadi antrean naik apa pun sebab tempatnya kosong.
+- Jadwal menulis nama, maka nama kembar menjadi "Budi 2" di sesi itu (`free_session_name`, aturan yang sama dengan `freeName` di `people.ts`).
+- `start_plan` menerima peserta yang dilihat pembuatnya. Bila berbeda dari sekarang: `PT409`, dan layarnya meminta memeriksa ulang.
+- `SessionScreen` memilih `PlanScreen` untuk `planned` dan `cancelled`. `SessionInner` tidak boleh dipasang untuk keduanya karena langsung membuat jadwal.
+- `access` menentukan siapa yang bisa Join, bukan siapa yang bisa melihat.
+- Aplikasi ini membaca kolom baru `events`, jadi tanpa `schema.sql` terbaru semua daftar dan halaman sesi gagal dimuat.
+
 ### Divisi & promosi/degradasi
 
 `league_divisions` = divisi dalam satu liga (`level` 1 = teratas, `swap_down` = jumlah yang ditukar dengan divisi di bawahnya). Divisi pemain disimpan di `league_members.division_id`; putaran berjalan ada di `leagues.current_stage`. Klien menghitung usulan lewat `planDivisionMoves` (engine), lalu RPC `confirm_stage` menolak bila sesi berubah sejak direview (`seen` = `updated_at`), memvalidasi dan menerapkannya dalam satu transaksi. Trigger `guard_stage_event` mengunci hasil putaran yang sudah dikonfirmasi. Aturan Matchday ada di `leagues.match_rules` (null = bawaan) dan dibekukan trigger `guard_match_rules` selama Matchday berjalan sudah punya sesi. Liga tanpa divisi tidak terpengaruh.

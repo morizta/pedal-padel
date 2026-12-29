@@ -18,7 +18,7 @@ export function Stepper({
   onChange: (v: number) => void;
 }) {
   const btn =
-    "grid h-10 w-10 place-items-center rounded-xl border border-outline-variant text-xl text-on-surface transition hover:bg-surface-container disabled:cursor-not-allowed disabled:text-outline disabled:hover:bg-transparent";
+    "grid h-11 w-11 place-items-center rounded-xl border border-outline-variant text-xl text-on-surface transition hover:bg-surface-container disabled:cursor-not-allowed disabled:text-outline disabled:hover:bg-transparent";
   return (
     <span className="inline-flex items-center gap-3">
       <button
@@ -73,7 +73,7 @@ export function Modal({
           <button
             onClick={onClose}
             aria-label="Close"
-            className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white"
+            className="absolute right-1.5 top-1.5 grid h-11 w-11 place-items-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white"
           >
             <span className="material-symbols-outlined text-[20px]">close</span>
           </button>

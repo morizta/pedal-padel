@@ -234,10 +234,10 @@ export function PlanScreen({
               href={mapUrl(e.place)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-11 max-w-full items-center gap-1.5 text-white underline decoration-white/40 underline-offset-4"
+              className="inline-flex min-h-11 max-w-full items-center gap-1.5 text-white"
             >
               <span aria-hidden className="material-symbols-outlined shrink-0 text-[20px]">location_on</span>
-              <span className="min-w-0 break-words">{e.place}</span>
+              <span className="min-w-0 break-words underline decoration-white/40 underline-offset-4">{e.place}</span>
             </a>
           )}
           <p className="text-sm text-white/75">

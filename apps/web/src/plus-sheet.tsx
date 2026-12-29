@@ -56,9 +56,9 @@ export function PlusSheet({
           >
             <span
               aria-hidden
-              className="material-symbols-outlined grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary-fixed text-on-primary-fixed"
+              className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary-fixed text-on-primary-fixed"
             >
-              {o.icon}
+              <span className="material-symbols-outlined">{o.icon}</span>
             </span>
             <span>
               <span className="block font-display text-lg font-bold">{o.title}</span>
