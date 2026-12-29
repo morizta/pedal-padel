@@ -87,12 +87,12 @@ export function Modal({
 }
 
 /* Status turunan turnamen: scheduled (start_at masa depan) / live / finished. */
-export function eventStatus(e: {
-  status: string;
-  startAt: number | null;
-}): "scheduled" | "live" | "finished" {
+export function eventStatus(
+  e: { status: string; startAt: number | null },
+  now = Date.now()
+): "scheduled" | "live" | "finished" {
   if (e.status === "finished") return "finished";
-  if (e.startAt && e.startAt > Date.now()) return "scheduled";
+  if (e.startAt && e.startAt > now) return "scheduled";
   return "live";
 }
 

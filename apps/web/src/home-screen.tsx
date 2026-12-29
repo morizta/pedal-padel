@@ -1,0 +1,258 @@
+/** Home: "kapan saya main lagi?". Tiap bagian memuat dan gagal sendiri-sendiri. */
+import type { ReactNode } from "react";
+import { computeRatings } from "./ratings";
+import { openSignIn, useAuth } from "./auth";
+import { CourtPreview, courtSlots, SessionCard } from "./court";
+import {
+  globalStats,
+  latestEvents,
+  listLeagues,
+  myInvolvedEvents,
+  myPlayerId,
+  type DbEvent,
+} from "./db";
+import { homeSessions, homeTitle, whenLabel } from "./home";
+import { LoadError } from "./league-screen";
+import type { View } from "./routes";
+import { FORMAT_LABEL, outlineBtn, primaryBtn } from "./ui";
+import { useAsync } from "./useAsync";
+
+/** Nama saya di sesi ini; null = saya tidak (lagi) ikut main. */
+export function myNameIn(e: DbEvent, myId: string | null | undefined): string | null {
+  const i = myId && !e.inactiveIds.includes(myId) ? e.playerIds.indexOf(myId) : -1;
+  return e.players[i] ?? null;
+}
+
+function Section({
+  title,
+  onAll,
+  children,
+}: {
+  title: string;
+  onAll?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-3">
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <h2 className="font-display text-lg font-bold">{title}</h2>
+        {onAll && (
+          <button onClick={onAll} className="min-h-11 px-1 text-sm font-semibold text-tertiary">
+            See all
+          </button>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+const Skeleton = ({ className }: { className: string }) => (
+  <div aria-hidden className={`animate-pulse rounded-2xl bg-surface-container ${className}`} />
+);
+
+const row =
+  "flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-surface-container-low";
+const list =
+  "divide-y divide-surface-container overflow-hidden rounded-2xl bg-surface-container-lowest shadow-sm";
+const Chevron = () => (
+  <span aria-hidden className="material-symbols-outlined text-[20px] text-outline">
+    chevron_right
+  </span>
+);
+
+export function HomeScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
+  const { user, loading: authLoading } = useAuth();
+  const uid = user?.id ?? null;
+  const mineQ = useAsync(
+    () => (uid ? Promise.all([myInvolvedEvents(), myPlayerId()]) : Promise.resolve(null)),
+    [uid]
+  );
+  const recentQ = useAsync(() => latestEvents(8), []);
+  const now = Date.now();
+  const [events = [], myId = null] = mineQ.data ?? [];
+  const { next, state, later } = homeSessions(events, now);
+  const waiting = authLoading || (!!uid && mineQ.loading && !mineQ.data);
+  const open = (id: string) => onNavigate({ t: "session", id });
+  const card = (e: DbEvent) => (
+    <SessionCard key={e.id} event={e} me={myNameIn(e, myId)} now={now} onOpen={() => open(e.id)} />
+  );
+  const mine = new Set([next, ...later].map((e) => e?.id));
+  const recent = (recentQ.data ?? []).filter((e) => !mine.has(e.id)).slice(0, 5);
+
+  return (
+    <div className="mx-auto max-w-xl space-y-6">
+      {waiting ? (
+        <div role="status" aria-label="Loading your sessions" className="space-y-4">
+          <Skeleton className="h-9 w-2/3" />
+          <Skeleton className="h-80" />
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <h1 className="text-balance font-display text-[1.75rem] font-extrabold leading-tight tracking-tight">
+            {mineQ.error && uid
+              ? "Your sessions"
+              : homeTitle(
+                  uid ? state : "signedOut",
+                  next?.startAt ?? null,
+                  now,
+                  !next || myNameIn(next, myId) !== null
+                )}
+          </h1>
+          {!uid ? (
+            <button onClick={openSignIn} className={`${primaryBtn} w-full`}>
+              Sign in
+            </button>
+          ) : mineQ.error ? (
+            <LoadError error={mineQ.error} onRetry={mineQ.reload} />
+          ) : next ? (
+            <NextSession event={next} me={myNameIn(next, myId)} now={now} onOpen={() => open(next.id)} />
+          ) : (
+            <button
+              onClick={() => onNavigate({ t: "create", leagueId: null })}
+              className={`${primaryBtn} w-full`}
+            >
+              Start a session
+            </button>
+          )}
+        </div>
+      )}
+
+      {later.length > 0 && (
+        <Section title="Also coming up" onAll={later.length > 3 ? () => onNavigate({ t: "myEvents" }) : undefined}>
+          <div className="space-y-2.5">{later.slice(0, 3).map(card)}</div>
+        </Section>
+      )}
+
+      {uid && <YourRanking myId={myId} onNavigate={onNavigate} />}
+      {uid && <YourClubs uid={uid} onNavigate={onNavigate} />}
+
+      {(recentQ.loading || recentQ.error || recent.length > 0) && (
+        <Section title="Recent sessions" onAll={() => onNavigate({ t: "leagues" })}>
+          {recentQ.error ? (
+            <LoadError error={recentQ.error} onRetry={recentQ.reload} />
+          ) : recentQ.data ? (
+            <div className="space-y-2.5">{recent.map(card)}</div>
+          ) : (
+            <Skeleton className="h-28" />
+          )}
+        </Section>
+      )}
+    </div>
+  );
+}
+
+function NextSession({
+  event: e,
+  me,
+  now,
+  onOpen,
+}: {
+  event: DbEvent;
+  me: string | null;
+  now: number;
+  onOpen: () => void;
+}) {
+  return (
+    <div className="rounded-3xl bg-navy p-2 text-white">
+      <div className="px-2.5 pb-3 pt-2">
+        <h2 className="break-words font-display text-lg font-bold">{e.name}</h2>
+        <p className="text-sm text-white/75">
+          {`${e.startAt ? `${whenLabel(e.startAt, now)}. ` : ""}${FORMAT_LABEL[e.format]}, ${
+            e.players.length - e.inactiveIds.length
+          } players`}
+        </p>
+      </div>
+      <CourtPreview courts={courtSlots(e)} me={me} />
+      <button onClick={onOpen} className={`${primaryBtn} mt-2 min-h-12 w-full`}>
+        Open session
+      </button>
+    </div>
+  );
+}
+
+function YourRanking({
+  myId,
+  onNavigate,
+}: {
+  myId: string | null;
+  onNavigate: (v: View) => void;
+}) {
+  const q = useAsync(() => globalStats(), []);
+  const played = q.data
+    ? computeRatings(q.data.ids, q.data.results).filter((r) => r.matchesPlayed > 0)
+    : [];
+  const i = played.findIndex((r) => r.id === myId);
+  if (q.data && i < 0) return null; // belum pernah main
+  return (
+    <Section title="Your ranking">
+      {q.error ? (
+        <LoadError error={q.error} onRetry={q.reload} />
+      ) : !q.data ? (
+        <Skeleton className="h-16" />
+      ) : (
+        <div className={list}>
+          <button onClick={() => onNavigate({ t: "leaderboard" })} className={row}>
+            <span aria-hidden className="material-symbols-outlined text-tertiary">public</span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">Global</span>
+              <span className="text-sm text-on-surface-variant">
+                {`Rating ${Math.round(played[i]!.rating)}`}
+              </span>
+            </span>
+            <span className="font-display text-xl font-extrabold tabular-nums">{`#${i + 1}`}</span>
+            <Chevron />
+          </button>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function YourClubs({ uid, onNavigate }: { uid: string; onNavigate: (v: View) => void }) {
+  const q = useAsync(() => listLeagues(), [uid]);
+  return (
+    <Section
+      title="Your clubs"
+      onAll={q.data?.length ? () => onNavigate({ t: "myLeagues" }) : undefined}
+    >
+      {q.error ? (
+        <LoadError error={q.error} onRetry={q.reload} />
+      ) : !q.data ? (
+        <Skeleton className="h-16" />
+      ) : q.data.length ? (
+        <div className={list}>
+          {q.data.slice(0, 3).map((l) => (
+            <button key={l.id} onClick={() => onNavigate({ t: "league", id: l.id })} className={row}>
+              <ClubMark name={l.name} photo={l.photoUrl} />
+              <span className="min-w-0 flex-1 break-words font-semibold">{l.name}</span>
+              <Chevron />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm text-on-surface-variant">
+            Play with the same people often? Create a club to keep one ranking together.
+          </p>
+          <button onClick={() => onNavigate({ t: "createLeague" })} className={outlineBtn}>
+            Create a club
+          </button>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+export function ClubMark({ name, photo }: { name: string; photo?: string | null }) {
+  return photo ? (
+    <img src={photo} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover" />
+  ) : (
+    <span
+      aria-hidden
+      className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-tertiary font-display font-extrabold text-white"
+    >
+      {name.trim().charAt(0).toUpperCase()}
+    </span>
+  );
+}

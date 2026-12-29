@@ -1202,6 +1202,17 @@ export async function listVisibleEvents(): Promise<DbEvent[]> {
   return (data ?? []).map(mapEvent);
 }
 
+/** Sesi terbaru siapa pun, untuk Home. */
+export async function latestEvents(limit: number): Promise<DbEvent[]> {
+  const { data, error } = await db()
+    .from("events")
+    .select(EVENT_COLS)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? []).map(mapEvent);
+}
+
 /**
  * Turnamen yang KUIKUTI: yang kubuat (owner) ATAU yang menyertakan aku sebagai
  * peserta (self-player-ku ada di player_ids). Untuk halaman "Kelola turnamen".

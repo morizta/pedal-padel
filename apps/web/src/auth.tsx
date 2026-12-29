@@ -95,6 +95,10 @@ export function handle(user: User): string {
 
 /* ---------- UI ---------- */
 
+let showSignIn = () => {};
+/** Buka jendela Sign in yang sama dengan tombol di header. */
+export const openSignIn = () => showSignIn();
+
 export function AuthBar({
   user,
   onProfile,
@@ -103,6 +107,10 @@ export function AuthBar({
   onProfile: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    showSignIn = () => setOpen(true);
+    return () => void (showSignIn = () => {});
+  }, []);
 
   if (!supabaseEnabled) return null;
 
