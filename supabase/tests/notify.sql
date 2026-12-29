@@ -165,7 +165,9 @@ do $$ begin
   perform login(1); perform rencana(806, 4, 'anyone', '{261,262,263}');
   perform login(7); perform join_session(u(806));
   perform login(1);
-  update events set status = 'live' where id = u(803);
+  update events set status = 'live',
+    rounds = '[{"index":0,"resting":[],"matches":[{"court":1,"teamA":["A","B"],"teamB":["C","D"]}]}]'
+    where id = u(803);
 end $$;
 reset role;
 do $$ begin
@@ -177,7 +179,7 @@ truncate realtime.log;
 set role authenticated;
 do $$ begin
   perform login(1);
-  perform save_session(u(803), (select rounds_version from events where id = u(803)), null, '{"0-1":{"a":11,"b":5}}');
+  perform save_session(u(803), (select rounds_version from events where id = u(803)), '{"0-1":{"a":11,"b":5}}', '{}');
 end $$;
 reset role;
 do $$ begin

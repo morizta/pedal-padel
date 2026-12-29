@@ -44,6 +44,9 @@ Pedal Padel adalah **monorepo npm workspaces** dengan tiga bagian yang dipisah t
 | `apps/web/src/share-card.tsx` | Tampilan gambarnya, ukuran asli (1080×1080 atau 1080×1920) |
 | `apps/web/src/share-image.ts` | Kartu → PNG di HP, termasuk penanganan khusus iPhone |
 | `apps/web/src/share.tsx` | Tombol dan lembar Share |
+| `apps/web/src/live.ts` | Tanda "sesi berubah": saluran Supabase, cadangan 10 detik, dan jeda |
+| `apps/web/src/board.ts`, `board-screen.tsx` | Papan skor `/session/<id>/board` |
+| `apps/web/src/notices.ts`, `notifications-screen.tsx` | Kalimat notifikasi, lonceng, dan halaman `/notifications` |
 | `apps/web/src/session-screen.tsx` | Layar satu sesi: ronde, pemilih skor, klasemen, Finish, ubah detail |
 | `apps/web/src/scores.ts`, `autosave.ts` | Logika murni yang teruji: skor sah, draf skor yang belum tersimpan, antrean simpan |
 | `apps/web/src/ui.tsx` | Komponen kecil yang dipakai lintas layar |
@@ -175,6 +178,34 @@ Baris `events` biasa berstatus `planned`, tanpa jadwal ronde. Saat dimulai baris
 - `SessionScreen` memilih `PlanScreen` untuk `planned` dan `cancelled`. `SessionInner` tidak boleh dipasang untuk keduanya karena langsung membuat jadwal.
 - `access` menentukan siapa yang bisa Join, bukan siapa yang bisa melihat.
 - Aplikasi ini membaca kolom baru `events`, jadi tanpa `schema.sql` terbaru semua daftar dan halaman sesi gagal dimuat.
+
+### Notifikasi
+
+Tabel `notifications`, ditulis hanya oleh trigger dalam transaksi kejadiannya (`notify_event`, `notify_member`, `notify_claim`, `notify_move`). Klien hanya membaca miliknya dan memanggil `read_notifications(ids)`.
+
+| `kind` | Untuk | `ref` |
+|---|---|---|
+| `spot`, `changed`, `removed`, `cancelled` | Yang ikut dan menunggu di sesi terencana | sesi |
+| `new_session` | Anggota club | sesi |
+| `finished` | Semua yang ikut | sesi |
+| `join_request` | Pemilik dan admin club | `club:akun` |
+| `accepted` | Orang yang diterima atau ditambahkan | club |
+| `claim` | Akun yang ditanya "Is this you?" | klaim |
+| `moved` | Pemain yang naik atau turun | `club:putaran` |
+
+- Paling banyak satu baris belum dibaca per `(user_id, kind, ref)`; kejadian berikutnya memperbaruinya.
+- Pelakunya (`auth.uid()`) dan tamu tanpa akun dilewati. Merge dan Undo tidak menulis apa pun.
+- Tiap trigger menangkap errornya sendiri: notifikasi yang gagal hanya menjadi `warning` di log, dan skor atau Join tetap tersimpan.
+- Baris lebih dari 60 hari dihapus saat orangnya mendapat kabar baru.
+- Lonceng tidak live: dihitung saat pindah halaman, saat aplikasi dibuka lagi, dan tiap 60 detik.
+
+### Skor live
+
+Trigger `ping_event` mengirim tanda kosong lewat `realtime.send` ke saluran publik `session:<id>`; layar lalu mengambil datanya sendiri. Skor tidak ikut dikirim, jadi aturan skor bentrok tetap di `save_session`.
+
+- Saluran publik butuh setelan **Allow public access to channels** di Realtime Supabase (bawaannya menyala). Bila mati, layar tetap diperbarui tiap 10 detik.
+- Paket gratis dibatasi 200 sambungan bersamaan. Karena itu hanya layar sesi, rencana, dan papan skor yang berlangganan.
+- Siapa pun yang punya alamat sesi bisa mengirim tanda palsu. Akibatnya hanya pengambilan data tambahan, paling banyak sekali per detik.
 
 ### Divisi & promosi/degradasi
 
