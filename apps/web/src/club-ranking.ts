@@ -36,7 +36,7 @@ export function rankGroups(
   return rest.length ? [...groups, { name: "No division", rows: rest }] : groups;
 }
 
-export function myPlace(
+export function clubPlace(
   rows: readonly ClubRank[],
   me: string | null,
   divisions: readonly DivisionName[]

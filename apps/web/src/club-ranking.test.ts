@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { monthStart, movement, myPlace, playedAny, rankGroups, type ClubRank } from "./club-ranking";
+import { monthStart, movement, clubPlace, playedAny, rankGroups, type ClubRank } from "./club-ranking";
 
 const row = (id: string, over: Partial<ClubRank> = {}): ClubRank => ({
   id, name: id, divisionId: null, rank: 1, prevRank: null,
@@ -24,11 +24,11 @@ it("divisi menurut level, yang kosong tetap tampil, sisanya di No division", () 
 });
 
 it("posisiku: nomor dan divisi; belum main berarti belum punya posisi", () => {
-  expect(myPlace([row("me", { rank: 3, divisionId: "l" })], "me", divisions)).toEqual({ rank: 3, division: "Lower" });
-  expect(myPlace([row("me", { rank: 2 })], "me", [])).toEqual({ rank: 2, division: null });
-  expect(myPlace([row("me", { played: 0 })], "me", [])).toBeNull();
-  expect(myPlace([row("a")], "me", [])).toBeNull();
-  expect(myPlace([row("a")], null, [])).toBeNull();
+  expect(clubPlace([row("me", { rank: 3, divisionId: "l" })], "me", divisions)).toEqual({ rank: 3, division: "Lower" });
+  expect(clubPlace([row("me", { rank: 2 })], "me", [])).toEqual({ rank: 2, division: null });
+  expect(clubPlace([row("me", { played: 0 })], "me", [])).toBeNull();
+  expect(clubPlace([row("a")], "me", [])).toBeNull();
+  expect(clubPlace([row("a")], null, [])).toBeNull();
 });
 
 it("naik positif, turun negatif, pemain baru tidak bergerak", () => {

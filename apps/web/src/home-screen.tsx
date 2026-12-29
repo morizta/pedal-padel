@@ -3,7 +3,9 @@ import { useState, type ReactNode } from "react";
 import { openSignIn, useAuth } from "./auth";
 import { ClaimRequests } from "./claim-screen";
 import { CourtPreview, courtSlots, SessionCard } from "./court";
+import { clubPlace, monthStart } from "./club-ranking";
 import {
+  clubRanking,
   latestEvents,
   listLeagues,
   myInvolvedEvents,
@@ -11,6 +13,7 @@ import {
   myRank,
   upcomingPlans,
   type DbEvent,
+  type League,
 } from "./db";
 import { homeSessions, homeTitle, myNameIn, mySessions, whenLabel } from "./home";
 import { LoadError } from "./league-screen";
@@ -241,6 +244,7 @@ function YourRanking({
 
 function YourClubs({ uid, onNavigate }: { uid: string; onNavigate: (v: View) => void }) {
   const q = useAsync(() => listLeagues(), [uid]);
+  const meQ = useAsync(() => myPlayerId(), [uid]);
   return (
     <Section
       title="Your clubs"
@@ -255,7 +259,10 @@ function YourClubs({ uid, onNavigate }: { uid: string; onNavigate: (v: View) => 
           {q.data.slice(0, 3).map((l) => (
             <button key={l.id} onClick={() => onNavigate({ t: "league", id: l.id })} className={row}>
               <ClubMark name={l.name} photo={l.photoUrl} />
-              <span className="min-w-0 flex-1 break-words font-semibold">{l.name}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block break-words font-semibold">{l.name}</span>
+                <ClubPlace club={l} me={meQ.data ?? null} />
+              </span>
               <Chevron />
             </button>
           ))}
@@ -272,6 +279,17 @@ function YourClubs({ uid, onNavigate }: { uid: string; onNavigate: (v: View) => 
       )}
     </Section>
   );
+}
+
+/** Tambahan saja: belum main bulan ini, atau gagal dimuat, berarti tidak ditulis. */
+function ClubPlace({ club, me }: { club: League; me: string | null }) {
+  const q = useAsync(() => (me ? clubRanking(club.id, monthStart()) : Promise.resolve([])), [club.id, me]);
+  const p = clubPlace(q.data ?? [], me, club.divisions);
+  return p ? (
+    <span className="text-sm text-on-surface-variant">
+      {`#${p.rank}${p.division ? ` in ${p.division}` : ""} this month`}
+    </span>
+  ) : null;
 }
 
 export function ClubMark({ name, photo }: { name: string; photo?: string | null }) {

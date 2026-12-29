@@ -1,6 +1,6 @@
 /** Ranking satu club: bulan ini atau sepanjang waktu, dan posisiku. */
 import { useState } from "react";
-import { monthStart, movement, myPlace, playedAny, rankGroups, type ClubRank } from "./club-ranking";
+import { monthStart, movement, clubPlace, playedAny, rankGroups, type ClubRank } from "./club-ranking";
 import { clubRanking } from "./db";
 import { LoadError } from "./league-screen";
 import { Chip } from "./match-fields";
@@ -51,7 +51,7 @@ export function ClubRanking({
   const period = picked ?? (playedAny(monthQ.data) ? "month" : "all");
   const rows = period === "month" ? monthQ.data : allQ.data;
   const when = period === "month" ? "this month" : "of all time";
-  const mine = myPlace(rows, me, club.divisions);
+  const mine = clubPlace(rows, me, club.divisions);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const names = Object.fromEntries(rows.map((r) => [r.id, r.name]));
   const moved = period === "all" && rows.some((r) => movement(r) !== 0);

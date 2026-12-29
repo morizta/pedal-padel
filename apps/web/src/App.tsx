@@ -83,6 +83,7 @@ import { ClubsScreen } from "./clubs-screen";
 import { ExploreScreen } from "./explore-screen";
 import { ClaimScreen } from "./claim-screen";
 import { JoinScreen } from "./join-screen";
+import { RankingScreen } from "./ranking-screen";
 import { PlanFormScreen } from "./plan-form";
 import { PlusSheet } from "./plus-sheet";
 import { spotsLabel } from "./plan";
@@ -223,10 +224,17 @@ export function App() {
         />
       )}
       {view.t === "leaderboard" && (
-        <LeaderboardScreen
-          user={user}
-          onOpenPlayer={(id) => go({ t: "player", id })}
-        />
+        <RankingScreen
+          uid={user?.id ?? null}
+          club={view.club}
+          onNavigate={go}
+          onClub={(club) => go({ t: "leaderboard", ...(club && { club }) }, { replace: true })}
+        >
+          <LeaderboardScreen
+            user={user}
+            onOpenPlayer={(id) => go({ t: "player", id })}
+          />
+        </RankingScreen>
       )}
       {view.t === "player" && (
         <PlayerProfileScreen

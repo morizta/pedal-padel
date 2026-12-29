@@ -34,6 +34,6 @@ it("nomor dan pergerakan dari database: seri bernomor sama, arahnya terbaca", ()
   const place = { a: { rank: 1, move: 2 }, c: { rank: 1, move: -3 } } as Record<string, { rank: number; move: number }>;
   const t = text(<StandingsTable standings={rows} placeOf={(id) => place[id]!} />);
   expect(t.match(/\s1\s/g)).toHaveLength(2);
-  expect(t).toMatch(/up 2/);
-  expect(t).toMatch(/down 3/);
+  expect(t).toMatch(/up\s+2/);
+  expect(t).toMatch(/down\s+3/);
 });
