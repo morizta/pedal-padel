@@ -518,3 +518,8 @@ export function StateText({
   if (empty) return <p className="text-sm text-slate-400">{emptyText}</p>;
   return null;
 }
+
+const btnBase =
+  "min-h-11 rounded-xl px-4 text-sm font-semibold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40";
+export const primaryBtn = `${btnBase} bg-primary-fixed text-on-primary-fixed hover:bg-primary-fixed-dim`;
+export const outlineBtn = `${btnBase} border border-outline-variant text-on-surface hover:bg-surface-container-low`;

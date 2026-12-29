@@ -34,6 +34,7 @@ import {
 } from "./people-panel";
 import { filterPeople, sameName, type PeopleFilter, type Person } from "./people";
 import { PlayerPicker } from "./player-picker";
+import { viewToPath } from "./routes";
 import { isMixFormat, isTeamFormat } from "./session";
 import { SimulationModal } from "./simulation";
 import { AutoTeamPreview, chunkPairs, ManualTeamEditor, shuffle } from "./team-pairing";
@@ -338,7 +339,16 @@ function NewSession({
             <div className="mb-4 space-y-3">
               <RulesSummary rules={rules} />
               <p className="text-xs text-on-surface-variant">
-                Set for all divisions in the league's Manage divisions.
+                Set for all divisions in{" "}
+                <a
+                  href={viewToPath({ t: "leagueSettings", id: league!.id })}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-semibold text-primary underline"
+                >
+                  League settings
+                </a>{" "}
+                (opens in a new tab).
               </p>
               {leagueMisfit && (
                 <div className="space-y-2 rounded-xl bg-surface-container-low p-3">

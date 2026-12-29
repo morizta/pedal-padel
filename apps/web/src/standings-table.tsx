@@ -1,13 +1,24 @@
+import { Fragment, type ReactNode } from "react";
 import type { Standing } from "@pedal/engine";
 
 /** Tabel klasemen liga. `names`: ID → nama bila playerId berisi ID. */
 export function StandingsTable({
   standings,
   names = {},
+  up = 0,
+  down = 0,
+  note,
 }: {
   standings: Standing[];
   names?: Record<string, string>;
+  /** Garis naik/turun setelah `up` teratas dan sebelum `down` terbawah. */
+  up?: number;
+  down?: number;
+  /** Keterangan kecil di bawah nama. */
+  note?: (playerId: string) => string | null;
 }) {
+  // Pemain belum cukup: garisnya akan bertumpuk dan menyesatkan.
+  const lines = up + down > 0 && up + down <= standings.length;
   return (
     <table className="w-full text-sm">
       <thead>
@@ -28,10 +39,13 @@ export function StandingsTable({
       </thead>
       <tbody>
         {standings.map((s, i) => (
-          <tr
-            key={s.playerId}
-            className="border-b border-outline-variant/15 last:border-0"
-          >
+          <Fragment key={s.playerId}>
+          {lines && down > 0 && i === standings.length - down && (
+            <Line icon="arrow_downward" className="text-loss-red">
+              Bottom {down} go down
+            </Line>
+          )}
+          <tr className="border-b border-outline-variant/15 last:border-0">
             <td className="py-2 pr-2">
               <span
                 className={`grid h-6 w-6 place-items-center rounded-full font-data-mono text-xs font-bold ${
@@ -47,9 +61,14 @@ export function StandingsTable({
                 {i + 1}
               </span>
             </td>
-            <td className="py-2 font-semibold">
-                  {names[s.playerId] ?? s.playerId}
-                </td>
+            <td className="break-words py-2 font-semibold">
+              {names[s.playerId] ?? s.playerId}
+              {note?.(s.playerId) && (
+                <span className="block text-xs font-normal text-on-surface-variant">
+                  {note(s.playerId)}
+                </span>
+              )}
+            </td>
             <td className="py-2 text-right font-data-mono font-bold tabular-nums">
               {s.points}
             </td>
@@ -63,8 +82,37 @@ export function StandingsTable({
               {s.gamesDiff > 0 ? `+${s.gamesDiff}` : s.gamesDiff}
             </td>
           </tr>
+          {lines && up > 0 && i === up - 1 && (
+            <Line icon="arrow_upward" className="text-win-green">
+              Top {up} go up
+            </Line>
+          )}
+          </Fragment>
         ))}
       </tbody>
     </table>
+  );
+}
+
+function Line({
+  icon,
+  className,
+  children,
+}: {
+  icon: string;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <tr className="border-b border-outline-variant/15 bg-surface-container-low">
+      <td colSpan={6} className={`px-2 py-1.5 text-xs font-semibold ${className}`}>
+        <span className="flex items-center gap-1">
+          <span aria-hidden="true" className="material-symbols-outlined text-[16px]">
+            {icon}
+          </span>
+          <span>{children}</span>
+        </span>
+      </td>
+    </tr>
   );
 }

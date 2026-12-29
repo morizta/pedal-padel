@@ -1,4 +1,4 @@
-/** Divisi liga: panel putaran, pengaturan divisi, dan review promosi/degradasi. */
+/** Divisi liga: status Matchday, pengaturan divisi, dan review promosi/degradasi. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { planDivisionMoves } from "@pedal/engine";
 import {
@@ -29,6 +29,7 @@ import {
   tierLabel,
   type Picks,
 } from "./stage";
+import type { View } from "./routes";
 import {
   FormatPicker,
   RankingFields,
@@ -37,151 +38,140 @@ import {
 } from "./match-fields";
 import type { MatchRules } from "./match-rules";
 import { isTeamFormat } from "./session";
-import { errMsg, Modal, Stepper } from "./ui";
+import { Card, errMsg, Modal, outlineBtn, primaryBtn, Stepper } from "./ui";
 import { useAsync } from "./useAsync";
 
 const DEFAULT_SWAP = 3;
-const primaryBtn =
-  "rounded-xl bg-primary-fixed px-4 py-2.5 text-sm font-semibold text-on-primary-fixed transition hover:bg-primary-fixed-dim active:scale-95 disabled:cursor-not-allowed disabled:opacity-40";
-const outlineBtn =
-  "rounded-xl border border-outline-variant px-3 py-2 text-sm font-semibold text-on-surface transition hover:bg-surface-container-low disabled:cursor-not-allowed disabled:opacity-40";
 const inputCls =
-  "min-w-0 rounded-xl border border-outline-variant bg-surface-container-lowest px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 disabled:opacity-50";
+  "min-h-11 min-w-0 rounded-xl border border-outline-variant bg-surface-container-lowest px-3 text-base sm:text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30 disabled:opacity-50";
 
 const fail = (e: unknown) =>
   alertDialog("Failed: " + errMsg(e), { title: "Failed", tone: "danger" });
-const count = (n: number) => `${n} player${n === 1 ? "" : "s"}`;
+export const countPlayers = (n: number) => `${n} player${n === 1 ? "" : "s"}`;
 
-export function DivisionsPanel({
+/** Status sesi divisi pada Matchday yang sedang berjalan. */
+export function matchdayStatus(e: DbEvent | undefined): string {
+  return !e ? "Not started" : e.status === "finished" ? "Finished" : "Not finished";
+}
+
+export function MatchdayPanel({
   league,
   events,
   isAdmin,
-  onOpenEvent,
-  onCreateEvent,
-  onPlacePlayers,
+  onNavigate,
   onChanged,
 }: {
   league: League;
   events: DbEvent[];
   isAdmin: boolean;
-  onOpenEvent: (id: string) => void;
-  onCreateEvent: (divisionId: string) => void;
-  onPlacePlayers: () => void;
+  onNavigate: (v: View) => void;
   onChanged: () => void;
 }) {
-  const [modal, setModal] = useState<"manage" | "review" | null>(null);
-  const { divisions } = league;
+  const [reviewing, setReviewing] = useState(false);
+  const { divisions, currentStage } = league;
   const ready = stageReady(league, events);
-  const finished = (d: Division) =>
-    stageEvent(league, events, d.id)?.status === "finished";
-  const waiting = divisions.filter((d) => !finished(d)).map((d) => d.name);
+  const waiting = divisions
+    .filter((d) => stageEvent(league, events, d.id)?.status !== "finished")
+    .map((d) => d.name);
 
   return (
-    <div className="space-y-3">
-      {divisions.length === 0 ? (
-        <p className="text-sm text-on-surface-variant">
-          Split this league into divisions with promotion and relegation after
-          every matchday.
-        </p>
+    <div className="space-y-4">
+      <ul className="divide-y divide-outline-variant/30">
+        {divisions.map((d, i) => {
+          const e = stageEvent(league, events, d.id);
+          return (
+            <li
+              key={d.id}
+              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3 first:pt-0"
+            >
+              <div className="min-w-0 max-w-full">
+                <p className="flex items-center gap-2">
+                  <span className="truncate font-semibold">{d.name}</span>
+                  <TierBadge index={i} total={divisions.length} />
+                </p>
+                <p className="text-sm text-on-surface-variant">
+                  {countPlayers(d.memberIds.length)}, {matchdayStatus(e).toLowerCase()}
+                </p>
+              </div>
+              {e ? (
+                <button
+                  onClick={() => onNavigate({ t: "session", id: e.id })}
+                  aria-label={`Open ${d.name} Matchday ${currentStage}`}
+                  className={outlineBtn}
+                >
+                  Open
+                </button>
+              ) : (
+                isAdmin &&
+                (d.memberIds.length ? (
+                  <button
+                    onClick={() =>
+                      onNavigate({
+                        t: "create",
+                        leagueId: league.id,
+                        divisionId: d.id,
+                        kind: "matchday",
+                      })
+                    }
+                    aria-label={`Start Matchday ${currentStage} for ${d.name}`}
+                    className={outlineBtn}
+                  >
+                    Start Matchday {currentStage}
+                  </button>
+                ) : (
+                  <button
+                    onClick={() =>
+                      onNavigate({ t: "league", id: league.id, tab: "people" })
+                    }
+                    aria-label={`Place players in ${d.name}`}
+                    className={outlineBtn}
+                  >
+                    Place players
+                  </button>
+                ))
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {divisions.length < 2 ? (
+        isAdmin && (
+          <p className="text-sm text-on-surface-variant">
+            Add a second division in League settings to use promotion.
+          </p>
+        )
       ) : (
         <>
-          <p className="font-label-caps text-label-caps text-on-surface-variant">
-            MATCHDAY {league.currentStage}
-          </p>
-          <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            {divisions.map((d, i) => {
-              const e = stageEvent(league, events, d.id);
-              return (
-                <li
-                  key={d.id}
-                  className="flex flex-col gap-3 rounded-xl border border-outline-variant/50 p-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-2">
-                      <span className="truncate font-semibold">{d.name}</span>
-                      <TierBadge index={i} total={divisions.length} />
-                    </p>
-                    <p className="text-xs text-on-surface-variant">
-                      {count(d.memberIds.length)} ·{" "}
-                      {!e
-                        ? "Not started"
-                        : e.status === "finished"
-                          ? "Finished"
-                          : "Not finished"}
-                    </p>
-                  </div>
-                  {e ? (
-                    <button onClick={() => onOpenEvent(e.id)} className={outlineBtn}>
-                      Open
-                    </button>
-                  ) : (
-                    isAdmin && (
-                      <button
-                        onClick={() => onCreateEvent(d.id)}
-                        aria-label={`Start Matchday ${league.currentStage} for ${d.name}`}
-                        className={`${outlineBtn} shrink-0`}
-                      >
-                        Start Matchday {league.currentStage}
-                      </button>
-                    )
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-
-      {isAdmin && (
-        <div className="flex flex-wrap items-center gap-2">
-          {divisions.length >= 2 && (
+          {!ready && (
+            <p className="text-sm text-on-surface-variant">
+              Divisions can play on different days. Matchday {currentStage + 1} opens
+              after promotion is confirmed. Still to finish: {waiting.join(", ")}.
+            </p>
+          )}
+          {isAdmin && (
             <button
-              onClick={() => setModal("review")}
+              onClick={() => setReviewing(true)}
               disabled={!ready}
               className={primaryBtn}
             >
               Review promotion
             </button>
           )}
-          <button onClick={() => setModal("manage")} className={outlineBtn}>
-            {divisions.length ? "Manage divisions" : "Set up divisions"}
-          </button>
-          {divisions.length >= 2 && !ready && (
-            <p className="text-xs text-on-surface-variant">
-              Divisions can play Matchday {league.currentStage} on different days.
-              Matchday {league.currentStage + 1} opens after you confirm promotion.
-              Still to finish: {waiting.join(", ")}.
-            </p>
-          )}
-        </div>
+        </>
       )}
-
-      {modal === "manage" && (
-        <ManageDivisions
-          league={league}
-          locked={divisions.some((d) => stageEvent(league, events, d.id))}
-          onPlacePlayers={() => {
-            setModal(null);
-            onPlacePlayers();
-          }}
-          onChanged={onChanged}
-          onClose={() => setModal(null)}
-        />
-      )}
-      {modal === "review" && (
+      {reviewing && (
         <ReviewStage
           league={league}
           events={events}
           onChanged={onChanged}
-          onClose={() => setModal(null)}
+          onClose={() => setReviewing(false)}
         />
       )}
     </div>
   );
 }
 
-
-function TierBadge({ index, total }: { index: number; total: number }) {
+export function TierBadge({ index, total }: { index: number; total: number }) {
   const label = tierLabel(index, total);
   return (
     <span
@@ -196,12 +186,12 @@ function TierBadge({ index, total }: { index: number; total: number }) {
   );
 }
 
-function ManageDivisions({
+/** Urutan divisi, jumlah naik/turun, dan aturan Matchday; tersimpan langsung. */
+export function DivisionSettings({
   league,
   locked,
   onPlacePlayers,
   onChanged,
-  onClose,
 }: {
   league: League;
   /** Putaran ini sudah punya event → susunan divisi & pemain dibekukan. */
@@ -209,7 +199,6 @@ function ManageDivisions({
   /** Penempatan pemain dilakukan di People. */
   onPlacePlayers: () => void;
   onChanged: () => void;
-  onClose: () => void;
 }) {
   const { divisions } = league;
   const [newName, setNewName] = useState("");
@@ -275,31 +264,34 @@ function ManageDivisions({
   }
 
   const iconBtn =
-    "grid h-10 w-10 shrink-0 place-items-center rounded-xl text-on-surface-variant transition hover:bg-surface-container disabled:opacity-30";
+    "grid h-11 w-11 shrink-0 place-items-center rounded-xl text-on-surface-variant transition hover:bg-surface-container disabled:opacity-30";
 
   return (
-    <Modal
-      title="Manage divisions"
-      subtitle="The top one is the upper division."
-      onClose={onClose}
-    >
-      {locked && (
-        <p className="rounded-xl bg-surface-container-low px-3 py-2 text-xs text-on-surface-variant">
-          Matchday {league.currentStage} has started, so division order, players and
-          rules can't change until you confirm promotion.
-        </p>
-      )}
-
-      <section className="space-y-2">
-        <h4 className="font-display font-bold">Order</h4>
+    <>
+      <Card title="Divisions">
+        <div className="space-y-3">
+        {locked && (
+          <p className="text-sm text-on-surface-variant">
+            Matchday {league.currentStage} has started, so division order, players and
+            rules can't change until you confirm promotion.
+          </p>
+        )}
+          <p className="text-sm text-on-surface-variant">
+            {divisions.length
+              ? "The top one is the upper division."
+              : "Split the league into divisions with promotion and relegation after every matchday. Add the top division first."}
+          </p>
         {divisions.map((d, i) => {
           const below = divisions[i + 1];
           const swap = swaps[d.id] ?? d.swapDown;
           return (
             <div key={d.id} className="space-y-2">
-              <div className="rounded-xl border border-outline-variant/50 p-2">
+              <div className="border-t border-outline-variant/30 pt-2">
                 <div className="flex items-center justify-between">
-                  <TierBadge index={i} total={divisions.length} />
+                  <p className="flex min-w-0 items-center gap-2 text-sm text-on-surface-variant">
+                    <TierBadge index={i} total={divisions.length} />
+                    {countPlayers(d.memberIds.length)}
+                  </p>
                   <div className="flex">
                     <button
                       onClick={() =>
@@ -355,7 +347,7 @@ function ManageDivisions({
               </div>
               {below && (
                 <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-container-low px-3 py-2">
-                  <span className="min-w-0 text-xs text-on-surface-variant">
+                  <span className="min-w-0 text-sm text-on-surface-variant">
                     <b className="text-loss-red">▼ {swap}</b> go down,{" "}
                     <b className="text-win-green">▲ {swap}</b> come up each matchday
                   </span>
@@ -399,34 +391,20 @@ function ManageDivisions({
             Add
           </button>
         </form>
-      </section>
+          {divisions.length > 0 && (
+            <button onClick={onPlacePlayers} className={`${outlineBtn} w-full`}>
+              Place players
+            </button>
+          )}
+        </div>
+      </Card>
 
       {divisions.length > 0 && (
-        <section className="space-y-2">
-          <h4 className="font-display font-bold">Players</h4>
-          <ul className="text-sm">
-            {divisions.map((d) => (
-              <li key={d.id} className="flex justify-between gap-3 py-1">
-                <span className="min-w-0 truncate">{d.name}</span>
-                <span className="shrink-0 text-on-surface-variant">
-                  {count(d.memberIds.length)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <button onClick={onPlacePlayers} className={`${outlineBtn} min-h-11 w-full`}>
-            Place players
-          </button>
-        </section>
-      )}
-      {divisions.length > 0 && (
-        <section className="space-y-3">
-          <div>
-            <h4 className="font-display font-bold">Matchday rules</h4>
-            <p className="text-xs text-on-surface-variant">
-              Every division plays by the same rules, so points compare fairly.
-            </p>
-          </div>
+        <Card title="Matchday rules">
+          <div className="space-y-3">
+          <p className="text-sm text-on-surface-variant">
+            Every division plays by the same rules, so points compare fairly.
+          </p>
           {locked ? (
             <RulesSummary rules={rules} />
           ) : (
@@ -447,9 +425,10 @@ function ManageDivisions({
               <RankingFields value={rules} onChange={changeRules} />
             </>
           )}
-        </section>
+          </div>
+        </Card>
       )}
-    </Modal>
+    </>
   );
 }
 

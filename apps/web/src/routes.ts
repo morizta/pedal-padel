@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionKind } from "./league-view";
 
 const KINDS: SessionKind[] = ["matchday", "division", "mixed"];
@@ -66,7 +66,8 @@ export function viewToPath(v: View): string {
       return (
         `/main/baru?liga=${v.leagueId}` +
         (v.divisionId ? `&divisi=${v.divisionId}` : "") +
-        (v.kind ? `&jenis=${v.kind}` : "")
+        // Divisi tanpa jenis: tautan lama berarti Matchday, jadi sebut "pilih".
+        (v.kind || v.divisionId ? `&jenis=${v.kind ?? "pilih"}` : "")
       );
     case "myEvents":
       return "/turnamen-saya";
@@ -111,7 +112,7 @@ export function pathToView(pathname: string, search: string): View {
         // Tautan lama tanpa jenis: sesi divisi dulu selalu Matchday.
         const kind =
           KINDS.find((k) => k === q.get("jenis")) ??
-          (divisionId ? "matchday" : undefined);
+          (divisionId && !q.has("jenis") ? "matchday" : undefined);
         return {
           t: "create",
           leagueId: q.get("liga"),
@@ -143,6 +144,20 @@ export function pathToView(pathname: string, search: string): View {
 
 const here = () => window.location.pathname + window.location.search;
 
+type LeaveGuard = () => Promise<boolean>;
+let leaveGuard: LeaveGuard | null = null;
+
+/** Tanya dulu sebelum pindah halaman (isian belum disimpan). null = lepas. */
+export function setLeaveGuard(g: LeaveGuard | null) {
+  leaveGuard = g;
+}
+
+async function mayLeave(): Promise<boolean> {
+  if (leaveGuard && !(await leaveGuard())) return false;
+  leaveGuard = null;
+  return true;
+}
+
 export interface GoOptions {
   replace?: boolean;
 }
@@ -156,8 +171,12 @@ export function useRoutedView() {
     pathToView(window.location.pathname, window.location.search)
   );
 
-  const go = useCallback((v: View, { replace = false }: GoOptions = {}) => {
+  const shown = useRef(viewToPath(view)); // alamat halaman yang sedang tampil
+
+  const go = useCallback(async (v: View, { replace = false }: GoOptions = {}) => {
+    if (leaveGuard && !(await mayLeave())) return;
     setView(v);
+    shown.current = viewToPath(v);
     const path = viewToPath(v);
     if (path === here()) return;
     // Entri pengganti mewarisi tanda entri yang digantikan.
@@ -167,16 +186,25 @@ export function useRoutedView() {
 
   /** Ke halaman asal; `fallback` bila dibuka langsung dari tautan. */
   const back = useCallback(
-    (fallback: View) => {
+    async (fallback: View) => {
+      if (leaveGuard && !(await mayLeave())) return;
       if (window.history.state?.inApp) window.history.back();
-      else go(fallback, { replace: true });
+      else void go(fallback, { replace: true });
     },
     [go]
   );
 
   useEffect(() => {
-    const onPop = () =>
+    const onPop = () => {
+      if (leaveGuard) {
+        // Browser sudah pindah: kembalikan alamatnya dulu, baru tanya.
+        window.history.pushState({ inApp: true }, "", shown.current);
+        void mayLeave().then((ok) => ok && window.history.back());
+        return;
+      }
+      shown.current = here();
       setView(pathToView(window.location.pathname, window.location.search));
+    };
     window.addEventListener("popstate", onPop);
     // Normalkan URL awal agar cocok dengan view awal (mis. path tak dikenal → "/").
     const path = viewToPath(view);

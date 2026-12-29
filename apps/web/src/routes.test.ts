@@ -16,6 +16,7 @@ it.each<View>([
   { t: "create", leagueId: null },
   { t: "create", leagueId: "L" },
   { t: "create", leagueId: "L", kind: "mixed" },
+  { t: "create", leagueId: "L", divisionId: "D" },
   { t: "create", leagueId: "L", divisionId: "D", kind: "division" },
   { t: "create", leagueId: "L", divisionId: "D", kind: "matchday" },
   { t: "session", id: "S" },

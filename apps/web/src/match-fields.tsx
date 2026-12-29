@@ -1,4 +1,4 @@
-/** Isian aturan pertandingan, dipakai saat memulai sesi dan di Manage divisions. */
+/** Isian aturan pertandingan, dipakai saat memulai sesi dan di League settings. */
 import type { ReactNode } from "react";
 import type { MatchRules } from "./match-rules";
 import type { Format, ScoringConfig } from "./session";

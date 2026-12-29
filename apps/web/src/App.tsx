@@ -18,7 +18,9 @@ import {
   playerIndex,
 } from "./players";
 import { computeRatings } from "./ratings";
+import { DivisionScreen } from "./division-screen";
 import { LeagueScreen } from "./league-screen";
+import { LeagueSettingsScreen } from "./league-settings";
 import { SessionScreen } from "./session-screen";
 import {
   Card,
@@ -54,7 +56,6 @@ import {
   createLeague,
   setLeagueMembers,
   playersByIds,
-  updateLeague,
   deleteLeague,
   discoverLeagues,
   latestLeagues,
@@ -75,7 +76,6 @@ import {
   type DbEvent,
   type AccountUser,
   type PlayerMatch,
-  type League,
   type Gender,
   type Player,
 } from "./db";
@@ -139,12 +139,38 @@ export function App() {
       )}
       {view.t === "createLeague" && (
         <CreateLeagueScreen
-          onCreated={(id) => go({ t: "league", id }, { replace: true })}
+          onCreated={async (id, divided) => {
+            await go({ t: "league", id }, { replace: true });
+            if (divided) void go({ t: "leagueSettings", id });
+          }}
           onCancel={() => back({ t: "leagues" })}
         />
       )}
       {view.t === "league" && (
-        <LeagueScreen key={view.id} leagueId={view.id} onNavigate={go} />
+        <LeagueScreen
+          key={view.id}
+          leagueId={view.id}
+          tab={view.tab}
+          onTab={(tab) => go({ t: "league", id: view.id, tab }, { replace: true })}
+          onNavigate={go}
+        />
+      )}
+      {view.t === "division" && (
+        <DivisionScreen
+          key={view.divisionId}
+          leagueId={view.id}
+          divisionId={view.divisionId}
+          onNavigate={go}
+          onBack={() => back({ t: "league", id: view.id, tab: "divisions" })}
+        />
+      )}
+      {view.t === "leagueSettings" && (
+        <LeagueSettingsScreen
+          key={view.id}
+          leagueId={view.id}
+          onNavigate={go}
+          onBack={() => back({ t: "league", id: view.id })}
+        />
       )}
       {view.t === "create" && (
         <NewSessionScreen
@@ -3349,187 +3375,6 @@ function DiscoverScreen({
   );
 }
 
-/** Modal edit pengaturan liga (admin/owner). */
-export function EditLeagueModal({
-  league,
-  onClose,
-  onSaved,
-}: {
-  league: League;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [name, setName] = useState(league.name);
-  const [description, setDescription] = useState(league.description ?? "");
-  const [notes, setNotes] = useState(league.notes ?? "");
-  const [photo, setPhoto] = useState<string | null>(league.photoUrl);
-  const [visibility, setVisibility] = useState<"private" | "public">(
-    league.visibility
-  );
-  const [busy, setBusy] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  async function pickPhoto(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
-    if (f) {
-      try {
-        setPhoto(await uploadImage(f, "league-photos", 800));
-      } catch {
-        void alertDialog("Failed to read image.", { title: "Failed", tone: "danger" });
-      }
-    }
-  }
-
-  async function save() {
-    if (!name.trim()) return;
-    setBusy(true);
-    try {
-      await updateLeague(league.id, {
-        name,
-        description,
-        notes,
-        photoUrl: photo,
-        visibility,
-      });
-      onSaved();
-    } catch (e) {
-      void alertDialog("Failed to save: " + errMsg(e), {
-        title: "Failed",
-        tone: "danger",
-      });
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md overflow-hidden rounded-3xl bg-surface-container-lowest text-on-surface shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="relative bg-navy px-6 pb-4 pt-5 text-white">
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white"
-          >
-            <span className="material-symbols-outlined text-[20px]">close</span>
-          </button>
-          <h3 className="font-display text-lg font-bold">Edit League</h3>
-          <p className="text-xs text-white/55">Change league settings.</p>
-        </div>
-
-        <div className="space-y-4 p-6">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => fileRef.current?.click()}
-              className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-dashed border-outline-variant bg-surface-container-low hover:border-primary-fixed-dim"
-            >
-              {photo ? (
-                <img src={photo} alt="" className="h-full w-full object-cover" />
-              ) : (
-                <span className="material-symbols-outlined text-on-surface-variant">
-                  add_a_photo
-                </span>
-              )}
-            </button>
-            <div className="min-w-0 flex-1">
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="League name"
-                className="input w-full"
-              />
-              {photo && (
-                <button
-                  onClick={() => setPhoto(null)}
-                  className="mt-1 text-xs font-medium text-loss-red hover:underline"
-                >
-                  Delete photo
-                </button>
-              )}
-            </div>
-          </div>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            onChange={pickPhoto}
-            className="hidden"
-          />
-
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Short description (optional)"
-            rows={2}
-            className="input w-full resize-none"
-          />
-
-          <div>
-            <div className="mb-1 text-xs font-medium text-on-surface-variant">
-              Notes (optional)
-            </div>
-            <RichText
-              value={notes}
-              onChange={setNotes}
-              placeholder="Rules, schedule, extra info…"
-            />
-          </div>
-
-          <div className="flex rounded-xl border border-outline-variant/40 bg-surface-container p-1 text-sm">
-            {(
-              [
-                ["private", "Private", "lock"],
-                ["public", "Public", "public"],
-              ] as const
-            ).map(([v, l, icon]) => (
-              <button
-                key={v}
-                onClick={() => setVisibility(v)}
-                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 font-semibold transition ${
-                  visibility === v
-                    ? "bg-surface-container-lowest text-on-surface shadow-sm"
-                    : "text-on-surface-variant hover:text-on-surface"
-                }`}
-              >
-                <span className="material-symbols-outlined text-[18px]">
-                  {icon}
-                </span>
-                {l}
-              </button>
-            ))}
-          </div>
-          <p className="text-xs text-on-surface-variant">
-            {visibility === "private"
-              ? "Private — can only be joined via code/invitation."
-              : "Public — discoverable & requestable to join (approval needed)."}
-          </p>
-
-          <div className="flex gap-2 pt-1">
-            <button
-              onClick={onClose}
-              className="flex-1 rounded-xl border border-outline-variant px-4 py-2.5 text-sm font-semibold hover:bg-surface-container-low"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={save}
-              disabled={busy || !name.trim()}
-              className="flex-1 rounded-xl bg-primary-fixed px-4 py-2.5 text-sm font-semibold text-on-primary-fixed hover:bg-primary-fixed-dim disabled:bg-surface-container disabled:text-outline"
-            >
-              {busy ? "Saving…" : "Save"}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /* ---------- Setup ---------- */
 
 /** Halaman buat liga (proper): foto, nama, deskripsi, notes (WYSIWYG),
@@ -3538,7 +3383,7 @@ function CreateLeagueScreen({
   onCreated,
   onCancel,
 }: {
-  onCreated: (id: string) => void;
+  onCreated: (id: string, divided: boolean) => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState("");
@@ -3555,6 +3400,7 @@ function CreateLeagueScreen({
   const [accQ, setAccQ] = useState("");
   const [accHits, setAccHits] = useState<AccountUser[]>([]);
   const [guestName, setGuestName] = useState("");
+  const [divided, setDivided] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -3629,7 +3475,7 @@ function CreateLeagueScreen({
           `The league was created, but these people weren't added: ${failed.join(", ")}. Add them again under People.`,
           { title: "Some people are missing", tone: "danger" }
         );
-      onCreated(lg.id);
+      onCreated(lg.id, divided);
     } catch (e) {
       void alertDialog("Failed to create league: " + errMsg(e), {
         title: "Failed",
@@ -3696,6 +3542,20 @@ function CreateLeagueScreen({
             placeholder="e.g. Local League 2026"
             className="input w-full"
           />
+        </Field>
+
+        <Field label="League type">
+          <Toggle
+            value={!divided}
+            onChange={(v) => setDivided(!v)}
+            onLabel="Regular"
+            offLabel="With divisions"
+          />
+          <p className="mt-1 text-xs text-on-surface-variant">
+            {divided
+              ? "Upper and lower divisions, with promotion after every matchday. You set them up next."
+              : "Everyone shares one standings table. You can add divisions later."}
+          </p>
         </Field>
 
         <Field label="Description (optional)">
