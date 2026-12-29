@@ -759,6 +759,9 @@ grant execute on function public.confirm_stage(uuid, int, jsonb, jsonb) to authe
 -- ────────────────────────────────────────────────────────────────────
 alter table public.events
   add column if not exists rounds_version int not null default 0;
+-- Peserta yang sudah diganti (lihat replace_player).
+alter table public.events
+  add column if not exists inactive_ids uuid[] not null default '{}';
 
 -- Trigger berjalan menurut abjad: nama ini setelah guard_stage_event, supaya
 -- putaran yang dikonfirmasi tetap memberi pesan "locked".
@@ -766,7 +769,8 @@ create or replace function public.guard_stage_results()
 returns trigger language plpgsql set search_path = public as $$
 begin
   new.rounds_version := old.rounds_version
-    + (new.rounds is distinct from old.rounds)::int;
+    + ((new.rounds, new.inactive_ids)
+       is distinct from (old.rounds, old.inactive_ids))::int;
   if old.status = 'finished' and new.status = 'finished'
      and (new.scores, new.rounds, new.teams)
          is distinct from (old.scores, old.rounds, old.teams)
@@ -959,3 +963,89 @@ revoke execute on function public.update_league_player(uuid, uuid, text, text) f
 grant execute on function public.update_league_player(uuid, uuid, text, text) to authenticated;
 revoke execute on function public.remove_from_league(uuid, uuid) from public;
 grant execute on function public.remove_from_league(uuid, uuid) to authenticated;
+
+-- ────────────────────────────────────────────────────────────────────
+-- 11. Ganti pemain di tengah sesi. Ronde yang sudah punya skor tidak berubah.
+--     Pengganti ke-k di akhir player_ids mengisi tempat inactive_ids ke-k.
+--     Security invoker: hak ubah tetap ditentukan RLS events.
+-- ────────────────────────────────────────────────────────────────────
+create or replace function public.swap_name(names jsonb, old_name text, new_name text)
+returns jsonb language sql immutable set search_path = public as $$
+  select coalesce(jsonb_agg(case when v = to_jsonb(old_name) then to_jsonb(new_name) else v end
+                            order by n), '[]')
+  from jsonb_array_elements(names) with ordinality t(v, n)
+$$;
+
+create or replace function public.replace_player(
+  eid uuid, version int, out_id uuid, in_id uuid)
+returns jsonb language plpgsql set search_path = public as $$
+declare
+  ev events;
+  sub players;
+  out_name text;
+  next_rounds jsonb;
+  changed jsonb;
+begin
+  select * into ev from events where id = eid for update;
+  if not found then
+    raise exception 'You no longer have access to edit this session.';
+  end if;
+  if ev.rounds_version is distinct from version then
+    raise exception 'The schedule changed on another device.' using errcode = 'PT409';
+  end if;
+  -- Trigger kunci melewatkan perubahan player_ids (merge tamu): periksa di sini.
+  if ev.status = 'finished' then
+    raise exception 'This session is finished. Reopen it to replace a player.'
+      using errcode = 'PT409';
+  end if;
+  if ev.format like 'team%' then
+    raise exception 'Team formats keep fixed partners, so players can''t be replaced.';
+  end if;
+
+  out_name := ev.player_names[array_position(ev.player_ids, out_id)];
+  if out_name is null or out_id = any(ev.inactive_ids) then
+    raise exception 'This player isn''t playing anymore.';
+  end if;
+  select * into sub from players where id = in_id;
+  if not found then raise exception 'Player not found.'; end if;
+  if in_id = any(ev.player_ids) then
+    raise exception '% is already in this session.', sub.display_name;
+  end if;
+  if exists (select 1 from unnest(ev.player_names) n
+             where lower(trim(n)) = lower(trim(sub.display_name))) then
+    raise exception 'Someone named "%" is already in this session.', sub.display_name;
+  end if;
+  if ev.format like 'mix%' and sub.gender is distinct from
+     (select coalesce(gender, '') from players where id = out_id) then
+    raise exception 'The substitute needs the same gender as the player who leaves.';
+  end if;
+
+  select
+    coalesce(jsonb_agg(case when scored or fresh = r then r else fresh end order by n), '[]'),
+    coalesce(jsonb_agg(r -> 'index' order by n) filter (where not scored and fresh <> r), '[]')
+  into next_rounds, changed
+  from (
+    select n, r,
+      exists (select 1 from jsonb_each(ev.scores) s
+              where split_part(s.key, '-', 1) = r ->> 'index'
+                and (s.value ->> 'a')::numeric + (s.value ->> 'b')::numeric > 0) as scored,
+      r || jsonb_build_object(
+        'resting', swap_name(coalesce(r -> 'resting', '[]'), out_name, sub.display_name),
+        'matches', (
+          select coalesce(jsonb_agg(m || jsonb_build_object(
+              'teamA', swap_name(m -> 'teamA', out_name, sub.display_name),
+              'teamB', swap_name(m -> 'teamB', out_name, sub.display_name)) order by k), '[]')
+          from jsonb_array_elements(r -> 'matches') with ordinality x(m, k))) as fresh
+    from jsonb_array_elements(ev.rounds) with ordinality t(r, n)
+  ) q;
+
+  update events set
+    rounds = next_rounds,
+    player_ids = player_ids || in_id,
+    player_names = player_names || sub.display_name,
+    inactive_ids = inactive_ids || out_id
+  where id = eid;
+  return jsonb_build_object('changed', changed);
+end; $$;
+revoke execute on function public.replace_player(uuid, int, uuid, uuid) from public;
+grant execute on function public.replace_player(uuid, int, uuid, uuid) to authenticated;
