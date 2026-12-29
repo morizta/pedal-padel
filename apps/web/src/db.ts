@@ -21,9 +21,6 @@ import { scorePatch, type ScoreDraft } from "./scores";
 import {
   duplicateName,
   duplicateNameMessage,
-  mergeConflict,
-  playerIndex,
-  replacePlayer,
   rosterDiff,
 } from "./players";
 import { groupByDivision } from "./standings";
@@ -95,6 +92,7 @@ export async function listPlayers(): Promise<Player[]> {
     .from("players")
     .select(PLAYER_COLS)
     .eq("owner_id", owner)
+    .is("merged_into", null)
     .order("display_name");
   if (error) throw error;
   return (data ?? []).map(mapPlayer);
@@ -117,6 +115,7 @@ export async function adminListPlayers(limit = 1000): Promise<Player[]> {
   const { data, error } = await db()
     .from("players")
     .select(PLAYER_COLS)
+    .is("merged_into", null)
     .order("display_name")
     .limit(limit);
   if (error) throw error;
@@ -132,6 +131,7 @@ export async function findMyGuest(name: string): Promise<Player | null> {
     .select(PLAYER_COLS)
     .eq("owner_id", owner)
     .is("user_id", null)
+    .is("merged_into", null)
     .ilike("display_name", name.trim().replace(/[\\%_]/g, "\\$&"))
     .limit(1);
   if (error) throw error;
@@ -257,73 +257,6 @@ export async function gendersForPlayers(
 export async function deletePlayer(id: string): Promise<void> {
   const { error } = await db().from("players").delete().eq("id", id);
   if (error) throw error;
-}
-
-/**
- * Gabungkan pemain TAMU ke sebuah AKUN: ganti nama tamu → nama akun di semua
- * turnamen (player_names, player_ids, teams, rounds), lalu hapus baris tamu.
- * Keanggotaan liga & divisi tamu ikut pindah ke akun.
- * Superadmin-only (RLS sa_all_events/sa_all_players). Mengembalikan jumlah event.
- */
-export async function mergeGuestIntoAccount(
-  guestId: string,
-  guestName: string,
-  accountId: string,
-  accountName: string
-): Promise<{ events: number }> {
-  const guest = { id: guestId, name: guestName };
-  const account = { id: accountId, name: accountName };
-  const all = await listVisibleEvents();
-  const affected = all.filter((e) => playerIndex(e, guest) >= 0);
-  // Cegah konflik: tamu & akun pernah main di turnamen yang sama.
-  const clash = affected.find((e) => mergeConflict(e, guest, account));
-  if (clash)
-    throw new Error(
-      `Guest and account are both in session "${clash.name}". Merge cancelled to avoid a conflict.`
-    );
-
-  for (const e of affected) {
-    const next = replacePlayer(e, guest, account);
-    const { error } = await db()
-      .from("events")
-      .update({
-        player_names: next.players,
-        player_ids: next.playerIds,
-        inactive_ids: next.inactiveIds,
-        teams: next.teams,
-        rounds: next.rounds,
-      })
-      .eq("id", e.id);
-    if (error) throw error;
-  }
-
-  // Pindahkan keanggotaan liga SEBELUM tamu dihapus (barisnya ikut terhapus).
-  const { data: rows, error: readErr } = await db()
-    .from("league_members")
-    .select("league_id,player_id,division_id")
-    .in("player_id", [guestId, accountId]);
-  if (readErr) throw readErr;
-  const placed = new Set(
-    (rows ?? [])
-      .filter((r: any) => r.player_id === accountId && r.division_id)
-      .map((r: any) => r.league_id)
-  );
-  const moved = (rows ?? [])
-    .filter((r: any) => r.player_id === guestId && !placed.has(r.league_id))
-    .map((r: any) => ({ ...r, player_id: accountId }));
-  if (moved.length) {
-    const { error } = await db().from("league_members").upsert(moved);
-    if (error) throw error;
-  }
-
-  const { error: movesErr } = await db()
-    .from("league_moves")
-    .update({ player_id: accountId })
-    .eq("player_id", guestId);
-  if (movesErr) throw movesErr;
-
-  await deletePlayer(guestId);
-  return { events: affected.length };
 }
 
 /**
@@ -1541,4 +1474,136 @@ export async function myRank(): Promise<Ranked | null> {
 export async function myHistory(): Promise<PlayerMatch[]> {
   const id = await myPlayerId();
   return id ? playerHistory(id) : [];
+}
+
+/* ---------- Tamu: klaim dan merge ---------- */
+
+async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await db().rpc(fn, args);
+  if (error) throw error;
+  return data as T;
+}
+
+export interface ClaimInfo {
+  name: string;
+  club: string | null;
+  matches: number;
+  recent: {
+    session: string;
+    date: string;
+    partner: string | null;
+    opponents: string[] | null;
+    for: number;
+    against: number;
+  }[];
+}
+
+/** Link untuk mengklaim tamu. Tanpa club: hanya untuk penambah tamunya. */
+export const createClaim = (leagueId: string | null, playerId: string) =>
+  rpc<string>("create_claim", { lid: leagueId, pid: playerId });
+
+/** Minta pemilik akun menyetujui bahwa tamu ini dia. */
+export const requestClaim = (leagueId: string, playerId: string, userId: string) =>
+  rpc<null>("create_claim", { lid: leagueId, pid: playerId, for_user: userId });
+
+/** Isi halaman klaim, atau alasan linknya tidak berlaku (bukan gangguan jaringan). */
+export async function claimInfo(code: string): Promise<ClaimInfo | string> {
+  const { data, error } = await db().rpc("claim_info", { code });
+  if (error?.code === "P0001") return error.message;
+  if (error) throw error;
+  return data as ClaimInfo;
+}
+
+export const claimGuest = (code: string) => rpc<string>("claim_guest", { code });
+
+export interface ClaimRequest {
+  id: string;
+  guest: string;
+  club: string;
+  by: string | null;
+  matches: number;
+}
+
+export const myClaims = () => rpc<ClaimRequest[]>("my_claims");
+
+export const answerClaim = (id: string, yes: boolean) =>
+  rpc<string | null>("answer_claim", { claim_id: id, yes });
+
+export const mergeGuests = (leagueId: string, fromId: string, toId: string) =>
+  rpc<string>("merge_guests", { lid: leagueId, from_id: fromId, to_id: toId });
+
+export const adminMerge = (fromId: string, toId: string) =>
+  rpc<string>("admin_merge", { from_id: fromId, to_id: toId });
+
+export const undoMerge = (id: string) => rpc<null>("undo_merge", { mid: id });
+
+export interface Merge {
+  id: string;
+  from: string;
+  to: string;
+  sessions: number;
+  at: number;
+  by: string | null;
+  joined: boolean;
+}
+
+/** Merge yang masih berlaku di satu club, atau ke satu pemain. */
+async function merges(col: "league_id" | "to_player", id: string): Promise<Merge[]> {
+  const { data, error } = await db()
+    .from("player_merges")
+    .select(
+      "id,event_ids,merged_at,merged_by,joined," +
+        "from:players!player_merges_from_player_fkey(display_name)," +
+        "to:players!player_merges_to_player_fkey(display_name)"
+    )
+    .eq(col, id)
+    .is("undone_at", null)
+    .order("merged_at", { ascending: false });
+  if (error) throw error;
+  const rows = (data ?? []) as any[];
+  const who = [...new Set(rows.map((r) => r.merged_by).filter(Boolean))];
+  const names = who.length
+    ? await db().from("profiles").select("id,name").in("id", who)
+    : { data: [], error: null };
+  if (names.error) throw names.error;
+  const nameOf = new Map((names.data ?? []).map((p) => [p.id, p.name as string | null]));
+  return rows.map((r) => ({
+    id: r.id,
+    from: r.from?.display_name ?? "Deleted player",
+    to: r.to?.display_name ?? "Deleted player",
+    sessions: r.event_ids.length,
+    at: new Date(r.merged_at).getTime(),
+    by: nameOf.get(r.merged_by) ?? null,
+    joined: r.joined,
+  }));
+}
+
+export const clubMerges = (leagueId: string) => merges("league_id", leagueId);
+export const mergesInto = (playerId: string) => merges("to_player", playerId);
+
+/** Tamu yang saya tambahkan, dan ke mana ia digabung. */
+export async function guestStatus(
+  playerId: string
+): Promise<{ mine: boolean; now: { id: string; name: string } | null }> {
+  const uid = await currentUserId();
+  const { data, error } = await db()
+    .from("players")
+    .select("owner_id,user_id,merged_into")
+    .eq("id", playerId)
+    .maybeSingle();
+  if (error) throw error;
+  const now = data?.merged_into ? (await playersByIds([data.merged_into]))[0] : undefined;
+  return {
+    mine: !!data && !data.user_id && data.owner_id === uid,
+    now: now ? { id: now.id, name: now.name } : null,
+  };
+}
+
+export async function countMatches(playerId: string): Promise<number> {
+  const { count, error } = await db()
+    .from("match_results")
+    .select("event_id", { count: "exact", head: true })
+    .or(["a1", "a2", "b1", "b2"].map((c) => `${c}.eq.${playerId}`).join(","));
+  if (error) throw error;
+  return count ?? 0;
 }

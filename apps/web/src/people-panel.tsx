@@ -2,6 +2,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   approveMember,
+  clubMerges,
   createPlayer,
   findMyGuest,
   inviteUser,
@@ -20,6 +21,7 @@ import {
   type Player,
 } from "./db";
 import { confirmDialog } from "./dialog";
+import { LinkGuest, MergedList } from "./merge-panel";
 import {
   filterPeople,
   freeName,
@@ -155,6 +157,10 @@ export function PeoplePanel({
 }) {
   const peopleQ = useAsync(() => leaguePeople(league), [league]);
   const accountsQ = useAsync(() => listLeagueMembers(league.id), [league]);
+  const mergesQ = useAsync(
+    () => (isAdmin ? clubMerges(league.id) : Promise.resolve([])),
+    [league, isAdmin]
+  );
   const people = peopleQ.data ?? [];
   const loadError = peopleQ.error ?? accountsQ.error;
   const pending = (accountsQ.data ?? []).filter((a) => a.status === "pending");
@@ -388,6 +394,22 @@ export function PeoplePanel({
             {problem && <p className="text-sm text-error">{problem}</p>}
           </div>
         )}
+
+        {mergesQ.error ? (
+          <p role="alert" className="text-sm text-error">
+            Couldn't load merged guests: {mergesQ.error}{" "}
+            <button onClick={mergesQ.reload} className="min-h-11 font-semibold underline">
+              Try again
+            </button>
+          </p>
+        ) : (
+          !!mergesQ.data?.length && (
+            <section>
+              <h4 className="mb-1 text-sm font-semibold">Merged ({mergesQ.data.length})</h4>
+              <MergedList merges={mergesQ.data} onUndone={onChanged} />
+            </section>
+          )
+        )}
       </div>
 
       {open && (
@@ -395,6 +417,7 @@ export function PeoplePanel({
           key={open.playerId}
           league={league}
           person={open}
+          people={people}
           division={divisionName(open.divisionId)}
           busy={busy}
           act={act}
@@ -629,6 +652,7 @@ export function RenameGuest({
 function PersonMenu({
   league,
   person: p,
+  people,
   division,
   busy,
   act,
@@ -636,6 +660,7 @@ function PersonMenu({
 }: {
   league: League;
   person: Person;
+  people: Person[];
   division: string | undefined;
   busy: boolean;
   act: (
@@ -712,6 +737,16 @@ function PersonMenu({
           </p>
         )}
       </section>
+      {!p.userId && (
+        <LinkGuest
+          league={league}
+          guest={p}
+          people={people}
+          busy={busy}
+          run={run}
+          onMerged={onClose}
+        />
+      )}
       <div className="space-y-2">
         {p.role && p.role !== "owner" && (
           <button disabled={busy} onClick={() => void toggleAdmin()} className={`${outline} w-full`}>

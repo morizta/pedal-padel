@@ -1,6 +1,7 @@
 /** Home: "kapan saya main lagi?". Tiap bagian memuat dan gagal sendiri-sendiri. */
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { openSignIn, useAuth } from "./auth";
+import { ClaimRequests } from "./claim-screen";
 import { CourtPreview, courtSlots, SessionCard } from "./court";
 import {
   latestEvents,
@@ -62,6 +63,8 @@ export function HomeScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
     [uid]
   );
   const recentQ = useAsync(() => latestEvents(8), []);
+  // Naik setelah klaim diterima: ranking dan club memuat ulang.
+  const [merged, setMerged] = useState(0);
   const now = Date.now();
   const [events = [], myId = null] = mineQ.data ?? [];
   const { next, state, later } = homeSessions(mySessions(events, uid, myId), now);
@@ -111,14 +114,24 @@ export function HomeScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
         </div>
       )}
 
+      {uid && (
+        <ClaimRequests
+          uid={uid}
+          onMerged={() => {
+            mineQ.reload();
+            setMerged((n) => n + 1);
+          }}
+        />
+      )}
+
       {later.length > 0 && (
         <Section title="Also coming up" onAll={later.length > 3 ? () => onNavigate({ t: "myEvents" }) : undefined}>
           <div className="space-y-2.5">{later.slice(0, 3).map(card)}</div>
         </Section>
       )}
 
-      {uid && <YourRanking uid={uid} onNavigate={onNavigate} />}
-      {uid && <YourClubs uid={uid} onNavigate={onNavigate} />}
+      {uid && <YourRanking key={`r${merged}`} uid={uid} onNavigate={onNavigate} />}
+      {uid && <YourClubs key={`c${merged}`} uid={uid} onNavigate={onNavigate} />}
 
       {(recentQ.loading || recentQ.error || recent.length > 0) && (
         <Section title="Recent sessions" onAll={() => onNavigate({ t: "leagues" })}>
