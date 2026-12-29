@@ -7,24 +7,21 @@
  */
 import { playerMatch, type PlayerMatch, type Ranked, type ResultRow } from "./ranking";
 import {
-  computeStandings,
   type MatchResult,
   type Pair,
   type Round,
-  type Standing,
 } from "@pedal/engine";
 import type { Format, ScoringConfig, Scores } from "./session";
 import { DEFAULT_RULES, type InitialSettings, type MatchRules } from "./match-rules";
 import { planTimes, type PlanDraft } from "./plan";
 import { mergePeople, type Person } from "./people";
-import { resolveNames } from "./standings-by-id";
 import { scorePatch, type ScoreDraft } from "./scores";
 import {
   duplicateName,
   duplicateNameMessage,
   rosterDiff,
 } from "./players";
-import { groupByDivision } from "./standings";
+import type { ClubRank } from "./club-ranking";
 import { supabase } from "./supabase";
 
 function db() {
@@ -398,7 +395,10 @@ export interface League {
   createdAt: number;
   memberIds: string[];
   visibility: "private" | "public";
-  joinCode: string | null;
+  /** Tempat biasa main; mengisi tempat di Plan a session. */
+  place: string | null;
+  /** Permintaan bergabung yang belum dijawab = "pending". */
+  myStatus: "member" | "pending" | null;
   /** Peran user saat ini di liga ini (null bila bukan anggota). */
   myRole: "owner" | "admin" | "member" | null;
   /** Kosong = liga biasa tanpa promosi/degradasi. */
@@ -410,7 +410,7 @@ export interface League {
 }
 
 const LEAGUE_COLS =
-  "id,name,description,notes,photo_url,created_at,visibility,join_code,current_stage,match_rules,league_members(player_id,division_id),league_divisions!league_divisions_league_id_fkey(id,name,level,swap_down)";
+  "id,name,description,notes,photo_url,created_at,visibility,place,current_stage,match_rules,league_members(player_id,division_id),league_divisions!league_divisions_league_id_fkey(id,name,level,swap_down)";
 
 function mapLeague(r: any, myRole: League["myRole"] = null): League {
   return {
@@ -422,7 +422,8 @@ function mapLeague(r: any, myRole: League["myRole"] = null): League {
     createdAt: Date.parse(r.created_at),
     memberIds: (r.league_members ?? []).map((m: any) => m.player_id),
     visibility: r.visibility ?? "private",
-    joinCode: r.join_code ?? null,
+    place: r.place ?? null,
+    myStatus: myRole && "member",
     myRole,
     divisions: (r.league_divisions ?? [])
       .map((d: any) => ({
@@ -438,14 +439,6 @@ function mapLeague(r: any, myRole: League["myRole"] = null): League {
     currentStage: r.current_stage ?? 1,
     matchRules: { ...DEFAULT_RULES, ...r.match_rules },
   };
-}
-
-/** Kode join liga private — 6 huruf/angka tanpa karakter ambigu. */
-function genJoinCode(): string {
-  const ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let s = "";
-  for (let i = 0; i < 6; i++) s += ABC[Math.floor(Math.random() * ABC.length)];
-  return s;
 }
 
 /** Liga yang user ikuti (sebagai anggota) — termasuk yang dibuat sendiri. */
@@ -473,18 +466,18 @@ export async function getLeague(id: string): Promise<League | undefined> {
     .maybeSingle();
   if (error) throw error;
   if (!data) return undefined;
-  let role: League["myRole"] = null;
-  if (uid) {
-    const { data: mem, error: memError } = await db()
-      .from("league_users")
-      .select("role,status")
-      .eq("league_id", id)
-      .eq("user_id", uid)
-      .maybeSingle();
-    if (memError) throw memError; // jangan sampai admin tampak seperti orang luar
-    if (mem?.status === "member") role = mem.role;
-  }
-  return mapLeague(data, role);
+  if (!uid) return mapLeague(data);
+  const { data: mem, error: memError } = await db()
+    .from("league_users")
+    .select("role,status")
+    .eq("league_id", id)
+    .eq("user_id", uid)
+    .maybeSingle();
+  if (memError) throw memError; // jangan sampai admin tampak seperti orang luar
+  return {
+    ...mapLeague(data, mem?.status === "member" ? mem.role : null),
+    myStatus: mem?.status ?? null,
+  };
 }
 
 export interface NewLeague {
@@ -498,7 +491,6 @@ export interface NewLeague {
 export async function createLeague(input: NewLeague): Promise<League> {
   const owner = await currentUserId();
   if (!owner) throw new Error("You must be signed in to create a club.");
-  const visibility = input.visibility ?? "private";
   const { data, error } = await db()
     .from("leagues")
     .insert({
@@ -507,8 +499,7 @@ export async function createLeague(input: NewLeague): Promise<League> {
       description: input.description?.trim() || null,
       notes: input.notes?.trim() || null,
       photo_url: input.photoUrl || null,
-      visibility,
-      join_code: visibility === "private" ? genJoinCode() : null,
+      visibility: input.visibility ?? "private", // kode undangannya dibuat database
     })
     .select(LEAGUE_COLS)
     .single();
@@ -522,6 +513,7 @@ export interface LeaguePatch {
   notes?: string | null;
   photoUrl?: string | null;
   visibility?: "private" | "public";
+  place?: string | null;
   matchRules?: MatchRules;
 }
 
@@ -538,20 +530,8 @@ export async function updateLeague(
   if (patch.notes !== undefined) row.notes = patch.notes?.trim() || null;
   if (patch.photoUrl !== undefined) row.photo_url = patch.photoUrl || null;
   if (patch.matchRules !== undefined) row.match_rules = patch.matchRules;
-  if (patch.visibility !== undefined) {
-    row.visibility = patch.visibility;
-    if (patch.visibility === "public") {
-      row.join_code = null; // publik tak pakai kode
-    } else {
-      // private: pertahankan kode lama, buat baru bila belum ada.
-      const { data } = await db()
-        .from("leagues")
-        .select("join_code")
-        .eq("id", id)
-        .maybeSingle();
-      if (!data?.join_code) row.join_code = genJoinCode();
-    }
-  }
+  if (patch.visibility !== undefined) row.visibility = patch.visibility;
+  if (patch.place !== undefined) row.place = patch.place?.trim() || null;
   const { error } = await db().from("leagues").update(row).eq("id", id);
   if (error) throw error;
 }
@@ -872,6 +852,32 @@ export async function joinWithCode(code: string): Promise<string> {
   });
   if (error) throw error;
   return data as string;
+}
+
+/** Undangan di /join/KODE; null = kodenya tidak berlaku. */
+export async function clubInvite(
+  code: string
+): Promise<{ id: string; name: string; photoUrl: string | null; members: number; joined: boolean } | null> {
+  const { data, error } = await db().rpc("club_invite", { code });
+  if (error) throw error;
+  const r = data?.[0];
+  return r ? { id: r.id, name: r.name, photoUrl: r.photo_url, members: r.members, joined: r.joined } : null;
+}
+
+/** Kode undangan; RLS hanya memberikannya ke admin club. */
+export async function clubCode(leagueId: string): Promise<string | null> {
+  const { data, error } = await db()
+    .from("club_codes")
+    .select("code")
+    .eq("league_id", leagueId)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.code ?? null;
+}
+
+export async function resetClubCode(leagueId: string): Promise<void> {
+  const { error } = await db().rpc("reset_club_code", { lid: leagueId });
+  if (error) throw error;
 }
 
 /** Undang user (oleh admin/owner) → langsung member. */
@@ -1409,41 +1415,31 @@ export async function myPlayerId(): Promise<string | null> {
   return data?.id ?? null;
 }
 
-export interface LeagueStandings {
-  standings: Standing[];
-  eventCount: number;
-  /** Per divisi saat ini (playerId = ID, poin mentah); null bila tanpa divisi. */
-  groups: { name: string; standings: Standing[] }[] | null;
-  /** ID → nama terbaru. */
-  names: Record<string, string>;
+/** ID → nama terbaru; pemain yang sudah dihapus memakai nama terakhirnya di sesi. */
+export async function clubNames(league: League, events: DbEvent[]): Promise<Record<string, string>> {
+  const names = buildNameById(events);
+  const current = await playersByIds([...new Set([...Object.keys(names), ...league.memberIds])]);
+  for (const p of current) names[p.id] = p.name;
+  return names;
 }
 
-export async function leagueStandings(
-  leagueId: string
-): Promise<LeagueStandings> {
-  const [events, league] = await Promise.all([
-    listEvents(leagueId),
-    getLeague(leagueId),
-  ]);
-  const names = buildNameById(events); // pemain yang sudah dihapus: nama terakhir
-  const current = await playersByIds([
-    ...new Set([...Object.keys(names), ...(league?.memberIds ?? [])]),
-  ]);
-  for (const p of current) names[p.id] = p.name;
-  const known = [
-    ...current,
-    ...events.flatMap((e) =>
-      e.playerIds.flatMap((id, i) => (id ? [{ id, name: e.players[i] ?? id }] : []))
-    ),
-  ];
-  const results = resolveNames(events.flatMap(eventResultsById), known);
-  const divided = !!league?.divisions.length;
-  return {
-    standings: divided ? [] : computeStandings(results),
-    eventCount: events.length,
-    groups: divided ? groupByDivision(results, league!.divisions) : null,
-    names,
-  };
+/** `since`: ISO, mis. awal bulan; kosong = sepanjang waktu. */
+export async function clubRanking(leagueId: string, since?: string): Promise<ClubRank[]> {
+  const { data, error } = await db().rpc("club_ranking", { lid: leagueId, since: since ?? null });
+  if (error) throw error;
+  return (data ?? []).map((r: any) => ({
+    divisionId: r.division_id,
+    rank: r.rank,
+    prevRank: r.prev_rank,
+    id: r.player_id,
+    name: r.name,
+    points: r.points,
+    diff: r.diff,
+    played: r.played,
+    wins: r.wins,
+    losses: r.losses,
+    ties: r.ties,
+  }));
 }
 
 // shortcut: Supabase mengirim paling banyak 1.000 baris per permintaan, jadi ranking

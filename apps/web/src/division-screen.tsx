@@ -1,6 +1,6 @@
 /** Halaman satu divisi: klasemen Matchday, poin divisi, sesi, dan riwayat. */
 import { useAuth } from "./auth";
-import { getLeague, leagueMoves, leagueStandings, listEvents } from "./db";
+import { clubNames, getLeague, leagueMoves, listEvents } from "./db";
 import { countPlayers, TierBadge } from "./divisions";
 import { LoadError } from "./league-screen";
 import {
@@ -31,14 +31,17 @@ export function DivisionScreen({
   const { user } = useAuth();
   const leagueQ = useAsync(() => getLeague(leagueId), [leagueId]);
   const eventsQ = useAsync(() => listEvents(leagueId), [leagueId]);
-  const namesQ = useAsync(() => leagueStandings(leagueId), [leagueId]);
+  const league = leagueQ.data;
+  const events = eventsQ.data;
+  const namesQ = useAsync(
+    () => (league && events ? clubNames(league, events) : Promise.resolve(undefined)),
+    [league, events]
+  );
   const movesQ = useAsync(() => leagueMoves(leagueId), [leagueId]);
   const openPlayer = (id: string) => onNavigate({ t: "player", id });
   const reload = () => {
     for (const q of [leagueQ, eventsQ, namesQ, movesQ]) q.reload();
   };
-  const league = leagueQ.data;
-  const events = eventsQ.data;
   const index = league?.divisions.findIndex((d) => d.id === divisionId) ?? -1;
   const division = league?.divisions[index];
   const error = leagueQ.error ?? eventsQ.error ?? namesQ.error ?? movesQ.error;
@@ -83,7 +86,7 @@ export function DivisionScreen({
     );
 
   const isAdmin = league.myRole === "owner" || league.myRole === "admin";
-  const { names } = namesQ.data;
+  const names = namesQ.data;
   const table = divisionTable(league, events, divisionId);
   const running = table?.stage === league.currentStage;
   const points = divisionPoints(events, divisionId);

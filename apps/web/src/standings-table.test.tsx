@@ -29,3 +29,11 @@ it("nama jadi tombol ke halaman pemain hanya bila ID-nya dikenal", () => {
   expect(html).toMatch(/<button[^>]*>Andi<\/button>/);
   expect(html.match(/<button/g)).toHaveLength(1);
 });
+
+it("nomor dan pergerakan dari database: seri bernomor sama, arahnya terbaca", () => {
+  const place = { a: { rank: 1, move: 2 }, c: { rank: 1, move: -3 } } as Record<string, { rank: number; move: number }>;
+  const t = text(<StandingsTable standings={rows} placeOf={(id) => place[id]!} />);
+  expect(t.match(/\s1\s/g)).toHaveLength(2);
+  expect(t).toMatch(/up 2/);
+  expect(t).toMatch(/down 3/);
+});

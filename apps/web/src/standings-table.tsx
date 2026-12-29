@@ -16,6 +16,8 @@ export function StandingsTable({
   note,
   compensated = false,
   onOpen,
+  placeOf,
+  me,
 }: {
   standings: Standing[];
   names?: Record<string, string>;
@@ -30,6 +32,10 @@ export function StandingsTable({
   compensated?: boolean;
   /** Buka halaman pemain. Hanya untuk baris yang ID-nya ada di `names`. */
   onOpen?: (playerId: string) => void;
+  /** Nomor dari database (seri bernomor sama) dan pergerakannya; kosong = urutan baris. */
+  placeOf?: (playerId: string) => { rank: number; move: number };
+  /** Baris milikku ditandai. */
+  me?: string | null;
 }) {
   // Pemain belum cukup: garisnya akan bertumpuk dan menyesatkan.
   const lines = up + down > 0 && up + down <= standings.length;
@@ -52,7 +58,9 @@ export function StandingsTable({
         </tr>
       </thead>
       <tbody>
-        {standings.map((s, i) => (
+        {standings.map((s, i) => {
+          const { rank, move } = placeOf?.(s.playerId) ?? { rank: i + 1, move: 0 };
+          return (
           <Fragment key={s.playerId}>
           {lines && down > 0 && i === standings.length - down && (
             <Line icon="arrow_downward" className="text-loss-red">
@@ -60,21 +68,34 @@ export function StandingsTable({
               {undecidedDown && ", admin decides"}
             </Line>
           )}
-          <tr className="border-b border-outline-variant/15 last:border-0">
+          <tr
+            className={`border-b border-outline-variant/15 last:border-0 ${me === s.playerId ? "bg-primary-container/25" : ""}`}
+          >
             <td className="py-2 pr-2">
               <span
                 className={`grid h-6 w-6 place-items-center rounded-full font-data-mono text-xs font-bold ${
-                  i === 0
+                  rank === 1
                     ? "bg-elo-gold/20 text-elo-bronze"
-                    : i === 1
+                    : rank === 2
                       ? "bg-elo-silver/20 text-on-surface-variant"
-                      : i === 2
+                      : rank === 3
                         ? "bg-elo-bronze/15 text-elo-bronze"
                         : "text-on-surface-variant"
                 }`}
               >
-                {i + 1}
+                {rank}
               </span>
+              {move !== 0 && (
+                <span
+                  className={`flex w-6 items-center justify-center text-xs font-bold ${move > 0 ? "text-win-green" : "text-loss-red"}`}
+                >
+                  <span aria-hidden="true" className="material-symbols-outlined -mx-1 text-[16px]">
+                    {move > 0 ? "arrow_drop_up" : "arrow_drop_down"}
+                  </span>
+                  <span className="sr-only">{move > 0 ? "up " : "down "}</span>
+                  {Math.abs(move)}
+                </span>
+              )}
             </td>
             <td className="break-words py-2 font-semibold">
               {onOpen && names[s.playerId] ? (
@@ -115,7 +136,8 @@ export function StandingsTable({
             </Line>
           )}
           </Fragment>
-        ))}
+          );
+        })}
       </tbody>
     </table>
   );

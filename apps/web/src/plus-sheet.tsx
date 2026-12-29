@@ -2,26 +2,29 @@
 import { useEffect, useRef } from "react";
 import type { View } from "./routes";
 
-const OPTIONS: { icon: string; title: string; note: string; view: View }[] = [
+const OPTIONS: { icon: string; title: string; note: string; t: "create" | "plan" }[] = [
   {
     icon: "sports_tennis",
     title: "Play now",
     note: "Everyone is here",
-    view: { t: "create", leagueId: null },
+    t: "create",
   },
   {
     icon: "event",
     title: "Plan a session",
     note: "Pick a day and share a link",
-    view: { t: "plan", leagueId: null },
+    t: "plan",
   },
 ];
 
 /** `<dialog>` bawaan: fokus terkurung di dalamnya dan Escape menutup. */
 export function PlusSheet({
+  leagueId = null,
   onPick,
   onClose,
 }: {
+  /** Dibuka dari halaman club: sesinya milik club itu. */
+  leagueId?: string | null;
   onPick: (v: View) => void;
   onClose: () => void;
 }) {
@@ -51,7 +54,7 @@ export function PlusSheet({
         {OPTIONS.map((o) => (
           <button
             key={o.title}
-            onClick={() => onPick(o.view)}
+            onClick={() => onPick({ t: o.t, leagueId })}
             className="flex min-h-18 w-full items-center gap-4 rounded-2xl bg-surface-container-low p-4 text-left transition hover:bg-surface-container active:scale-[.99]"
           >
             <span

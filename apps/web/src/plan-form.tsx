@@ -1,5 +1,5 @@
 /** Isian sesi terencana: membuat rencana baru dan mengubahnya. */
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { openSignIn, useAuth } from "./auth";
 import { editPlan, getLeague, planSession, type DbEvent } from "./db";
 import { LoadError } from "./league-screen";
@@ -149,6 +149,11 @@ export function PlanFormScreen({
     notes: "",
   });
   const [playing, setPlaying] = useState(true);
+  // Tempat biasa club hanya mengisi yang masih kosong.
+  const home = leagueQ.data?.place;
+  useEffect(() => {
+    if (home) setDraft((d) => (d.place ? d : { ...d, place: home }));
+  }, [home]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 

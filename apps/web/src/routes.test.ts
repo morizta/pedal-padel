@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { addLeaveGuard, leagueTab, mayLeave, pathToView, viewToPath, withTransition, type View } from "./routes";
+import { addLeaveGuard, leagueTab, leagueTabs, mayLeave, pathToView, viewToPath, withTransition, type View } from "./routes";
 
 const open = (url: string) => {
   const u = new URL(url, "http://x");
@@ -30,6 +30,9 @@ it.each<View>([
   { t: "plan", leagueId: "L" },
   { t: "player", id: "a b/c" },
   { t: "claim", code: "a1b2" },
+  { t: "join", code: "AB12CD34" },
+  { t: "leaderboard" },
+  { t: "leaderboard", club: "L" },
 ])("bolak-balik $t", (v) => expect(open(viewToPath(v))).toEqual(v));
 
 it("tautan lama dan alamat ngawur", () => {
@@ -43,6 +46,9 @@ it("tautan lama dan alamat ngawur", () => {
 
 it.each([
   ["/liga/L?tab=people", "/club/L?tab=people"],
+  ["/liga/L?tab=matchday", "/club/L?tab=divisions"],
+  ["/club/L?tab=standings", "/club/L?tab=ranking"],
+  ["/join", "/clubs"],
   ["/liga/L/divisi/D", "/club/L/division/D"],
   ["/liga/L/pengaturan", "/club/L/settings"],
   ["/liga/baru", "/club/new"],
@@ -59,11 +65,12 @@ it.each([
   ["/profil", "/profile"],
 ])("link lama %s", (old, now) => expect(viewToPath(open(old))).toBe(now));
 
-it("tab yang tidak ada di jenis liga itu jatuh ke tab pertama", () => {
+it("tab club: Sessions pertama; tab yang tidak ada jatuh ke sana", () => {
+  expect(leagueTabs(true)).toEqual(["sessions", "ranking", "divisions", "people"]);
+  expect(leagueTabs(false)).toEqual(["sessions", "ranking", "people"]);
   expect(leagueTab("divisions", true)).toBe("divisions");
-  expect(leagueTab("divisions", false)).toBe("standings");
-  expect(leagueTab("standings", true)).toBe("matchday");
-  expect(leagueTab(undefined, false)).toBe("standings");
+  expect(leagueTab("divisions", false)).toBe("sessions");
+  expect(leagueTab(undefined, true)).toBe("sessions");
 });
 
 it("mayLeave: semua penjaga ditunggu; satu menolak = tetap; ketukan ganda diabaikan", async () => {

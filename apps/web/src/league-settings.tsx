@@ -89,13 +89,14 @@ export function LeagueSettingsScreen({
 }
 
 type Details = Required<
-  Pick<LeaguePatch, "name" | "description" | "notes" | "photoUrl" | "visibility">
+  Pick<LeaguePatch, "name" | "description" | "notes" | "photoUrl" | "visibility" | "place">
 >;
 const detailsOf = (l: League): Details => ({
   name: l.name,
   description: l.description ?? "",
   notes: l.notes ?? "",
   photoUrl: l.photoUrl,
+  place: l.place ?? "",
   visibility: l.visibility,
 });
 
@@ -206,6 +207,16 @@ function LeagueDetails({ league, onSaved }: { league: League; onSaved: () => voi
           className="hidden"
         />
       </Field>
+      <Field label="Home court (optional)">
+        <input
+          value={form.place ?? ""}
+          onChange={(e) => set({ place: e.target.value })}
+          aria-label="Home court"
+          placeholder="Where you usually play"
+          maxLength={120}
+          className="input w-full"
+        />
+      </Field>
       <Field label="Description (optional)">
         <textarea
           value={form.description ?? ""}
@@ -231,7 +242,7 @@ function LeagueDetails({ league, onSaved }: { league: League; onSaved: () => voi
         />
         <p className="mt-1 text-sm text-on-surface-variant">
           {form.visibility === "private"
-            ? "People join with the code or an invitation."
+            ? "People join with your invite link."
             : "Shows up in Explore. People can ask to join and you approve them."}
         </p>
       </Field>
@@ -264,7 +275,7 @@ function LeaveOrDelete({ league, onGone }: { league: League; onGone: () => void 
         ? `Delete "${league.name}"? Its sessions stay as standalone sessions.`
         : `Leave "${league.name}"? ${
             league.visibility === "private"
-              ? "You need the join code or an invitation to come back."
+              ? "You need an invite link to come back."
               : "An admin has to approve you if you want to come back."
           }`,
       { title: label, confirmText: owner ? "Delete" : "Leave", tone: "danger" }

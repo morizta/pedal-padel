@@ -3,18 +3,16 @@ import { flushSync } from "react-dom";
 import type { SessionKind } from "./league-view";
 
 const KINDS: SessionKind[] = ["matchday", "division", "mixed"];
-const DIVISION_TABS = ["matchday", "divisions", "sessions", "people"] as const;
-const REGULAR_TABS = ["standings", "sessions", "people"] as const;
-export type LeagueTab =
-  | (typeof DIVISION_TABS)[number]
-  | (typeof REGULAR_TABS)[number];
-const TABS: LeagueTab[] = [...DIVISION_TABS, "standings"];
+const TABS = ["sessions", "ranking", "divisions", "people"] as const;
+export type LeagueTab = (typeof TABS)[number];
+/** Nama tab di link yang sudah dibagikan. */
+const OLD_TABS: Record<string, LeagueTab> = { matchday: "divisions", standings: "ranking" };
 
 export function leagueTabs(hasDivisions: boolean): readonly LeagueTab[] {
-  return hasDivisions ? DIVISION_TABS : REGULAR_TABS;
+  return TABS.filter((t) => hasDivisions || t !== "divisions");
 }
 
-/** Tab yang tidak ada di jenis liga ini jatuh ke tab pertama. */
+/** Tab yang tidak ada di jenis club ini jatuh ke tab pertama. */
 export function leagueTab(
   tab: LeagueTab | undefined,
   hasDivisions: boolean
@@ -43,9 +41,11 @@ export type View =
   | { t: "plan"; leagueId: string | null }
   /** invite: buka lembar undangan (rencana baru saja disimpan); tidak ikut di alamat. */
   | { t: "session"; id: string; invite?: boolean }
-  | { t: "leaderboard" }
+  /** club: ranking club itu; kosong = global. */
+  | { t: "leaderboard"; club?: string }
   | { t: "player"; id: string }
   | { t: "claim"; code: string }
+  | { t: "join"; code: string }
   | { t: "profile" };
 
 export type NavTab = "home" | "explore" | "create" | "clubs" | "profile";
@@ -63,6 +63,7 @@ export function activeTab(v: View): NavTab {
     case "leagueSettings":
     case "createLeague":
     case "myLeagues":
+    case "join":
       return "clubs";
     case "leaderboard":
     case "player":
@@ -113,11 +114,13 @@ export function viewToPath(v: View): string {
     case "session":
       return `/session/${v.id}`;
     case "leaderboard":
-      return "/ranking";
+      return "/ranking" + (v.club ? `?club=${v.club}` : "");
     case "player":
       return `/player/${encodeURIComponent(v.id)}`;
     case "claim":
       return `/claim/${encodeURIComponent(v.code)}`;
+    case "join":
+      return `/join/${encodeURIComponent(v.code)}`;
     case "profile":
       return "/profile";
   }
@@ -148,7 +151,8 @@ export function pathToView(pathname: string, search: string): View {
         return { t: "division", id: b, divisionId: d };
       if (c === "settings" || c === "pengaturan")
         return { t: "leagueSettings", id: b };
-      const tab = TABS.find((t) => t === q.get("tab"));
+      const asked = q.get("tab") ?? "";
+      const tab = OLD_TABS[asked] ?? TABS.find((t) => t === asked);
       return { t: "league", id: b, ...(tab && { tab }) };
     }
     case "session":
@@ -177,13 +181,17 @@ export function pathToView(pathname: string, search: string): View {
       return { t: "myMatches" };
     case "admin":
       return { t: "admin" };
-    case "ranking":
-      return { t: "leaderboard" };
+    case "ranking": {
+      const club = q.get("club");
+      return { t: "leaderboard", ...(club && { club }) };
+    }
     case "player":
     case "pemain":
       return b ? { t: "player", id: decodeURIComponent(b) } : { t: "leaderboard" };
     case "claim":
       return b ? { t: "claim", code: decodeURIComponent(b) } : { t: "home" };
+    case "join":
+      return b ? { t: "join", code: decodeURIComponent(b) } : { t: "myLeagues" };
     case "profile":
     case "profil":
       return { t: "profile" };

@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import sql from "../../../supabase/schema.sql?raw";
+import source from "./db.ts?raw";
 
 // Catat tabel dan kolom tiap filter, lalu cocokkan dengan schema.sql: TypeScript
 // tidak tahu kolom database, jadi salah tabel baru ketahuan di layar.
@@ -35,3 +36,5 @@ it("filter daftar publik memakai kolom yang ada di tabelnya", async () => {
   expect(used.length).toBeGreaterThan(5);
   expect(used.filter(([t, c]) => !new RegExp(`\\b${c}\\b`).test(defs(t)))).toEqual([]);
 });
+
+it("kode undangan tidak lagi lewat kolom publik leagues.join_code", () => expect(source).not.toMatch(/join_code\b/));

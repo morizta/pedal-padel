@@ -82,6 +82,7 @@ import { HomeScreen } from "./home-screen";
 import { ClubsScreen } from "./clubs-screen";
 import { ExploreScreen } from "./explore-screen";
 import { ClaimScreen } from "./claim-screen";
+import { JoinScreen } from "./join-screen";
 import { PlanFormScreen } from "./plan-form";
 import { PlusSheet } from "./plus-sheet";
 import { spotsLabel } from "./plan";
@@ -237,6 +238,14 @@ export function App() {
       )}
       {view.t === "claim" && (
         <ClaimScreen key={view.code} code={view.code} onNavigate={go} />
+      )}
+      {view.t === "join" && (
+        <JoinScreen
+          key={view.code}
+          code={view.code}
+          onOpenClub={(id) => go({ t: "league", id }, { replace: true })}
+          onNavigate={go}
+        />
       )}
       {view.t === "profile" && (
         <ProfileScreen
@@ -2073,7 +2082,7 @@ function CreateLeagueScreen({
           />
           <p className="mt-1 text-xs text-on-surface-variant">
             {visibility === "private"
-              ? "Join via code / invitation."
+              ? "People join with your invite link."
               : "Shows up in Explore; people can request to join (approval needed)."}
           </p>
         </Field>
