@@ -46,6 +46,7 @@ export type View =
   | { t: "player"; id: string }
   | { t: "claim"; code: string }
   | { t: "join"; code: string }
+  | { t: "notifications" }
   | { t: "profile" };
 
 export type NavTab = "home" | "explore" | "create" | "clubs" | "profile";
@@ -121,6 +122,8 @@ export function viewToPath(v: View): string {
       return `/claim/${encodeURIComponent(v.code)}`;
     case "join":
       return `/join/${encodeURIComponent(v.code)}`;
+    case "notifications":
+      return "/notifications";
     case "profile":
       return "/profile";
   }
@@ -192,6 +195,8 @@ export function pathToView(pathname: string, search: string): View {
       return b ? { t: "claim", code: decodeURIComponent(b) } : { t: "home" };
     case "join":
       return b ? { t: "join", code: decodeURIComponent(b) } : { t: "myLeagues" };
+    case "notifications":
+      return { t: "notifications" };
     case "profile":
     case "profil":
       return { t: "profile" };

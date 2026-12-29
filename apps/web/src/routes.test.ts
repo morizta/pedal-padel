@@ -32,6 +32,7 @@ it.each<View>([
   { t: "claim", code: "a1b2" },
   { t: "join", code: "AB12CD34" },
   { t: "leaderboard" },
+  { t: "notifications" },
   { t: "leaderboard", club: "L" },
 ])("bolak-balik $t", (v) => expect(open(viewToPath(v))).toEqual(v));
 

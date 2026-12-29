@@ -81,6 +81,7 @@ import {
 } from "./db";
 import { useAsync } from "./useAsync";
 import { HomeScreen } from "./home-screen";
+import { Bell, NotificationsScreen } from "./notifications-screen";
 import { ClubsScreen } from "./clubs-screen";
 import { ExploreScreen } from "./explore-screen";
 import { ClaimScreen } from "./claim-screen";
@@ -246,6 +247,7 @@ export function App() {
           onNavigate={go}
         />
       )}
+      {view.t === "notifications" && <NotificationsScreen onNavigate={go} />}
       {view.t === "claim" && (
         <ClaimScreen key={view.code} code={view.code} onNavigate={go} />
       )}
@@ -320,7 +322,12 @@ function AppShell({
             ))}
           </nav>
 
-          <AuthBar user={user} onProfile={() => onNavigate({ t: "profile" })} />
+          <div className="flex items-center gap-1">
+            {user && (
+              <Bell uid={user.id} view={view} onOpen={() => onNavigate({ t: "notifications" })} />
+            )}
+            <AuthBar user={user} onProfile={() => onNavigate({ t: "profile" })} />
+          </div>
         </div>
       </header>
 

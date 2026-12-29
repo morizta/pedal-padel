@@ -1754,3 +1754,48 @@ export async function upcomingPlans(limit: number): Promise<DbEvent[]> {
   if (error) throw error;
   return (data ?? []).map(mapEvent);
 }
+
+/* ---------- Notifikasi (ditulis trigger; klien hanya membaca) ---------- */
+
+export interface Notice {
+  id: string;
+  kind: string;
+  eventId: string | null;
+  leagueId: string | null;
+  data: Record<string, unknown>;
+  at: number;
+  read: boolean;
+}
+
+/** 50 terbaru milik akun ini. */
+export async function myNotices(): Promise<Notice[]> {
+  const { data, error } = await db()
+    .from("notifications")
+    .select("id,kind,event_id,league_id,data,created_at,read_at")
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    eventId: r.event_id,
+    leagueId: r.league_id,
+    data: r.data ?? {},
+    at: Date.parse(r.created_at),
+    read: r.read_at !== null,
+  }));
+}
+
+export async function countUnread(): Promise<number> {
+  const { count, error } = await db()
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .is("read_at", null);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+export async function readNotices(ids: string[]): Promise<void> {
+  const { error } = await db().rpc("read_notifications", { ids });
+  if (error) throw error;
+}
