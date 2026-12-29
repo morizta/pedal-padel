@@ -1049,3 +1049,77 @@ begin
 end; $$;
 revoke execute on function public.replace_player(uuid, int, uuid, uuid) from public;
 grant execute on function public.replace_player(uuid, int, uuid, uuid) to authenticated;
+
+-- ────────────────────────────────────────────────────────────────────
+-- 12. Hasil match dengan ID pemain. Salinan dari events (sumbernya tetap sesi),
+--     jadi boleh diisi ulang kapan saja: jalankan berkas ini lagi.
+--     Kolom pemain null = tidak dikenal atau sudah dihapus.
+-- ────────────────────────────────────────────────────────────────────
+create table if not exists public.match_results (
+  event_id  uuid not null references public.events on delete cascade,
+  round     int not null,
+  court     int not null,
+  a1        uuid references public.players on delete set null,
+  a2        uuid references public.players on delete set null,
+  b1        uuid references public.players on delete set null,
+  b2        uuid references public.players on delete set null,
+  score_a   numeric not null,
+  score_b   numeric not null,
+  primary key (event_id, round, court)
+);
+create index if not exists match_results_a1_idx on public.match_results (a1);
+create index if not exists match_results_a2_idx on public.match_results (a2);
+create index if not exists match_results_b1_idx on public.match_results (b1);
+create index if not exists match_results_b2_idx on public.match_results (b2);
+
+alter table public.match_results enable row level security;
+drop policy if exists match_results_read on public.match_results;
+create policy match_results_read on public.match_results for select using (true);
+revoke insert, update, delete, truncate on public.match_results from anon, authenticated;
+
+create or replace function public.sync_match_results(ev public.events)
+returns void language sql security definer set search_path = public as $$
+  delete from match_results where event_id = ev.id;
+  with ids as ( -- nama kembar: yang pertama menang, seperti di aplikasi
+    select distinct on (n.name) n.name, p.id
+    from unnest(ev.player_names) with ordinality n(name, i)
+    join players p on p.id = ev.player_ids[n.i]
+    order by n.name, n.i)
+  insert into match_results (event_id, round, court, a1, a2, b1, b2, score_a, score_b)
+  select ev.id, (r ->> 'index')::int, (m ->> 'court')::int,
+         (select id from ids where name = m -> 'teamA' ->> 0),
+         (select id from ids where name = m -> 'teamA' ->> 1),
+         (select id from ids where name = m -> 'teamB' ->> 0),
+         (select id from ids where name = m -> 'teamB' ->> 1),
+         (s ->> 'a')::numeric, (s ->> 'b')::numeric
+  from jsonb_array_elements(ev.rounds) r
+  cross join jsonb_array_elements(r -> 'matches') m
+  cross join lateral (select ev.scores -> ((r ->> 'index') || '-' || (m ->> 'court')) as s) x
+  where (s ->> 'a')::numeric + (s ->> 'b')::numeric > 0
+  on conflict do nothing;
+$$;
+revoke execute on function public.sync_match_results(public.events) from public, anon, authenticated;
+
+create or replace function public.events_to_results()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform sync_match_results(new);
+  return null;
+end; $$;
+drop trigger if exists events_to_results on public.events;
+create trigger events_to_results
+  after insert or update of rounds, scores, player_ids, player_names on public.events
+  for each row execute procedure public.events_to_results();
+
+-- Sesi yang sudah ada. Yang datanya rusak dilewati, tidak menggagalkan berkas ini.
+do $$
+declare ev events;
+begin
+  for ev in select * from events loop
+    begin
+      perform sync_match_results(ev);
+    exception when others then
+      raise warning 'Sesi "%" (%) dilewati: %', ev.name, ev.id, sqlerrm;
+    end;
+  end loop;
+end $$;
