@@ -705,7 +705,7 @@ export async function placeablePlayers(
       name: p.name,
       divisionId: divisionOf.get(p.id) ?? null,
     }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
 /** Tempatkan pemain di divisi (sekaligus masuk roster bila belum). */

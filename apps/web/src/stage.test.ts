@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { DivisionPlan } from "@pedal/engine";
 import type { DbEvent, League } from "./db";
-import { divisionResults, movesFrom, reviewProblem, stageKey, stageReady } from "./stage";
+import { divisionResults, initialPicks, movesFrom, reviewProblem, stageKey, stageReady } from "./stage";
 
 const league = {
   currentStage: 2,
@@ -76,6 +76,12 @@ describe("reviewProblem & movesFrom", () => {
   };
   const picks = plan.boundaries.map((b) => ({ down: b.down, up: b.up }));
 
+  it("pemain yang seri tidak dipilihkan sistem", () => {
+    expect(initialPicks(plan)).toEqual([
+      { down: ["a"], up: [] },
+      { down: [], up: ["e"] },
+    ]);
+  });
   it("usulan lengkap bisa dikonfirmasi", () => {
     expect(reviewProblem(plan, picks)).toBeNull();
     expect(movesFrom(plan, picks)).toEqual([

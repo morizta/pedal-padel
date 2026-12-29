@@ -19,6 +19,7 @@ import { alertDialog, confirmDialog } from "./dialog";
 import { duplicateName, duplicateNameMessage } from "./players";
 import {
   divisionResults,
+  initialPicks,
   movesFrom,
   reviewProblem,
   stageEvent,
@@ -225,8 +226,8 @@ function ManageDivisions({
 
   async function add() {
     if (!newName.trim()) return;
+    setNewName(""); // sebelum await, agar ketikan berikutnya tidak terhapus
     await act(() => createDivision(league, newName, DEFAULT_SWAP));
-    setNewName("");
   }
 
   async function remove(d: Division) {
@@ -396,9 +397,8 @@ function ReviewStage({
     () => planDivisionMoves(divisionResults(league, events)),
     [league, events]
   );
-  const suggested = () => plan.boundaries.map((b) => ({ down: b.down, up: b.up }));
   const [edited, setEdited] = useState<Picks | null>(null);
-  const picks = edited ?? suggested();
+  const picks = edited ?? initialPicks(plan);
   const [busy, setBusy] = useState(false);
   const namesQ = useAsync(() => playersByIds(league.memberIds), [league]);
   const nameOf = (id: string) =>
