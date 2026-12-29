@@ -95,7 +95,7 @@ export function DivisionsPanel({
                     <p className="text-xs text-on-surface-variant">
                       {count(d.memberIds.length)} ·{" "}
                       {!e
-                        ? "No event yet"
+                        ? "Not started"
                         : e.status === "finished"
                           ? "Finished"
                           : "Not finished"}
@@ -109,9 +109,10 @@ export function DivisionsPanel({
                     isAdmin && (
                       <button
                         onClick={() => onCreateEvent(d.id)}
+                        aria-label={`Start Round ${league.currentStage} for ${d.name}`}
                         className={`${outlineBtn} shrink-0`}
                       >
-                        Create event
+                        Start Round {league.currentStage}
                       </button>
                     )
                   )}
@@ -138,9 +139,9 @@ export function DivisionsPanel({
           </button>
           {divisions.length >= 2 && !ready && (
             <p className="text-xs text-on-surface-variant">
-              Each division plays one event per round, in any order. Round{" "}
-              {league.currentStage + 1} opens after you confirm. Waiting for:{" "}
-              {waiting.join(", ")}.
+              Divisions can play Round {league.currentStage} on different days.
+              Round {league.currentStage + 1} opens after you confirm promotion.
+              Still to finish: {waiting.join(", ")}.
             </p>
           )}
         </div>
@@ -314,8 +315,8 @@ function ManageDivisions({
     >
       {locked && (
         <p className="rounded-xl bg-surface-container-low px-3 py-2 text-xs text-on-surface-variant">
-          Round {league.currentStage} already has an event, so divisions and
-          players can't be changed until the round is confirmed.
+          Round {league.currentStage} has started, so division order and players
+          can't change until you confirm promotion.
         </p>
       )}
 

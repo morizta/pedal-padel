@@ -582,7 +582,7 @@ begin
     -- events_update mengizinkan pemilik event; slot divisi khusus admin liga.
     if not (public.is_league_admin(new.league_id, auth.uid())
             or public.is_superadmin(auth.uid())) then
-      raise exception 'Only league admins can run a division event.';
+      raise exception 'Only league admins can start a division session.';
     end if;
     -- "for share" menunggu confirm_stage yang sedang berjalan.
     perform 1 from leagues l
@@ -615,7 +615,7 @@ begin
        select 1 from leagues l join events e on e.league_id = l.id
        where l.id = lid and e.division_id is not null and e.stage = l.current_stage)
   then
-    raise exception 'This round already has an event, so division players cannot change until it is confirmed.';
+    raise exception 'This round has started, so division players cannot change until promotion is confirmed.';
   end if;
   if tg_op = 'DELETE' then return old; end if;
   return new;
@@ -648,7 +648,7 @@ begin
       select 1 from events e
       where e.division_id = d.id and e.stage = cur and e.status = 'finished')
   ) then
-    raise exception 'Every division must have a finished event first.';
+    raise exception 'Every division must finish its session first.';
   end if;
 
   if (select count(*) <> count(distinct player_id)

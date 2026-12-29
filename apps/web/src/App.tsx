@@ -3786,7 +3786,7 @@ function LeagueScreen({
                 className="flex items-center justify-center gap-1.5 rounded-xl bg-primary-fixed px-4 py-2.5 font-semibold text-on-primary-fixed transition hover:bg-primary-fixed-dim active:scale-95"
               >
                 <span className="material-symbols-outlined text-[20px]">add</span>
-                Add Session
+                {league.divisions.length ? "Add extra session" : "Add Session"}
               </button>
             )}
             {isAdmin && (
@@ -5813,7 +5813,9 @@ function CreateScreen({
         ? "Need at least 4 players"
         : !manualComplete
           ? "Pair all players into teams first"
-          : "Start Session";
+          : division
+            ? `Start Round ${inLeague!.currentStage}`
+            : "Start Session";
 
   async function addGuest(rawName: string) {
     const n = rawName.trim();
@@ -5891,7 +5893,23 @@ function CreateScreen({
         </span>
       </div>
       <div className="grid gap-5 lg:grid-cols-[1fr_22rem]">
-        <Card title={inLeague ? "Add Session" : "Create Tournament"}>
+        <Card
+          title={
+            division
+              ? `Start Round ${inLeague!.currentStage} · ${division.name}`
+              : inLeague?.divisions.length
+                ? "Add extra session"
+                : inLeague
+                  ? "Add Session"
+                  : "Create Tournament"
+          }
+        >
+        {!division && !!inLeague?.divisions.length && (
+          <p className="mb-4 rounded-xl bg-surface-container-low px-3 py-2 text-sm text-on-surface-variant">
+            This session doesn't affect promotion. Its points still count in the
+            league standings.
+          </p>
+        )}
         <Field label="Tournament photo (optional)">
           <div className="flex items-center gap-3">
             <button

@@ -59,12 +59,12 @@ begin
 
   perform add_event(31, 21, 1, array[101, 102, 103]);
   perform add_event(32, 22, 1, array[104, 105, 106]);
-  perform rejects(format(call, ok), 'finished'); -- divisi L belum punya event
+  perform rejects(format(call, ok), 'must finish'); -- divisi L belum punya event
   perform add_event(33, 23, 1, array[107, 108]); -- 109 absen
   perform rejects('select add_event(39, 21, 1, array[101])', 'duplicate key');
 
   update events set status = 'live' where id = u(33);
-  perform rejects(format(call, ok), 'finished');
+  perform rejects(format(call, ok), 'must finish');
   update events set status = 'finished' where id = u(33);
 
   perform rejects(format(call, mv(103,22, 104,21, 106,23, 110,22)), 'invalid move'); -- liga lain
@@ -141,9 +141,9 @@ select add_event(52, 22, 2, array[103, 105, 107]);
 select add_event(53, 23, 2, array[106, 108, 109]);
 -- Penempatan dibekukan selama putaran sudah punya event
 do $$ begin
-  perform rejects('delete from league_members where league_id = u(10) and player_id = u(101)', 'already has an event');
-  perform rejects('update league_members set division_id = null where league_id = u(10) and player_id = u(101)', 'already has an event');
-  perform rejects('insert into league_members (league_id, player_id, division_id) values (u(10), u(110), u(21))', 'already has an event');
+  perform rejects('delete from league_members where league_id = u(10) and player_id = u(101)', 'has started');
+  perform rejects('update league_members set division_id = null where league_id = u(10) and player_id = u(101)', 'has started');
+  perform rejects('insert into league_members (league_id, player_id, division_id) values (u(10), u(110), u(21))', 'has started');
   insert into league_members (league_id, player_id) values (u(10), u(110)); -- roster biasa tetap boleh
   delete from league_members where league_id = u(10) and player_id = u(110);
   -- Merge tamu (superadmin) memindahkan divisi, lalu menghapus tamu
