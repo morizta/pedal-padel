@@ -1446,15 +1446,4 @@ function TeamLeaderboard({
   );
 }
 
-// Rating ELO disembunyikan sementara — fungsi & data tetap ada di engine,
-// tinggal panggil <RatingsPanel /> lagi untuk memunculkannya.
-// function RatingsPanel({ session }: { session: Session }) {
-//   const ratings = computeRatings(session.players, session.results);
-//   return (
-//     <Card title="📈 Rating ELO">
-//       ...
-//     </Card>
-//   );
-// }
-
 /* ---------- Primitif UI ---------- */

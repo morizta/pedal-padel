@@ -59,7 +59,7 @@ Di layar hanya dipakai **Club, Session, Ranking, Rating**. Di kode dan database 
 1. Admin pilih pemain & jumlah lapangan → `generateAmericano(players)` menghasilkan jadwal ronde.
 2. Skor tiap match diinput → dikumpulkan jadi `MatchResult[]`.
 3. `computeStandings(results)` → leaderboard event (poin → selisih game → menang).
-4. Per match, `rateMatch(result, players)` → delta ELO 4 pemain → disimpan ke `RatingHistory` untuk leaderboard global.
+4. Database menyalin tiap match berskor ke `match_results`, dan `global_ranking()` menghitung rating darinya.
 
 Detail algoritma di [engine.md](engine.md). Model data lengkap di [../DESIGN.md §4 & §13](../DESIGN.md).
 
