@@ -39,6 +39,7 @@ import {
   Modal,
 } from "./ui";
 import { NewSessionScreen } from "./new-session";
+import { PrivacyLink, PrivacyScreen } from "./privacy-screen";
 import { PushCard, PushSetup } from "./push-card";
 import { forget, resync } from "./push";
 import { supabase } from "./supabase";
@@ -286,6 +287,7 @@ export function App() {
           onNavigate={go}
         />
       )}
+      {view.t === "privacy" && <PrivacyScreen />}
       {view.t === "notifications" && <NotificationsScreen onNavigate={go} />}
       {view.t === "claim" && (
         <ClaimScreen key={view.code} code={view.code} onNavigate={go} />
@@ -1062,6 +1064,7 @@ function ProfileScreen({
   // undefined = belum disentuh, jadi menyimpan nama tidak menghapus gender.
   const [gender, setGender] = useState<Gender | null>();
   const [saving, setSaving] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const avatarFileRef = useRef<HTMLInputElement>(null);
 
@@ -1453,17 +1456,26 @@ function ProfileScreen({
       )}
 
       <button
-        onClick={() => {
-          signOut();
-          onBack();
+        disabled={leaving}
+        onClick={async () => {
+          setLeaving(true);
+          try {
+            await signOut();
+            onBack();
+          } finally {
+            setLeaving(false);
+          }
         }}
-        className="flex w-full items-center justify-center gap-2 rounded-xl border border-outline-variant bg-surface-container-lowest py-3 font-semibold text-on-surface hover:bg-surface-container-high"
+        className="flex w-full items-center justify-center gap-2 rounded-xl border border-outline-variant bg-surface-container-lowest py-3 font-semibold text-on-surface hover:bg-surface-container-high disabled:opacity-60"
       >
         <span className="material-symbols-outlined text-[20px] text-error">
           logout
         </span>
-        Logout
+        {leaving ? "Logging out…" : "Logout"}
       </button>
+      <p className="text-center text-sm">
+        <PrivacyLink className="inline-flex min-h-11 items-center" />
+      </p>
     </div>
   );
 }

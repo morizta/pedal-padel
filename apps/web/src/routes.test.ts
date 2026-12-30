@@ -34,6 +34,7 @@ it.each<View>([
   { t: "join", code: "AB12CD34" },
   { t: "leaderboard" },
   { t: "notifications" },
+  { t: "privacy" },
   { t: "leaderboard", club: "L" },
 ])("bolak-balik $t", (v) => expect(open(viewToPath(v))).toEqual(v));
 

@@ -36,7 +36,7 @@ Pilih waktu saat tidak ada yang sedang main.
    docker tag $(docker inspect pedalpadel --format '{{.Image}}') pedalpadel-lama
    ```
 
-3. **Siapkan image baru** (belum dijalankan di server). Isi alamat dan kunci publik **produksi**, bukan dari `.env` repo:
+3. **Isi email kontak** di `CONTACT` pada [`privacy-screen.tsx`](../apps/web/src/privacy-screen.tsx), dan baca ulang isi `/privacy`. Lalu **siapkan image baru** (belum dijalankan di server). Isi alamat dan kunci publik **produksi**, bukan dari `.env` repo:
 
    ```bash
    docker buildx build --builder pedalbuilder --platform linux/amd64,linux/arm64 \

@@ -46,6 +46,7 @@ export type View =
   | { t: "claim"; code: string }
   | { t: "join"; code: string }
   | { t: "notifications" }
+  | { t: "privacy" }
   /** Papan skor layar penuh, tanpa header dan menu. */
   | { t: "board"; id: string }
   | { t: "profile" };
@@ -127,6 +128,8 @@ export function viewToPath(v: View): string {
       return `/join/${encodeURIComponent(v.code)}`;
     case "notifications":
       return "/notifications";
+    case "privacy":
+      return "/privacy";
     case "profile":
       return "/profile";
   }
@@ -200,6 +203,8 @@ export function pathToView(pathname: string, search: string): View {
       return b ? { t: "join", code: decodeURIComponent(b) } : { t: "myLeagues" };
     case "notifications":
       return { t: "notifications" };
+    case "privacy":
+      return { t: "privacy" };
     case "profile":
     case "profil":
       return { t: "profile" };

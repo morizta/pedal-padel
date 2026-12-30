@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { openSignIn, useAuth } from "./auth";
 import { ClaimRequests } from "./claim-screen";
 import { CourtPreview, courtSlots, SessionCard } from "./court";
+import { PrivacyLink } from "./privacy-screen";
 import { clubPlace, monthStart } from "./club-ranking";
 import {
   clubRanking,
@@ -107,9 +108,14 @@ export function HomeScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
                 )}
           </h1>
           {!uid ? (
-            <button onClick={openSignIn} className={`${primaryBtn} w-full`}>
-              Sign in
-            </button>
+            <>
+              <button onClick={openSignIn} className={`${primaryBtn} w-full`}>
+                Sign in
+              </button>
+              <p className="mt-1 text-center text-sm">
+                <PrivacyLink className="inline-flex min-h-11 items-center" />
+              </p>
+            </>
           ) : mineQ.error ? (
             <LoadError error={mineQ.error} onRetry={mineQ.reload} />
           ) : next ? (

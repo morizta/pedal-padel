@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase, supabaseEnabled } from "./supabase";
 import { isUsernameTaken } from "./db";
+import { PrivacyLink } from "./privacy-screen";
 import { turnOff } from "./push";
 
 export interface AuthState {
@@ -447,6 +448,9 @@ function AuthModal({ onClose }: { onClose: () => void }) {
               >
                 {mode === "login" ? "Sign up free" : "Sign in"}
               </button>
+            </p>
+            <p className="text-center text-xs">
+              <PrivacyLink newTab className="inline-flex min-h-11 items-center" />
             </p>
           </div>
         </div>
