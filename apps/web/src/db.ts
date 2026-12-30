@@ -1124,7 +1124,8 @@ export async function listEvents(
   leagueId?: string | null
 ): Promise<DbEvent[]> {
   const owner = await currentUserId();
-  if (!owner) return [];
+  // Sesi club terbuka untuk siapa pun, juga yang belum masuk.
+  if (!owner && typeof leagueId !== "string") return [];
   let q = db()
     .from("events")
     .select(EVENT_COLS)

@@ -51,3 +51,10 @@ it("club yang terakhir ada sesinya tampil paling atas", async () => {
   ];
   expect(recentFirst(rows).map((r) => r.leagues.id)).toEqual(["ramai", "baru-kosong", "lama"]);
 });
+
+it("orang yang belum masuk tetap melihat sesi club", async () => {
+  const { listEvents } = await import("./db");
+  used.length = 0;
+  await listEvents("club-1");
+  expect(used).toContainEqual(["events", "league_id"]);
+});
