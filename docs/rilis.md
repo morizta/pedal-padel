@@ -59,7 +59,8 @@ Pilih waktu saat tidak ada yang sedang main.
 
 6. **Minta semua admin memuat ulang tab lama.** Aplikasi lama menghapus daftar anggota club sebelum menulisnya ulang. Skema baru menolak anggota yang bukan tamunya sendiri dan belum bergabung, jadi simpanan dari tab lama bisa mengosongkan daftar itu.
 7. Realtime dan notifikasi HP: ulangi A.2 dan A.3 di produksi.
-8. Admin tiap club Private menekan **Reset link** sekali: kode lamanya pernah bisa dibaca umum.
+8. Login Google: ikuti catatan produksi di [uji-coba.md](uji-coba.md). Selama belum menyala, tombolnya tampil tetapi gagal.
+9. Admin tiap club Private menekan **Reset link** sekali: kode lamanya pernah bisa dibaca umum.
 
 ## C. Periksa
 
