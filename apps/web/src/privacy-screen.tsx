@@ -1,8 +1,7 @@
 /** /privacy: kebijakan privasi. Isinya janji ke pengguna: ubah bersama perilaku aplikasinya. */
 import type { ReactNode } from "react";
 
-/** Alamat yang boleh dilihat umum. Wajib diisi sebelum rilis (docs/rilis.md). */
-const CONTACT = "";
+const CONTACT = "support@sicopa.cloud";
 
 export function PrivacyLink({ newTab, className = "" }: { newTab?: boolean; className?: string }) {
   return (
@@ -98,16 +97,12 @@ export function PrivacyScreen() {
       </Part>
 
       <Part title="Contact">
-        {CONTACT ? (
-          <p>
-            Questions or requests:{" "}
-            <a href={`mailto:${CONTACT}`} className="font-semibold text-primary underline-offset-2 hover:underline">
-              {CONTACT}
-            </a>
-          </p>
-        ) : (
-          <p className="font-semibold text-error">The contact email still has to be added.</p>
-        )}
+        <p>
+          Questions or requests:{" "}
+          <a href={`mailto:${CONTACT}`} className="font-semibold text-primary underline-offset-2 hover:underline">
+            {CONTACT}
+          </a>
+        </p>
         <p>If this policy changes, the new version and its date appear on this page.</p>
       </Part>
     </article>
