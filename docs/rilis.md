@@ -36,7 +36,7 @@ Pilih waktu saat tidak ada yang sedang main.
    docker tag $(docker inspect pedalpadel --format '{{.Image}}') pedalpadel-lama
    ```
 
-3. **Pastikan `support@sicopa.cloud` menerima email** (kirim satu dari akun lain): alamat itu tampil di `/privacy`. Lalu **siapkan image baru** (belum dijalankan di server). Isi alamat dan kunci publik **produksi**, bukan dari `.env` repo:
+3. **Siapkan image baru** (belum dijalankan di server). Isi alamat dan kunci publik **produksi**, bukan dari `.env` repo:
 
    ```bash
    docker buildx build --builder pedalbuilder --platform linux/amd64,linux/arm64 \
@@ -88,3 +88,10 @@ insert into public.league_members (league_id, player_id)
 ```
 
 Kalau semuanya sudah berjalan baik beberapa minggu: `drop schema cadangan cascade;`
+
+## Sebelum dibuka untuk umum
+
+Per 30 Desember 2026 SICOPA masih dipakai internal, jadi ini belum menahan rilis:
+
+- Pasang email kontak yang benar-benar dibaca di [`/privacy`](../apps/web/src/privacy-screen.tsx) (bagian Contact). `sicopa.cloud` belum punya email.
+- Isi Branding di Google Cloud dengan `https://sicopa.cloud/privacy`, lalu **Publish app**.

@@ -28,7 +28,7 @@ Siapkan dua akun: **A** pembuat sesi (boleh di laptop), **B** di HP yang notifik
 ## Boleh menyusul
 
 - [x] **Login Google** di uji coba (30 Desember 2026): masuk ke akun lama dengan email yang sama.
-- [ ] **Login Google di produksi:** menunggu akses Supabase produksi. Pakai Client ID dan Secret yang sama, isi **Site URL** `https://sicopa.cloud` serta **Redirect URLs** `https://sicopa.cloud` dan `https://www.sicopa.cloud` ([deployment.md](deployment.md) bagian 1b). Alamat yang tidak terdaftar membuat orang terlempar ke Site URL. **Publish app** di Google menunggu halaman kebijakan privasi.
+- [ ] **Login Google di produksi:** menunggu akses Supabase produksi. Pakai Client ID dan Secret yang sama, isi **Site URL** `https://sicopa.cloud` serta **Redirect URLs** `https://sicopa.cloud` dan `https://www.sicopa.cloud` ([deployment.md](deployment.md) bagian 1b). Alamat yang tidak terdaftar membuat orang terlempar ke Site URL. **Publish app** di Google baru perlu sebelum dibuka untuk umum.
 - [ ] **Lama main**: jalankan `schema.sql` lagi (kolom baru `target_rounds`; tanpa itu semua sesi gagal dimuat), lalu mulai sesi dengan **Time** dan cocokkan jumlah rondenya.
 - [ ] **Link sesi di WhatsApp:** judul, jam, dan tempatnya muncul. Gambarnya baru benar setelah rilis.
 - [ ] **Pengingat 2 jam:** buat sesi yang mulai 2 jam 5 menit lagi; pengingatnya masuk sekitar 5 menit kemudian. Cek tugasnya di SQL Editor:

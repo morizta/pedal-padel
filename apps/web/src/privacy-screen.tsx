@@ -1,8 +1,6 @@
 /** /privacy: kebijakan privasi. Isinya janji ke pengguna: ubah bersama perilaku aplikasinya. */
 import type { ReactNode } from "react";
 
-const CONTACT = "support@sicopa.cloud";
-
 export function PrivacyLink({ newTab, className = "" }: { newTab?: boolean; className?: string }) {
   return (
     <a
@@ -87,7 +85,7 @@ export function PrivacyScreen() {
       <Part title="Change or delete your data">
         <p>You can change your name, username, photo and gender in Profile, and turn off phone notifications there.</p>
         <p>
-          To delete your account, or a guest name that is yours, write to us. Before we delete an account, know that:
+          To delete your account, or a guest name that is yours, ask us. Before we delete an account, know that:
         </p>
         <ul className={list}>
           <li>Clubs, sessions and guests you created are deleted too, for everyone in them.</li>
@@ -97,12 +95,8 @@ export function PrivacyScreen() {
       </Part>
 
       <Part title="Contact">
-        <p>
-          Questions or requests:{" "}
-          <a href={`mailto:${CONTACT}`} className="font-semibold text-primary underline-offset-2 hover:underline">
-            {CONTACT}
-          </a>
-        </p>
+        {/* shortcut: SICOPA masih dipakai internal; ganti dengan email sebelum dibuka untuk umum. */}
+        <p>Questions or requests: ask the person who invited you to SICOPA.</p>
         <p>If this policy changes, the new version and its date appear on this page.</p>
       </Part>
     </article>
