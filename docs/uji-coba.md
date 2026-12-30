@@ -11,13 +11,15 @@ Database uji coba: `acjqfppyonojajvwxzbv`. Rilisnya: [rilis.md](rilis.md).
 
 ## Wajib sebelum rilis
 
+Tes notifikasi HP (jam berubah, club yang memasukkan orang, jenis HP satunya) ditunda 30 Desember 2026. Rilis boleh lebih dulu, asal **Turn on phone notifications** di `/admin` produksi belum ditekan.
+
 Siapkan dua akun: **A** pembuat sesi (boleh di laptop), **B** di HP yang notifikasinya menyala.
 
 - [ ] **Kabar saat jam berubah.** A: **+** → **Plan a session** untuk besok, **Anyone**, **Save and invite**. B: buka sesinya dari tempat notifikasinya dinyalakan (iPhone: ikon Home Screen, lalu Explore), **Join**, tutup aplikasinya. A: **Edit**, ganti jam, **Save**.
   Benar kalau HP B mendapat "… moved to …" dan mengetuknya membuka sesi itu.
-- [ ] **Skor live.** A: **+** → **Play now**, minimal 4 pemain, **Start session**. B: buka alamat sesi yang sama. A: isi satu skor.
+- [x] **Skor live.** (dilaporkan sudah dites, 30 Desember 2026) A: **+** → **Play now**, minimal 4 pemain, **Start session**. B: buka alamat sesi yang sama. A: isi satu skor.
   Benar kalau skornya muncul di B dalam 1–2 detik. Kalau baru sekitar 10 detik: nyalakan **Allow public access to channels** di Realtime → Settings.
-- [ ] **Share dan Save.** A: **Mark finished**. B: buka sesi itu di HP, **Share**, tunggu gambarnya, coba **Save** lalu **Share** ke WhatsApp.
+- [x] **Share dan Save.** (dilaporkan sudah dites, 30 Desember 2026) A: **Mark finished**. B: buka sesi itu di HP, **Share**, tunggu gambarnya, coba **Save** lalu **Share** ke WhatsApp.
   Benar kalau gambarnya utuh: nama, angka, dan logo terlihat. Paling penting di iPhone.
 - [ ] **Club yang memasukkan orang.** Jalankan `schema.sql` lagi dulu (kolom baru `opted_in`; tanpa itu halaman club gagal dimuat). A: masukkan akun B langsung ke club, lalu buat sesi terencana di club itu. B: kabarnya ada di lonceng, tetapi HP tidak berbunyi. B: buka club, **Allow**. A: buat sesi lain.
   Benar kalau HP B baru berbunyi untuk sesi yang kedua.
