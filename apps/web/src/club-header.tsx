@@ -3,7 +3,7 @@ import { useState } from "react";
 import { openSignIn, useAuth } from "./auth";
 import { keepReturn } from "./claims";
 import { clubAction } from "./club-action";
-import { requestJoin, type League } from "./db";
+import { acceptClub, requestJoin, type League } from "./db";
 import { countPlayers } from "./divisions";
 import { ClubMark } from "./home-screen";
 import { InviteSheet } from "./invite-sheet";
@@ -39,6 +39,18 @@ export function ClubHeader({
       onChanged();
     } catch (e) {
       setProblem("Couldn't send the request: " + errMsg(e));
+    }
+    setBusy(false);
+  }
+
+  async function allow() {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await acceptClub(league.id);
+      onChanged();
+    } catch (e) {
+      setProblem("Couldn't allow notifications: " + errMsg(e));
     }
     setBusy(false);
   }
@@ -98,6 +110,20 @@ export function ClubHeader({
       )}
       {action === "private" && (
         <p className="mt-4 text-sm text-white/75">Want to join? Ask an admin for an invite link.</p>
+      )}
+      {league.addedByAdmin && (
+        <div className="mt-4 flex items-center gap-3 border-t border-white/15 pt-4">
+          <p className="min-w-0 flex-1 text-sm text-white/75">
+            An admin added you to this club. Let it send notifications to your phone?
+          </p>
+          <button
+            disabled={busy}
+            onClick={() => void allow()}
+            className="min-h-11 shrink-0 rounded-xl border border-white/30 px-5 text-sm font-semibold transition hover:bg-white/10 active:scale-[.98] disabled:opacity-60"
+          >
+            Allow
+          </button>
+        </div>
       )}
       {problem && (
         <p role="alert" className="mt-2 text-sm text-white">

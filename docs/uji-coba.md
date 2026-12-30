@@ -19,6 +19,8 @@ Siapkan dua akun: **A** pembuat sesi (boleh di laptop), **B** di HP yang notifik
   Benar kalau skornya muncul di B dalam 1–2 detik. Kalau baru sekitar 10 detik: nyalakan **Allow public access to channels** di Realtime → Settings.
 - [ ] **Share dan Save.** A: **Mark finished**. B: buka sesi itu di HP, **Share**, tunggu gambarnya, coba **Save** lalu **Share** ke WhatsApp.
   Benar kalau gambarnya utuh: nama, angka, dan logo terlihat. Paling penting di iPhone.
+- [ ] **Club yang memasukkan orang.** Jalankan `schema.sql` lagi dulu (kolom baru `opted_in`; tanpa itu halaman club gagal dimuat). A: masukkan akun B langsung ke club, lalu buat sesi terencana di club itu. B: kabarnya ada di lonceng, tetapi HP tidak berbunyi. B: buka club, **Allow**. A: buat sesi lain.
+  Benar kalau HP B baru berbunyi untuk sesi yang kedua.
 - [ ] **Notifikasi di jenis HP satunya.** Android dan iPhone memakai cara berbeda, jadi keduanya perlu dicoba.
 
 ## Boleh menyusul

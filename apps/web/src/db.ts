@@ -401,6 +401,8 @@ export interface League {
   place: string | null;
   /** Permintaan bergabung yang belum dijawab = "pending". */
   myStatus: "member" | "pending" | null;
+  /** Dimasukkan admin dan belum mengizinkan notifikasi HP; hanya diisi getLeague. */
+  addedByAdmin?: boolean;
   /** Peran user saat ini di liga ini (null bila bukan anggota). */
   myRole: "owner" | "admin" | "member" | null;
   /** Kosong = liga biasa tanpa promosi/degradasi. */
@@ -478,7 +480,7 @@ export async function getLeague(id: string): Promise<League | undefined> {
   if (!uid) return mapLeague(data);
   const { data: mem, error: memError } = await db()
     .from("league_users")
-    .select("role,status")
+    .select("role,status,opted_in")
     .eq("league_id", id)
     .eq("user_id", uid)
     .maybeSingle();
@@ -486,6 +488,7 @@ export async function getLeague(id: string): Promise<League | undefined> {
   return {
     ...mapLeague(data, mem?.status === "member" ? mem.role : null),
     myStatus: mem?.status ?? null,
+    addedByAdmin: mem?.status === "member" && !mem.opted_in,
   };
 }
 
@@ -855,6 +858,12 @@ export async function requestJoin(leagueId: string): Promise<void> {
 }
 
 /** Gabung liga private via kode → langsung member. Mengembalikan id liga. */
+/** Mengizinkan club yang dimasukkan admin untuk mengirim notifikasi ke HP. */
+export async function acceptClub(leagueId: string): Promise<void> {
+  const { error } = await db().rpc("accept_club", { lid: leagueId });
+  if (error) throw error;
+}
+
 export async function joinWithCode(code: string): Promise<string> {
   const { data, error } = await db().rpc("join_with_code", {
     code: code.trim().toUpperCase(),

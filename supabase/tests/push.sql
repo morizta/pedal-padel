@@ -5,6 +5,10 @@ grant execute on function push_take(), push_done(jsonb), push_keys(text, text) t
 delete from notifications;
 delete from league_users where league_id = u(205) and user_id = u(6);
 
+do $$ begin
+  perform login(7); perform accept_club(u(205)); perform login(8); perform accept_club(u(205));
+end $$;
+
 -- Belum dipasang dan tanpa skema net: tidak ada antrean yang mengganggu.
 set role authenticated;
 do $$ begin
@@ -159,6 +163,49 @@ do $$ begin
   delete from push_devices; delete from notifications;
 end $$;
 
+insert into auth.users (id, email) values (u(290), 'asing@x.test');
+-- Dimasukkan orang lain: kabarnya di lonceng saja, sampai ia sendiri yang mengizinkan.
+do $$ begin
+  perform login(6); perform save_push('https://push.example.com/6', 'p', 'a', '{}');
+  perform login(1); perform invite_user(u(205), u(6));
+  perform rencana(825, 4, 'anyone', '{}');
+  perform add_to_session(u(825), pid(6));
+  perform edit_plan(u(825), '{"place":"IKLAN"}');
+  perform create_claim(u(205), u(270), u(6));
+  assert kabar(6) like '%changed%' and kabar(6) like '%claim%' and kabar(6) like '%new_session%', kabar(6);
+  assert antrean(6) = '', 'dimasukkan orang: ' || antrean(6);
+  -- Admin tidak bisa mengizinkan untuknya
+  update league_users set status = 'pending' where league_id = u(205) and user_id = u(6);
+  update league_users set status = 'member', opted_in = true where league_id = u(205) and user_id = u(6);
+  assert antrean(6) = '', 'dibolak-balik admin: ' || antrean(6);
+  perform login(8); perform accept_club(u(205));
+  assert not (select opted_in from league_users where league_id = u(205) and user_id = u(6)), 'izin orang lain';
+  perform login(6); perform accept_club(u(205));
+  perform login(1); perform edit_plan(u(825), '{"place":"B"}');
+  assert antrean(6) = 'changed', 'diizinkan: ' || antrean(6);
+  -- Keluar lalu dimasukkan lagi: izinnya tidak terbawa
+  delete from league_users where league_id = u(205) and user_id = u(6);
+  perform invite_user(u(205), u(6));
+  delete from push_jobs; perform edit_plan(u(825), '{"place":"C"}');
+  assert antrean(6) = '', 'izin lama: ' || antrean(6);
+  -- Baris anggota milik sendiri tidak bisa dipindahkan ke orang lain beserta izinnya
+  delete from league_users where league_id = u(205) and user_id = u(6);
+  perform login(6); perform request_join(u(205));
+  perform login(1); update league_users set status = 'member' where league_id = u(205) and user_id = u(6);
+  assert (select opted_in from league_users where league_id = u(205) and user_id = u(6)), 'meminta sendiri';
+  update league_users set user_id = u(290) where league_id = u(205) and user_id = u(6);
+  assert not (select opted_in from league_users where league_id = u(205) and user_id = u(290)), 'dipindahkan';
+  delete from league_users where league_id = u(205) and user_id = u(290);
+  -- Bukan anggota, tetapi menekan Join sendiri di sesinya
+  perform remove_from_session(u(825), pid(6));
+  perform login(6); perform join_session(u(825));
+  delete from push_jobs; perform login(1); perform edit_plan(u(825), '{"place":"D"}');
+  assert antrean(6) = 'changed', 'Join sendiri: ' || antrean(6);
+  perform cancel_plan(u(825));
+  update guest_claims set closed_at = now() where for_user = u(6) and closed_at is null;
+  delete from push_devices; delete from notifications;
+end $$;
+
 -- Pengingat
 do $$
 declare t timestamptz;
@@ -200,7 +247,6 @@ do $$ begin perform push_tick(); assert not exists (select 1 from net.log); end 
 
 -- "Sesi selesai": satu club dengan pembuatnya, atau Join sendiri
 do $$ begin
-  insert into auth.users (id, email) values (u(290), 'asing@x.test');
   perform login(290);
   insert into events (id, owner_id, name, format, courts, scoring, capacity, access, player_ids, player_names)
     values (u(822), u(290), 'WIN A PRIZE', 'americano', 1, '{}', 4, 'anyone', array[pid(290), pid(7), pid(8), pid(1)], '{A,B,C,D}');

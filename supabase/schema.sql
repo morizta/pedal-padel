@@ -431,6 +431,38 @@ update public.league_users  set created_by = user_id  where created_by is null;
 update public.league_members lm set created_by = l.owner_id
   from public.leagues l where l.id = lm.league_id and lm.created_by is null;
 
+-- Ia sendiri yang masuk club ini (membuat, meminta, kode, atau menerima), bukan
+-- dimasukkan admin. Hanya club seperti itu yang boleh membunyikan HP-nya (bagian 17).
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'public'
+                 and table_name = 'league_users' and column_name = 'opted_in') then
+    alter table public.league_users add column opted_in boolean not null default false;
+    update public.league_users set opted_in = true where created_by = user_id;
+  end if;
+end $$;
+-- Dihitung di sini, jadi admin tidak bisa mengisinya untuk orang lain.
+create or replace function public.stamp_opt_in()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  new.opted_in := coalesce(new.user_id = auth.uid(), false);
+  if tg_op = 'UPDATE' and (new.league_id, new.user_id) = (old.league_id, old.user_id) then
+    new.opted_in := new.opted_in or old.opted_in;
+  end if;
+  return new;
+end; $$;
+drop trigger if exists stamp_opt_in on public.league_users;
+create trigger stamp_opt_in before insert or update on public.league_users
+  for each row execute procedure public.stamp_opt_in();
+
+-- Anggota yang dimasukkan admin mengizinkan club ini; stamp_opt_in yang mencatatnya.
+create or replace function public.accept_club(lid uuid)
+returns void language sql security definer set search_path = public as $$
+  update league_users set opted_in = true
+    where league_id = lid and user_id = auth.uid() and status = 'member';
+$$;
+revoke execute on function public.accept_club(uuid) from public, anon;
+grant execute on function public.accept_club(uuid) to authenticated;
+
 -- ────────────────────────────────────────────────────────────────────
 -- 6. Superadmin platform (moderasi terpusat lewat /admin).
 --    Diisi MANUAL di sini (tak ada write-policy → user tak bisa angkat diri).
@@ -2322,8 +2354,7 @@ begin
   elsif old.status = 'live' and new.status = 'finished' then
     -- Hanya yang satu club dengan pembuatnya atau Join sendiri: siapa pun bisa
     -- memasukkan akun orang lain ke sesinya, dan nama sesinya bisa berisi apa saja.
-    -- shortcut: admin bisa memasukkan akun ke clubnya tanpa persetujuan (invite_user),
-    -- jadi ini belum menutup spam; perlu undangan yang disetujui orangnya.
+    -- Dimasukkan ke club tanpa persetujuannya: di lonceng saja, HP-nya dijaga queue_push.
     perform notify_users(array(
       select p.user_id from players p
       where p.id = any(new.player_ids) and (p.user_id = new.owner_id
@@ -2364,9 +2395,8 @@ begin
   delete from notifications where ref = about and kind = 'join_request' and read_at is null;
   if tg_op <> 'DELETE' and r.status = 'member' and r.role <> 'owner'
      and (tg_op = 'INSERT' or old.status <> 'member') then
-    -- asked: ia sendiri yang meminta masuk; selain itu cukup di lonceng, tidak ke HP.
     perform notify_users(array[r.user_id], 'accepted', r.league_id::text, null, r.league_id,
-      jsonb_build_object('club', club, 'asked', tg_op = 'UPDATE'));
+      jsonb_build_object('club', club));
   end if;
   return null;
 exception when others then
@@ -2522,7 +2552,19 @@ end; $$;
 create or replace function public.queue_push()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  if new.kind = 'accepted' and (new.data ->> 'asked')::boolean is not true then return null; end if;
+  -- Nama club dan sesi bisa berisi apa saja, dan siapa pun bisa memasukkan akun orang
+  -- lain. HP hanya berbunyi untuk club yang ia masuki sendiri, sesi tanpa club dari
+  -- sesama anggota club seperti itu, sesi yang ia Join sendiri, dan sesi buatannya.
+  if new.kind <> 'test'
+     and not exists (
+       select 1 from league_users m where m.user_id = new.user_id and m.status = 'member' and m.opted_in
+         and (m.league_id = new.league_id or exists (
+           select 1 from events e join league_users o on o.user_id = e.owner_id
+           where e.id = new.event_id and e.league_id is null and o.league_id = m.league_id and o.status = 'member')))
+     and not exists (select 1 from session_joins where event_id = new.event_id and user_id = new.user_id)
+     and not exists (select 1 from events where id = new.event_id and owner_id = new.user_id) then
+    return null;
+  end if;
   insert into push_jobs (notification_id, device_id)
     select new.id, d.id from push_devices d
     where d.user_id = new.user_id and case new.kind
