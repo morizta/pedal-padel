@@ -4,7 +4,7 @@ import { Chip } from "./match-fields";
 import { MAX_ROWS, ShareCardView, SIZE, visibleRows, type Look, type Shape } from "./share-card";
 import { shareText, type ShareCard } from "./share-data";
 import { download, renderCard, shrinkPhoto, toDataUrl } from "./share-image";
-import { errMsg, outlineBtn, primaryBtn } from "./ui";
+import { errMsg, outlineBtn, picked, primaryBtn, unpicked } from "./ui";
 
 const KIND: Record<ShareCard["kind"], string> = {
   podium: "Podium",
@@ -263,8 +263,8 @@ function ShareSheet({
                 <label
                   className={`flex min-h-11 cursor-pointer items-center rounded-full px-4 text-sm font-semibold focus-within:ring-2 focus-within:ring-primary ${
                     bg?.from === "own"
-                      ? "bg-primary-fixed text-on-primary-fixed"
-                      : "border border-outline-variant text-on-surface-variant hover:bg-surface-container"
+                      ? picked
+                      : unpicked
                   }`}
                 >
                   {bg?.from === "own" ? "Change photo" : "Your photo"}

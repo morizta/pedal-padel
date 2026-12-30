@@ -33,7 +33,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-3">
+    <section className="space-y-1">
       <div className="flex min-h-11 items-center justify-between gap-3">
         <h2 className="font-display text-lg font-bold">{title}</h2>
         {onAll && (
@@ -97,7 +97,7 @@ export function HomeScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
         </div>
       ) : (
         <div className="space-y-4">
-          <h1 className="text-balance font-display text-[1.75rem] font-extrabold leading-tight tracking-tight">
+          <h1 className="text-balance font-display text-title">
             {mineQ.error && uid
               ? "Your sessions"
               : homeTitle(
@@ -151,7 +151,7 @@ export function HomeScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
 
       {coming.length > 0 && (
         <Section title="Also coming up" onAll={coming.length > 3 ? () => onNavigate({ t: "myEvents" }) : undefined}>
-          <div className="space-y-2.5">{coming.slice(0, 3).map(card)}</div>
+          <div className="space-y-3">{coming.slice(0, 3).map(card)}</div>
         </Section>
       )}
 
@@ -160,7 +160,7 @@ export function HomeScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
           {plansQ.error ? (
             <LoadError error={plansQ.error} onRetry={plansQ.reload} />
           ) : (
-            <div className="space-y-2.5">{plans.map(card)}</div>
+            <div className="space-y-3">{plans.map(card)}</div>
           )}
         </Section>
       )}
@@ -173,7 +173,7 @@ export function HomeScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
           {recentQ.error ? (
             <LoadError error={recentQ.error} onRetry={recentQ.reload} />
           ) : recentQ.data ? (
-            <div className="space-y-2.5">{recent.map(card)}</div>
+            <div className="space-y-3">{recent.map(card)}</div>
           ) : (
             <Skeleton className="h-28" />
           )}

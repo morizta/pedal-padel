@@ -68,7 +68,7 @@ export function AutoTeamPreview({
               {t.map((p) => (
                 <div
                   key={p.id}
-                  className="flex items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5 text-sm"
+                  className="flex items-center gap-2 rounded-lg bg-surface-container-low px-2 py-1.5 text-sm"
                 >
                   <TeamAvatar name={p.name} />
                   <span className="truncate">{p.name}</span>
@@ -83,13 +83,13 @@ export function AutoTeamPreview({
               {leftover.map((p) => (
                 <div
                   key={p.id}
-                  className="flex items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5 text-sm"
+                  className="flex items-center gap-2 rounded-lg bg-surface-container-low px-2 py-1.5 text-sm"
                 >
                   <TeamAvatar name={p.name} />
                   <span className="truncate">{p.name}</span>
                 </div>
               ))}
-              <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50 px-2 py-1.5 text-center text-xs text-amber-600">
+              <div className="rounded-lg border border-dashed border-on-warning-container/40 bg-warning-container px-2 py-1.5 text-center text-xs text-on-warning-container">
                 waiting for partner
               </div>
             </TeamCard>
@@ -97,7 +97,7 @@ export function AutoTeamPreview({
         </div>
       )}
       <div className="flex items-center justify-between pt-1">
-        <p className="text-xs text-slate-400">
+        <p className="text-xs text-on-surface-variant">
           {hasLeftover
             ? `${leftover.length} players not yet on a team (an even count is needed).`
             : "Pairs are formed automatically."}
@@ -179,7 +179,7 @@ export function ManualTeamEditor({
                     {p ? (
                       <div
                         className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${
-                          isOpen ? "bg-lime-100 ring-1 ring-lime-300" : "bg-lime-50"
+                          isOpen ? "bg-primary-container/40 ring-1 ring-primary" : "bg-primary-container/25"
                         }`}
                       >
                         <TeamAvatar name={p.name} />
@@ -193,7 +193,7 @@ export function ManualTeamEditor({
                         </button>
                         <button
                           onClick={() => setSeat(i, seat, null)}
-                          className="text-slate-400 hover:text-slate-700"
+                          className="text-on-surface-variant hover:text-on-surface"
                           aria-label="Clear seat"
                         >
                           ×
@@ -204,8 +204,8 @@ export function ManualTeamEditor({
                         onClick={() => setOpen(isOpen ? null : { team: i, seat })}
                         className={`flex w-full items-center justify-between gap-2 rounded-lg border border-dashed px-2 py-1.5 text-sm ${
                           isOpen
-                            ? "border-lime-400 bg-lime-50 text-lime-600"
-                            : "border-slate-300 text-slate-400 hover:border-slate-400"
+                            ? "border-primary bg-primary-container/25 text-primary"
+                            : "border-outline-variant text-on-surface-variant hover:border-outline"
                         }`}
                       >
                         <span className="flex items-center gap-2">
@@ -219,9 +219,9 @@ export function ManualTeamEditor({
                     )}
 
                     {isOpen && (
-                      <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-52 overflow-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+                      <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-52 overflow-auto rounded-lg border border-outline-variant bg-surface-container-lowest p-1 shadow-lg">
                         {pool.length === 0 ? (
-                          <p className="px-2 py-1.5 text-xs text-slate-400">
+                          <p className="px-2 py-1.5 text-xs text-on-surface-variant">
                             No players left.
                           </p>
                         ) : (
@@ -232,7 +232,7 @@ export function ManualTeamEditor({
                                 setSeat(i, seat, op);
                                 setOpen(null);
                               }}
-                              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-primary-container/40"
+                              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-primary-container/40"
                             >
                               <TeamAvatar name={op.name} />
                               <span className="truncate">{op.name}</span>
@@ -262,7 +262,7 @@ export function ManualTeamEditor({
       <div className="flex items-center justify-between pt-1">
         <p
           className={`text-xs ${
-            allPaired ? "text-emerald-600" : "text-slate-400"
+            allPaired ? "text-win-green" : "text-on-surface-variant"
           }`}
         >
           {allPaired

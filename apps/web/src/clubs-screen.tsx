@@ -27,14 +27,14 @@ export function ClubsScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
   return (
     <div className="mx-auto max-w-xl space-y-6">
       <div>
-        <h1 className="font-display text-[1.75rem] font-extrabold leading-tight tracking-tight">Clubs</h1>
+        <h1 className="font-display text-title">Clubs</h1>
         <p className="mt-1 text-on-surface-variant">
           The people you play with, with a ranking of their own.
         </p>
       </div>
 
       {!loading && !uid ? (
-        <div className="flex flex-wrap gap-2.5">
+        <div className="flex flex-wrap gap-3">
           <button onClick={openSignIn} className={`${primaryBtn} flex-1`}>
             Sign in to see your clubs
           </button>
@@ -81,7 +81,7 @@ export function ClubsScreen({ onNavigate }: { onNavigate: (v: View) => void }) {
               You're not in a club yet. Create one, join with a code, or find a public club.
             </p>
           )}
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap gap-3">
             <button onClick={() => onNavigate({ t: "createLeague" })} className={`${primaryBtn} flex-1`}>
               Create a club
             </button>
@@ -117,7 +117,7 @@ function JoinByCode({ onJoined }: { onJoined: (id: string) => void }) {
       <label htmlFor="club-code" className="block font-semibold">
         Have an invite code?
       </label>
-      <div className="flex gap-2.5">
+      <div className="flex gap-3">
         <input
           id="club-code"
           value={code}

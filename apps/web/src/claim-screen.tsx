@@ -8,7 +8,7 @@ import type { View } from "./routes";
 import { errMsg, fmtDate, outlineBtn, primaryBtn } from "./ui";
 import { useAsync } from "./useAsync";
 
-const h1 = "text-balance font-display text-[1.75rem] font-extrabold leading-tight tracking-tight";
+const h1 = "text-balance font-display text-title";
 const count = (n: number) => `${n} ${n === 1 ? "match" : "matches"}`;
 
 export function ClaimScreen({

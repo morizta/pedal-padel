@@ -10,7 +10,7 @@ import { LoadError } from "./league-screen";
 import { Chip } from "./match-fields";
 import { spotsLeft, waitNote } from "./plan";
 import type { View } from "./routes";
-import { errMsg, outlineBtn, SearchBox } from "./ui";
+import { errMsg, outlineBtn, SearchBox, segment, segments } from "./ui";
 import { useAsync } from "./useAsync";
 
 type Tab = "sessions" | "clubs";
@@ -79,19 +79,17 @@ export function ExploreScreen({
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      <h1 className="font-display text-[1.75rem] font-extrabold leading-tight tracking-tight">Explore</h1>
+      <h1 className="font-display text-title">Explore</h1>
 
       <SearchBox value={q} onChange={setQ} label={`Search ${tab}`} />
 
-      <div role="group" aria-label="What to explore" className="grid grid-cols-2 rounded-xl bg-surface-container p-1">
+      <div role="group" aria-label="What to explore" className={segments}>
         {TABS.map(([k, l]) => (
           <button
             key={k}
             aria-pressed={tab === k}
             onClick={() => onTab(k)}
-            className={`min-h-11 rounded-lg text-sm font-semibold transition ${
-              tab === k ? "bg-surface-container-lowest text-on-surface shadow-sm" : "text-on-surface-variant"
-            }`}
+            className={segment(tab === k)}
           >
             {l}
           </button>
@@ -117,13 +115,13 @@ export function ExploreScreen({
       ) : tab === "sessions" ? (
         <div className="space-y-6">
           {plans.length > 0 && (
-            <section className="space-y-2.5">
+            <section className="space-y-3">
               <h2 className="font-display text-lg font-bold">Coming up</h2>
               {plans.map(card)}
             </section>
           )}
           {recent.length > 0 && (
-            <section className="space-y-2.5">
+            <section className="space-y-3">
               <h2 className="font-display text-lg font-bold">Recent</h2>
               {recent.map(card)}
             </section>

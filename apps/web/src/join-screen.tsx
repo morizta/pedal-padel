@@ -9,7 +9,7 @@ import type { View } from "./routes";
 import { errMsg, primaryBtn } from "./ui";
 import { useAsync } from "./useAsync";
 
-const h1 = "text-balance break-words font-display text-[1.75rem] font-extrabold leading-tight tracking-tight";
+const h1 = "text-balance break-words font-display text-title";
 
 export function JoinScreen({
   code,

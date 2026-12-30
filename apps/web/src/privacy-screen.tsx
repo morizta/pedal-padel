@@ -26,9 +26,9 @@ const list = "list-disc space-y-1.5 pl-5";
 
 export function PrivacyScreen() {
   return (
-    <article className="mx-auto max-w-xl space-y-7 break-words leading-relaxed">
+    <article className="mx-auto max-w-xl space-y-6 break-words leading-relaxed">
       <header>
-        <h1 className="text-balance font-display text-[1.75rem] font-extrabold leading-tight tracking-tight">
+        <h1 className="text-balance font-display text-title">
           Privacy policy
         </h1>
         <p className="mt-1 text-sm text-on-surface-variant">

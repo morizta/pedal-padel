@@ -6,10 +6,10 @@ import { playerStats, type PlayerMatch, type Ranked } from "./ranking";
 
 const card =
   "rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm";
-const heading = "mb-3 flex items-center gap-2 font-display text-base font-bold";
+const heading = "mb-3 flex items-center gap-2 font-display text-lg font-bold";
 
 const FORM = {
-  win: ["W", "bg-primary-container text-on-primary-container"],
+  win: ["W", "bg-success-container text-on-success-container"],
   loss: ["L", "bg-error-container text-error"],
   tie: ["T", "bg-surface-container-high text-on-surface-variant"],
 } as const;
@@ -19,7 +19,7 @@ function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: Re
     <div className="flex flex-col items-center justify-center rounded-lg bg-surface-container-low px-2 py-3 text-center">
       <span className="font-label-caps text-label-caps text-on-surface-variant">{label}</span>
       <span className="mt-1 font-display text-xl font-bold tabular-nums">{value}</span>
-      {sub && <span className="mt-0.5 text-[10px] text-outline">{sub}</span>}
+      {sub && <span className="mt-0.5 text-xs text-on-surface-variant">{sub}</span>}
     </div>
   );
 }
@@ -87,12 +87,12 @@ export function PlayerStats({
         </div>
         {form.length > 0 && (
           <div className="mt-3 flex items-center justify-between">
-            <span className="font-label-caps text-label-caps text-on-surface-variant">RECENT FORM</span>
+            <span className="font-label-caps text-label-caps text-on-surface-variant">Recent form</span>
             <div className="flex gap-1">
               {form.slice(0, 5).map((m, i) => (
                 <span
                   key={i}
-                  className={`grid h-6 w-6 place-items-center rounded text-[10px] font-bold ${FORM[m.result][1]}`}
+                  className={`grid h-6 w-6 place-items-center rounded text-xs font-bold ${FORM[m.result][1]}`}
                 >
                   {FORM[m.result][0]}
                 </span>

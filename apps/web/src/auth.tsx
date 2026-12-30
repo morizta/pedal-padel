@@ -8,6 +8,7 @@ import type { User } from "@supabase/supabase-js";
 import { supabase, supabaseEnabled } from "./supabase";
 import { isUsernameTaken } from "./db";
 import { PrivacyLink } from "./privacy-screen";
+import { segment, segments } from "./ui";
 import { turnOff } from "./push";
 
 export interface AuthState {
@@ -230,16 +231,16 @@ function AuthModal({ onClose }: { onClose: () => void }) {
   const inputWrap =
     "flex items-center gap-2 rounded-xl border border-outline-variant bg-surface-container-lowest px-3 transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20";
   const inputCls =
-    "w-full bg-transparent py-2.5 text-sm text-on-surface placeholder:text-outline focus:outline-none";
+    "min-h-11 w-full bg-transparent text-base text-on-surface placeholder:text-outline focus:outline-none";
 
   // Di luar header: di dalamnya, menu bawah menutupi tombol kirim di HP kecil.
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex overflow-y-auto bg-black/50 p-4 backdrop-blur-sm"
+      className="sim-fade-in fixed inset-0 z-50 flex overflow-y-auto bg-black/50 p-4"
       onClick={onClose}
     >
       <div
-        className="m-auto w-full max-w-sm shrink-0 overflow-hidden rounded-3xl bg-surface-container-lowest text-on-surface shadow-2xl"
+        className="sim-sheet-in m-auto w-full max-w-sm shrink-0 overflow-hidden rounded-3xl bg-surface-container-lowest text-on-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header brand */}
@@ -248,7 +249,7 @@ function AuthModal({ onClose }: { onClose: () => void }) {
           <button
             onClick={onClose}
             aria-label="Close"
-            className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white"
+            className="absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-xl text-white/75 transition hover:bg-white/10 hover:text-white"
           >
             <span className="material-symbols-outlined text-[20px]">close</span>
           </button>
@@ -258,7 +259,7 @@ function AuthModal({ onClose }: { onClose: () => void }) {
               <div className="font-display text-xl font-extrabold tracking-tight">
                 SICOPA
               </div>
-              <div className="text-xs text-white/55">
+              <div className="text-sm text-white/75">
                 {mode === "login"
                   ? "Sign in to play & see your ranking"
                   : "Sign up free — start playing now"}
@@ -269,16 +270,13 @@ function AuthModal({ onClose }: { onClose: () => void }) {
 
         {/* Body */}
         <div className="p-6">
-          <div className="mb-4 flex rounded-xl border border-outline-variant/40 bg-surface-container p-1 text-sm">
+          <div className={`mb-4 ${segments}`}>
             {(["login", "signup"] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => setMode(m)}
-                className={`flex-1 rounded-lg py-2 font-semibold transition ${
-                  mode === m
-                    ? "bg-surface-container-lowest text-on-surface shadow-sm"
-                    : "text-on-surface-variant hover:text-on-surface"
-                }`}
+                aria-pressed={mode === m}
+                className={segment(mode === m)}
               >
                 {m === "login" ? "Sign in" : "Sign up"}
               </button>
@@ -288,7 +286,7 @@ function AuthModal({ onClose }: { onClose: () => void }) {
           <button
             onClick={google}
             disabled={busy}
-            className="mb-3 flex w-full items-center justify-center gap-2.5 rounded-xl border border-outline-variant bg-surface-container-lowest px-4 py-2.5 text-sm font-semibold text-on-surface transition hover:bg-surface-container-low disabled:opacity-60"
+            className="mb-3 flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest px-4 py-2.5 text-sm font-semibold text-on-surface transition hover:bg-surface-container-low disabled:opacity-60"
           >
             <svg
               className="h-[18px] w-[18px]"
@@ -410,7 +408,7 @@ function AuthModal({ onClose }: { onClose: () => void }) {
               </p>
             )}
             {info && (
-              <p className="flex items-center gap-1.5 rounded-lg bg-primary-container/40 px-3 py-2 text-sm text-on-primary-container">
+              <p className="flex items-center gap-1.5 rounded-lg bg-success-container px-3 py-2 text-sm text-on-success-container">
                 <span className="material-symbols-outlined text-[18px]">
                   check_circle
                 </span>
@@ -426,7 +424,7 @@ function AuthModal({ onClose }: { onClose: () => void }) {
                 password.length < 6 ||
                 (mode === "signup" && (cleanUser.length < 3 || uOk === false))
               }
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary-fixed px-4 py-3 font-semibold text-on-primary-fixed shadow-sm transition hover:bg-primary-fixed-dim disabled:cursor-not-allowed disabled:bg-surface-container disabled:text-outline disabled:shadow-none"
+              className="flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-primary-fixed px-4 font-semibold text-on-primary-fixed shadow-sm transition hover:bg-primary-fixed-dim disabled:cursor-not-allowed disabled:bg-surface-container disabled:text-outline disabled:shadow-none"
             >
               {busy ? (
                 "Processing…"
@@ -440,11 +438,11 @@ function AuthModal({ onClose }: { onClose: () => void }) {
               )}
             </button>
 
-            <p className="text-center text-xs text-on-surface-variant">
+            <p className="text-center text-sm text-on-surface-variant">
               {mode === "login" ? "Don't have an account? " : "Already have an account? "}
               <button
                 onClick={() => setMode(mode === "login" ? "signup" : "login")}
-                className="font-semibold text-primary hover:underline"
+                className="min-h-11 px-1 font-semibold text-primary hover:underline"
               >
                 {mode === "login" ? "Sign up free" : "Sign in"}
               </button>

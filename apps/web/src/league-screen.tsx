@@ -22,7 +22,7 @@ import { PeoplePanel } from "./people-panel";
 import { leagueTab, leagueTabs, type LeagueTab, type View } from "./routes";
 import { SessionsCard } from "./session-list";
 import { stageEvent } from "./stage";
-import { Card, NotesHtml, outlineBtn } from "./ui";
+import { Card, NotesHtml, outlineBtn, segment, segments } from "./ui";
 import { useAsync } from "./useAsync";
 
 const TAB_LABEL: Record<LeagueTab, string> = {
@@ -102,7 +102,7 @@ export function LeagueScreen({
       <div
         role="tablist"
         aria-label="Club sections"
-        className="flex rounded-2xl border border-outline-variant/40 bg-surface-container p-1"
+        className={segments}
       >
         {leagueTabs(divided).map((k) => (
           <button
@@ -112,11 +112,7 @@ export function LeagueScreen({
             aria-selected={tab === k}
             aria-controls="league-panel"
             onClick={() => onTab(k)}
-            className={`min-h-11 min-w-0 flex-1 rounded-xl px-0.5 text-[13px] font-semibold transition sm:text-sm ${
-              tab === k
-                ? "bg-primary-fixed text-on-primary-fixed"
-                : "text-on-surface-variant hover:text-on-surface"
-            }`}
+            className={segment(tab === k)}
           >
             {TAB_LABEL[k]}
           </button>

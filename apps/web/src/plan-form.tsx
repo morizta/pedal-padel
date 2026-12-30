@@ -181,7 +181,7 @@ export function PlanFormScreen({
         Cancel
       </button>
       <div>
-        <h1 className="font-display text-[1.75rem] font-extrabold leading-tight tracking-tight">
+        <h1 className="font-display text-title">
           Plan a session
         </h1>
         <p className="mt-1 text-on-surface-variant">

@@ -98,14 +98,14 @@ export function PlayerPicker({
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search name / @username, or add…"
-          className="input w-full pl-9 pr-9"
+          placeholder="Name or @username"
+          className="input w-full pl-9 pr-11"
         />
         {q && (
           <button
             onClick={() => setQ("")}
             aria-label="Clear search"
-            className="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            className="absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
           >
             ×
           </button>
@@ -114,15 +114,15 @@ export function PlayerPicker({
 
       {/* Hint sebelum cukup huruf. */}
       {term.length > 0 && term.length < 3 && (
-        <div className="absolute left-0 right-0 top-full z-30 mt-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-400 shadow-lg">
+        <div className="absolute left-0 right-0 top-full z-30 mt-1 rounded-xl border border-outline-variant bg-surface-container-lowest px-3 py-2 text-xs text-on-surface-variant shadow-lg">
           Type at least 3 characters…
         </div>
       )}
 
       {/* Dropdown hasil — mulai 3 huruf. */}
       {open && (
-        <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
-          <div className="flex items-center justify-between px-3 pt-2 text-[11px] text-slate-400">
+        <div className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest shadow-lg">
+          <div className="flex items-center justify-between px-3 pt-2 text-xs text-on-surface-variant">
             <span>Search results</span>
             {loading ? <span>searching…</span> : <span>{merged.length}</span>}
           </div>
@@ -136,7 +136,7 @@ export function PlayerPicker({
                       onToggle({ id: p.id, name: p.name, isGuest: p.isGuest });
                       setQ("");
                     }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-lime-50"
+                    className="flex w-full items-center min-h-11 gap-3 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-primary-container/25"
                   >
                     {p.avatarUrl ? (
                       <img
@@ -148,8 +148,8 @@ export function PlayerPicker({
                       <span
                         className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold ${
                           p.isAccount
-                            ? "bg-sky-100 text-sky-700"
-                            : "bg-slate-200 text-slate-600"
+                            ? "bg-tertiary-container text-tertiary"
+                            : "bg-surface-container-high text-on-surface-variant"
                         }`}
                       >
                         {p.name.charAt(0).toUpperCase()}
@@ -157,26 +157,26 @@ export function PlayerPicker({
                     )}
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">
-                        <span className="truncate font-medium text-slate-800">
+                        <span className="truncate font-medium text-on-surface">
                           {p.name}
                         </span>
                         <span
-                          className={`rounded px-1 text-[10px] font-semibold uppercase ${
+                          className={`rounded px-1 text-xs font-semibold ${
                             p.isAccount
-                              ? "bg-sky-100 text-sky-700"
-                              : "bg-amber-100 text-amber-700"
+                              ? "bg-tertiary-container text-tertiary"
+                              : "bg-warning-container text-on-warning-container"
                           }`}
                         >
                           {p.isAccount ? "account" : "guest"}
                         </span>
                       </span>
                       {p.isAccount && p.username && (
-                        <span className="block truncate text-xs text-slate-400">
+                        <span className="block truncate text-xs text-on-surface-variant">
                           @{p.username}
                         </span>
                       )}
                     </span>
-                    <span className="shrink-0 text-lg text-slate-300">+</span>
+                    <span className="shrink-0 text-lg text-on-surface-variant">+</span>
                   </button>
                 </li>
               ))}
@@ -189,9 +189,9 @@ export function PlayerPicker({
               onClick={async () => {
                 if (await onAddGuest(term)) setQ("");
               }}
-              className="flex w-full items-center gap-2 border-t border-outline-variant/30 px-3 py-2 text-sm font-medium text-elo-bronze hover:bg-elo-gold/10"
+              className="flex w-full items-center gap-2 border-t border-outline-variant/30 min-h-11 px-3 text-sm font-medium text-on-warning-container hover:bg-warning-container/50"
             >
-              <span className="grid h-6 w-6 place-items-center rounded-full bg-amber-200 text-amber-800">
+              <span className="grid h-6 w-6 place-items-center rounded-full bg-warning-container text-on-warning-container">
                 +
               </span>
               Add “{term}” as a guest
@@ -199,7 +199,7 @@ export function PlayerPicker({
           )}
 
           {merged.length === 0 && exactExists && (
-            <p className="px-3 py-3 text-center text-xs text-slate-400">
+            <p className="px-3 py-3 text-center text-xs text-on-surface-variant">
               Already added.
             </p>
           )}

@@ -36,6 +36,8 @@ import {
   initialsOf,
   outlineBtn,
   primaryBtn,
+  segment,
+  segments,
   Modal,
 } from "./ui";
 import { NewSessionScreen } from "./new-session";
@@ -389,17 +391,17 @@ function AppShell({
               onClick={() => open(t)}
               aria-label={plus ? t.label : undefined}
               aria-current={on ? "page" : undefined}
-              className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-semibold ${
-                on ? "text-on-surface" : "text-on-surface-variant"
+              className={`group flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs transition ${
+                on ? "font-bold text-on-surface" : "font-semibold text-on-surface-variant"
               }`}
             >
               {plus ? (
-                <span className="-mt-7 grid h-14 w-14 place-items-center rounded-full bg-primary-fixed text-on-primary-fixed shadow-md transition active:scale-95">
+                <span className="-mt-7 grid h-14 w-14 place-items-center rounded-full bg-primary-fixed text-on-primary-fixed shadow-md transition group-active:scale-90">
                   <span aria-hidden className="material-symbols-outlined text-[30px]">{t.icon}</span>
                 </span>
               ) : (
                 <>
-                  <span aria-hidden className={`material-symbols-outlined text-[24px] ${on ? "fill" : ""}`}>
+                  <span aria-hidden className={`material-symbols-outlined rounded-full px-4 py-0.5 text-[24px] transition group-active:scale-90 ${on ? "fill bg-navy text-primary-fixed" : ""}`}>
                     {t.icon}
                   </span>
                   {t.label}
@@ -578,7 +580,7 @@ function MyMatchesScreen({
             history
           </span>
           <span className="font-label-caps text-label-caps text-on-surface-variant">
-            MY MATCHES
+            My matches
           </span>
         </div>
         <h2 className="mt-1 font-display text-2xl font-bold">
@@ -794,7 +796,7 @@ function AdminPanel({
               </button>
               <button
                 onClick={() => delLeague(l.id, l.name)}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-outline hover:bg-error-container hover:text-error"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-outline hover:bg-error-container hover:text-error"
                 title="Delete club"
               >
                 <span className="material-symbols-outlined text-[18px]">
@@ -839,7 +841,7 @@ function AdminPanel({
               {!e.locked && (
                 <button
                   onClick={() => delEvent(e.id, e.name)}
-                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-outline hover:bg-error-container hover:text-error"
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-outline hover:bg-error-container hover:text-error"
                   title="Delete session"
                 >
                   <span className="material-symbols-outlined text-[18px]">
@@ -867,7 +869,7 @@ function AdminPanel({
                 <span className="flex items-center gap-1.5">
                   <span className="truncate font-semibold">{p.name}</span>
                   {p.isGuest && (
-                    <span className="rounded bg-elo-bronze/15 px-1 text-[10px] font-semibold uppercase text-elo-bronze">
+                    <span className="rounded bg-warning-container px-1 text-xs font-semibold text-on-warning-container">
                       guest
                     </span>
                   )}
@@ -876,7 +878,7 @@ function AdminPanel({
               {p.isGuest && (
                 <button
                   onClick={() => setMergeGuest({ id: p.id, name: p.name })}
-                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-outline hover:bg-primary-container hover:text-on-primary-container"
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-outline hover:bg-primary-container hover:text-on-primary-container"
                   title="Merge into account"
                 >
                   <span className="material-symbols-outlined text-[18px]">
@@ -886,7 +888,7 @@ function AdminPanel({
               )}
               <button
                 onClick={() => delPlayer(p.id, p.name)}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-outline hover:bg-error-container hover:text-error"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-outline hover:bg-error-container hover:text-error"
                 title="Delete player"
               >
                 <span className="material-symbols-outlined text-[18px]">
@@ -1071,7 +1073,7 @@ function ProfileScreen({
   if (!user) {
     return (
       <div className="mx-auto max-w-xl space-y-4">
-        <h1 className="font-display text-[1.75rem] font-extrabold leading-tight tracking-tight">Profile</h1>
+        <h1 className="font-display text-title">Profile</h1>
         <p className="text-on-surface-variant">
           Sign in to keep your results and see your ranking.
         </p>
@@ -1135,7 +1137,7 @@ function ProfileScreen({
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       {/* Header */}
-      <section className="relative overflow-hidden rounded-2xl bg-navy p-5 text-white md:p-6">
+      <section className="relative overflow-hidden rounded-3xl bg-navy p-5 text-white md:p-6">
         <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-primary-fixed/10 blur-3xl" />
         {editing ? (
           <div className="relative space-y-3">
@@ -1206,7 +1208,7 @@ function ProfileScreen({
                   <button
                     type="button"
                     onClick={() => setAvatarUrl("")}
-                    className="ml-3 text-white/50 hover:text-loss-red"
+                    className="ml-3 text-white/70 hover:text-error-container"
                   >
                     Delete
                   </button>
@@ -1231,7 +1233,7 @@ function ProfileScreen({
               }}
               className="hidden"
             />
-            {err && <p className="text-sm text-loss-red">{err}</p>}
+            {err && <p className="text-sm text-error-container">{err}</p>}
             <div className="flex gap-2">
               <button
                 onClick={save}
@@ -1275,17 +1277,17 @@ function ProfileScreen({
                   )}
                   {me && (
                     <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
-                      #{me.rank} GLOBAL
+                      #{me.rank} global
                     </span>
                   )}
                   {stats && (
                   <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
-                    {stats.played} {stats.played === 1 ? "MATCH" : "MATCHES"}
+                    {stats.played} {stats.played === 1 ? "match" : "matches"}
                   </span>
                   )}
                   {stats && stats.played > 0 && (
                     <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
-                      {stats.winPct}% WIN
+                      {stats.winPct}% wins
                     </span>
                   )}
                 </div>
@@ -1324,7 +1326,7 @@ function ProfileScreen({
       )}
 
       {/* Mobile: tab Matches/Tournaments (tak numpuk). Desktop: berdampingan. */}
-      <div className="flex rounded-2xl border border-outline-variant/40 bg-surface-container p-1 text-sm font-semibold lg:hidden">
+      <div className={`${segments} lg:hidden`}>
         {(
           [
             ["matches", "Matches", "history"],
@@ -1334,11 +1336,7 @@ function ProfileScreen({
           <button
             key={k}
             onClick={() => setTab(k)}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl min-h-11 transition ${
-              tab === k
-                ? "bg-primary-fixed text-on-primary-fixed"
-                : "text-on-surface-variant"
-            }`}
+            className={`flex items-center justify-center gap-1.5 ${segment(tab === k)}`}
           >
             <span className="material-symbols-outlined text-[18px]">{icon}</span>
             {l}
@@ -1353,7 +1351,7 @@ function ProfileScreen({
       >
       <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h3 className="flex items-center gap-2 font-display text-base font-bold">
+          <h3 className="flex items-center gap-2 font-display text-lg font-bold">
             <span className="material-symbols-outlined text-[20px] text-primary">
               sports_tennis
             </span>
@@ -1410,7 +1408,7 @@ function ProfileScreen({
       <div className={`${tab === "matches" ? "" : "hidden lg:block"} lg:order-1`}>
       <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h3 className="flex items-center gap-2 font-display text-base font-bold">
+          <h3 className="flex items-center gap-2 font-display text-lg font-bold">
             <span className="material-symbols-outlined text-[20px] text-primary">
               history
             </span>
@@ -1501,12 +1499,12 @@ function MatchRow({ m }: { m: PlayerMatch }) {
   const win = m.result === "win";
   const loss = m.result === "loss";
   const badge = win
-    ? ["Win", "bg-primary-container text-on-primary-container"]
+    ? ["Win", "bg-success-container text-on-success-container"]
     : loss
       ? ["Loss", "bg-error-container text-error"]
       : ["Tie", "bg-surface-container-high text-on-surface-variant"];
   const box = win
-    ? "bg-primary-container/40"
+    ? "bg-success-container/60"
     : loss
       ? "bg-error-container/40"
       : "bg-surface-container-high";
@@ -1517,9 +1515,6 @@ function MatchRow({ m }: { m: PlayerMatch }) {
       >
         <span className="font-data-mono text-base font-bold">
           {m.scoreFor}–{m.scoreAgainst}
-        </span>
-        <span className="font-label-caps text-[8px] uppercase text-outline">
-          {win ? "WIN" : loss ? "LOSS" : "DRAW"}
         </span>
       </div>
       <div className="min-w-0 flex-1">
@@ -1658,8 +1653,8 @@ function LeaderboardScreen({
       {listed.length > 0 && (
         <section className="overflow-hidden rounded-2xl border border-outline-variant/40 bg-surface-container-lowest shadow-sm">
           <div className="flex items-center gap-3 border-b border-outline-variant/30 bg-surface-container-low px-4 py-2.5 font-label-caps text-label-caps text-on-surface-variant">
-            <span className="w-8">RANK</span>
-            <span className="flex-1">PLAYER</span>
+            <span className="w-8">Rank</span>
+            <span className="flex-1">Player</span>
             <span>Rating</span>
           </div>
           <ul className="divide-y divide-outline-variant/20">
@@ -1692,7 +1687,7 @@ function LeaderboardScreen({
                     <div className="font-data-mono text-sm font-bold">
                       {Math.round(r.rating)}
                     </div>
-                    <div className="text-[10px] text-reliability-dimmed">
+                    <div className="text-xs text-on-surface-variant">
                       {rel < 100 ? `reliable ${rel}%` : "stable"}
                     </div>
                   </div>
@@ -1800,7 +1795,7 @@ function PodiumCard({
           </span>
         )}
         <span
-          className={`absolute -bottom-1 -right-1 grid h-6 w-6 place-items-center rounded-full font-data-mono text-[11px] font-extrabold shadow ring-2 ring-surface-container-lowest ${accent.medal}`}
+          className={`absolute -bottom-1 -right-1 grid h-6 w-6 place-items-center rounded-full font-data-mono text-xs font-extrabold shadow ring-2 ring-surface-container-lowest ${accent.medal}`}
         >
           {rank}
         </span>
@@ -1809,17 +1804,17 @@ function PodiumCard({
       <span className="mt-2 block w-full truncate font-display text-sm font-bold leading-tight sm:text-base">
         {r.name}
       </span>
-      {me && <span className="text-[10px] text-on-surface-variant">(you)</span>}
+      {me && <span className="text-xs text-on-surface-variant">(you)</span>}
 
       <span
         className={`mt-1 font-display text-2xl font-extrabold leading-none sm:text-3xl ${accent.elo}`}
       >
         {Math.round(r.rating)}
       </span>
-      <span className="font-label-caps text-label-caps text-reliability-dimmed">
+      <span className="font-label-caps text-label-caps text-on-surface-variant">
         Rating
       </span>
-      <span className="mt-1 text-[11px] text-on-surface-variant">
+      <span className="mt-1 text-xs text-on-surface-variant">
         {wr}% wins
       </span>
     </button>
@@ -1860,7 +1855,7 @@ function PlayerProfileScreen({
         Back
       </button>
 
-      <section className="relative overflow-hidden rounded-2xl bg-navy p-5 text-white md:p-6">
+      <section className="relative overflow-hidden rounded-3xl bg-navy p-5 text-white md:p-6">
         <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-primary-fixed/10 blur-3xl" />
         <div className="relative flex items-center gap-4">
           {avatar ? (
@@ -1883,12 +1878,12 @@ function PlayerProfileScreen({
             <div className="mt-2 flex flex-wrap gap-1.5">
               {rankQ.data && (
                 <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
-                  #{rankQ.data.rank} GLOBAL
+                  #{rankQ.data.rank} global
                 </span>
               )}
               {played !== undefined && (
               <span className="rounded border border-white/15 bg-white/5 px-2 py-1 font-label-caps text-label-caps">
-                {played} {played === 1 ? "MATCH" : "MATCHES"}
+                {played} {played === 1 ? "match" : "matches"}
               </span>
               )}
             </div>
@@ -1909,7 +1904,7 @@ function PlayerProfileScreen({
       )}
       {guestQ.data?.mine && !became && (
         <section className="space-y-2 rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
-          <h3 className="font-display text-base font-bold">You added this guest</h3>
+          <h3 className="font-display text-lg font-bold">You added this guest</h3>
           <ClaimLink leagueId={guestQ.data.clubId} playerId={id} name={name} />
         </section>
       )}
@@ -1925,7 +1920,7 @@ function PlayerProfileScreen({
       )}
 
       <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
-        <h3 className="mb-3 flex items-center gap-2 font-display text-base font-bold">
+        <h3 className="mb-3 flex items-center gap-2 font-display text-lg font-bold">
           <span className="material-symbols-outlined text-[20px] text-primary">
             history
           </span>
@@ -2176,7 +2171,7 @@ function CreateLeagueScreen({
               className="input w-full"
             />
             {accHits.length > 0 && (
-              <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-52 overflow-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg">
+              <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-52 overflow-auto rounded-lg border border-outline-variant bg-surface-container-lowest p-1 shadow-lg">
                 {accHits.map((u) => (
                   <li key={u.userId}>
                     <button
@@ -2185,7 +2180,7 @@ function CreateLeagueScreen({
                         setAccQ("");
                         setAccHits([]);
                       }}
-                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-primary-container/40"
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-primary-container/40"
                     >
                       <TeamAvatar name={u.name} />
                       <span className="min-w-0 flex-1 truncate">
@@ -2240,7 +2235,7 @@ function CreateLeagueScreen({
             {invited.map((u) => (
               <li
                 key={"u" + u.userId}
-                className="flex items-center gap-1.5 rounded-full bg-sky-100 py-1 pl-2 pr-1 text-sm text-sky-800"
+                className="flex items-center gap-1.5 rounded-full bg-tertiary-container py-1 pl-2 pr-1 text-sm text-tertiary"
               >
                 <TeamAvatar name={u.name} />
                 {u.name}
@@ -2257,11 +2252,11 @@ function CreateLeagueScreen({
             {guests.map((g) => (
               <li
                 key={"g" + g.name}
-                className="flex items-center gap-1.5 rounded-full bg-amber-100 py-1 pl-2 pr-1 text-sm text-amber-800"
+                className="flex items-center gap-1.5 rounded-full bg-warning-container py-1 pl-2 pr-1 text-sm text-on-warning-container"
               >
                 <TeamAvatar name={g.name} />
                 {g.name}
-                <span className="text-[10px] uppercase">guest</span>
+                <span className="text-xs">guest</span>
                 <button
                   onClick={() => setGuests(guests.filter((x) => x !== g))}
                   className="grid h-5 w-5 place-items-center rounded-full hover:bg-black/10"

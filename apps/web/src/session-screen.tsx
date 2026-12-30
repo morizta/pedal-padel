@@ -79,7 +79,7 @@ import { useAsync } from "./useAsync";
 /** Kepala navy sudah ada saat memuat, supaya kartu sesi punya tujuan membesar. */
 const LoadingSession = () => (
   <div role="status" aria-label="Loading session" className="space-y-5">
-    <div className="vt-session h-36 rounded-2xl bg-navy" />
+    <div className="vt-session h-36 rounded-3xl bg-navy" />
     <div className="h-64 animate-pulse rounded-2xl bg-surface-container" />
   </div>
 );
@@ -628,7 +628,11 @@ function SessionInner({
           />
         </div>
         <div className={finished || mobileTab === "rounds" ? "" : "hidden lg:block"}>
-          <RoundsPanel session={session} canEdit={canEdit} />
+          <RoundsPanel
+            session={session}
+            canEdit={canEdit}
+            onFinish={canManage && !event.locked ? () => void finish() : undefined}
+          />
           {canEdit && save.status !== "error" && (
             <p role="status" className="mt-2 text-center text-xs text-on-surface-variant">
               {save.status === "saving" ? "Saving…" : "All scores saved"}
@@ -640,7 +644,7 @@ function SessionInner({
       {/* Mobile: tab bar mengambang (di atas nav global) untuk ganti panel. */}
       {!finished && (
       <>
-      <div className="fixed inset-x-0 bottom-[84px] z-30 mx-auto flex w-[calc(100%-2rem)] max-w-xs overflow-hidden rounded-full border border-outline-variant bg-surface-container-lowest p-1 text-sm font-semibold shadow-lg lg:hidden">
+      <div className="fixed inset-x-0 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-30 mx-auto flex w-[calc(100%-2rem)] max-w-xs overflow-hidden rounded-full border border-outline-variant bg-surface-container-lowest p-1 text-sm font-semibold shadow-lg lg:hidden">
         {(
           [
             ["rounds", "Rounds", "sports_tennis"],
@@ -652,11 +656,12 @@ function SessionInner({
             onClick={() => setMobileTab(k)}
             className={`flex flex-1 items-center min-h-11 justify-center gap-1.5 rounded-full transition ${
               mobileTab === k
-                ? "bg-primary-fixed text-on-primary-fixed"
+                ? "bg-navy text-white"
                 : "text-on-surface-variant"
             }`}
+            aria-pressed={mobileTab === k}
           >
-            <span className="material-symbols-outlined text-[18px]">{icon}</span>
+            <span aria-hidden className="material-symbols-outlined text-[18px]">{icon}</span>
             {label}
           </button>
         ))}
@@ -860,7 +865,7 @@ function EditDetails({
       <button
         onClick={() => void submit()}
         disabled={busy || !name.trim()}
-        className="min-h-11 w-full rounded-xl bg-primary-fixed px-4 font-semibold text-on-primary-fixed hover:bg-primary-fixed-dim disabled:cursor-not-allowed disabled:bg-surface-container disabled:text-outline"
+        className={`${primaryBtn} min-h-12 w-full`}
       >
         {busy ? "Saving…" : "Save details"}
       </button>
@@ -900,99 +905,76 @@ function MetaBar({
     FORMAT_LABEL[config.format],
     scoreSpec(config.scoring).label,
     `${session.active.length} players`,
-    `${rounds.length} rounds`,
-    `${config.courts} courts`,
+    `${rounds.length} round${rounds.length === 1 ? "" : "s"}`,
+    `${config.courts} court${config.courts === 1 ? "" : "s"}`,
   ];
+  const upcoming =
+    canEdit && event.status !== "finished" && !!event.startAt && event.startAt > Date.now();
+  // Ikon, tulisan pendek, nama lengkap. Tombol lime ada di dekat skor, bukan di sini.
+  const actions = [
+    ["edit", "Edit", "Edit details", canEdit && onEdit],
+    ["swap_horiz", "Replace", "Replace a player", canEdit && onReplace],
+    ["scoreboard", "Scoreboard", "Scoreboard", onBoard],
+    ["check_circle", "Finish", "Finish session", canEdit && !upcoming && event.status !== "finished" && onFinish],
+    ["restart_alt", "Reopen", "Reopen session", canEdit && event.status === "finished" && (() => void onPatch({ status: "live" }))],
+  ] as const;
   return (
-    <section className="vt-session relative overflow-hidden rounded-2xl bg-navy px-5 py-4 text-white">
+    <section className="vt-session relative overflow-hidden rounded-3xl bg-navy px-5 pb-3 pt-3 text-white">
       <div className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-primary-fixed/10 blur-3xl" />
-      <div className="relative flex flex-wrap items-center justify-between gap-3">
+      <div className="relative">
         <div className="min-w-0">
           <button
             onClick={onBack}
-            className="-ml-1 flex min-h-11 items-center gap-1 px-1 font-label-caps text-label-caps text-white/60 transition hover:text-primary-fixed"
+            className="-ml-1 flex min-h-11 items-center gap-1 px-1 text-sm font-semibold text-white/75 transition hover:text-primary-fixed"
           >
             <span className="material-symbols-outlined text-[16px]">
               arrow_back
             </span>
-            BACK
+            Back
           </button>
-          <div className="flex items-center gap-2">
-            <h2 className="truncate font-display text-xl font-bold">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h2 className="min-w-0 break-words font-display text-2xl font-extrabold leading-tight">
               {config.name}
             </h2>
             <StatusBadge event={event} />
           </div>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-white/60">
+          <p className="mt-1 text-sm text-white/75">
             {items.map((it, i) => (
-              <span key={i} className="flex items-center gap-2">
-                {i > 0 && <span className="text-white/25">·</span>}
-                {it}
+              <span key={i} className="inline-block whitespace-pre">
+                {i < items.length - 1 ? `${it} · ` : it}
               </span>
             ))}
           </p>
-          {(canEdit || onBoard) && (
-            <div className="mt-1 flex flex-wrap gap-x-5">
-              {(
-                [
-                  ["edit", "Edit details", canEdit && onEdit],
-                  ["swap_horiz", "Replace a player", canEdit && onReplace],
-                  ["scoreboard", "Scoreboard", onBoard],
-                ] as const
-              ).map(
-                ([icon, label, run]) =>
-                  run && (
-                    <button
-                      key={label}
-                      onClick={run}
-                      className="flex min-h-11 items-center gap-1 text-sm font-semibold text-white/80 hover:text-primary-fixed"
-                    >
-                      <span className="material-symbols-outlined text-[18px]" aria-hidden>
-                        {icon}
-                      </span>
-                      {label}
-                    </button>
-                  )
-              )}
-            </div>
-          )}
         </div>
-        {canEdit &&
-          (event.status === "finished" ? (
-            // Sudah selesai → tak ada tombol finish; tawarkan buka kembali.
-            <button
-              onClick={() => void onPatch({ status: "live" })}
-              className="flex items-center gap-1.5 rounded-xl border border-white/25 px-4 py-2.5 font-semibold text-white transition hover:bg-white/10 active:scale-95"
-            >
-              <span className="material-symbols-outlined text-[20px]">
-                restart_alt
-              </span>
-              Reopen
-            </button>
-          ) : event.startAt && event.startAt > Date.now() ? (
-            // Terjadwal (belum waktunya) → tombol mulai lebih awal.
-            // (Otomatis jadi "berlangsung" begitu waktu lewat.)
-            <button
-              onClick={() => void onPatch({ startAt: null })}
-              className="flex items-center gap-1.5 rounded-xl bg-primary-fixed px-4 py-2.5 font-semibold text-on-primary-fixed transition hover:bg-primary-fixed-dim active:scale-95"
-            >
-              <span className="material-symbols-outlined text-[20px]">
-                play_arrow
-              </span>
-              Start now
-            </button>
-          ) : (
-            // Berlangsung → tombol selesai (dengan konfirmasi).
-            <button
-              onClick={onFinish}
-              className="flex items-center gap-1.5 rounded-xl bg-primary-fixed px-4 py-2.5 font-semibold text-on-primary-fixed transition hover:bg-primary-fixed-dim active:scale-95"
-            >
-              <span className="material-symbols-outlined text-[20px]">
-                check_circle
-              </span>
-              Mark finished
-            </button>
-          ))}
+        {actions.some(([, , , run]) => run) && (
+          <div className="-mx-2 mt-3 flex justify-around gap-1 border-t border-white/15 pt-2 md:mx-0 md:justify-start md:gap-6">
+            {actions.map(
+              ([icon, label, full, run]) =>
+                run && (
+                  <button
+                    key={label}
+                    onClick={run}
+                    aria-label={full}
+                    className="flex min-h-14 min-w-14 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-xs font-semibold text-white/80 transition hover:bg-white/10 hover:text-white"
+                  >
+                    <span className="material-symbols-outlined text-[22px]" aria-hidden>
+                      {icon}
+                    </span>
+                    {label}
+                  </button>
+                )
+            )}
+          </div>
+        )}
+        {upcoming && (
+          // Terjadwal: boleh dimulai lebih awal (otomatis "Live" begitu waktunya lewat).
+          <button
+            onClick={() => void onPatch({ startAt: null })}
+            className={`${primaryBtn} mt-2 min-h-12 w-full md:w-auto md:px-10`}
+          >
+            Start now
+          </button>
+        )}
       </div>
     </section>
   );
@@ -1001,9 +983,11 @@ function MetaBar({
 function RoundsPanel({
   session,
   canEdit,
+  onFinish,
 }: {
   session: Session;
   canEdit: boolean;
+  onFinish?: () => void;
 }) {
   const { rounds, scores, config } = session;
   // Shuffle hanya boleh sebelum ada skor (acak ulang merusak hasil tercatat).
@@ -1029,6 +1013,10 @@ function RoundsPanel({
   const target = isScheduledFormat(config.format) ? null : config.targetRounds;
   const targetDone =
     target !== null && rounds.length === target && session.lastRoundComplete;
+  const allScored = unscoredCount(rounds, scores) === 0;
+  // Langkah berikutnya, satu saja yang lime: isi skor → ronde baru → selesai.
+  const done = allScored && (isScheduledFormat(config.format) || target === null || rounds.length >= target);
+  const nextUp = !done && session.lastRoundComplete && !isScheduledFormat(config.format);
   const pickMatch = picking
     ? round?.matches.find((m) => m.court === picking.court)
     : undefined;
@@ -1046,7 +1034,7 @@ function RoundsPanel({
               aria-current={i === active}
               className={`flex h-11 min-w-11 items-center justify-center gap-0.5 rounded-lg px-2 font-data-mono text-sm font-bold transition ${
                 i === active
-                  ? "bg-primary-fixed text-on-primary-fixed"
+                  ? "bg-navy text-white"
                   : "bg-surface-container text-on-surface-variant hover:bg-surface-container-high"
               }`}
             >
@@ -1064,7 +1052,7 @@ function RoundsPanel({
       {round && (
         <div className="space-y-3">
           {round.resting.length > 0 && (
-            <p className="rounded-lg border-l-2 border-primary-fixed-dim bg-surface-container-low px-3 py-2 text-xs text-on-surface-variant">
+            <p className="rounded-lg bg-surface-container-low px-3 py-2 text-sm text-on-surface-variant">
               Resting: {round.resting.join(", ")}
             </p>
           )}
@@ -1078,13 +1066,13 @@ function RoundsPanel({
             return (
               <div
                 key={m.court}
-                className="rounded-xl border border-outline-variant/40 bg-surface-container-low p-3"
+                className="rounded-xl border border-outline-variant/40 bg-surface-container-low px-3 pb-3 pt-2"
               >
-                <div className="mb-2 flex items-center justify-between font-label-caps text-label-caps text-on-surface-variant">
-                  <span>COURT {m.court}</span>
+                <div className="mb-1 flex min-h-6 items-center justify-between text-xs font-semibold text-on-surface-variant">
+                  <span>Court {m.court}</span>
                   {played && (
-                    <span className="rounded-full bg-primary-container px-2 py-0.5 text-on-primary-container">
-                      DONE
+                    <span className="rounded-full bg-success-container px-2 py-0.5 text-on-success-container">
+                      Done
                     </span>
                   )}
                 </div>
@@ -1123,18 +1111,31 @@ function RoundsPanel({
         </div>
       )}
 
-      {canEdit && targetDone && (
-        <p role="status" className="mt-4 rounded-xl bg-surface-container-low px-3 py-2.5 text-sm">
-          {target === 1 ? "The planned round is" : `All ${target} planned rounds are`} played. Mark the
-          session finished, or play another round.
-        </p>
+      {canEdit && (targetDone || (done && onFinish)) && (
+        <div className="mt-4 space-y-3 rounded-xl bg-success-container p-3 text-sm text-on-success-container">
+          <p role="status">
+            {!targetDone
+              ? "Every match has a score."
+              : `${target === 1 ? "The planned round is" : `All ${target} planned rounds are`} played.`}{" "}
+            Mark the session finished, or play another round.
+          </p>
+          {onFinish && (
+            <button onClick={onFinish} className={`${primaryBtn} min-h-12 w-full`}>
+              Finish session
+            </button>
+          )}
+        </div>
       )}
       {canEdit && (
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             onClick={session.addRound}
             disabled={!session.canAddRound}
-            className="min-h-11 flex-1 rounded-xl bg-navy px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:bg-surface-container disabled:text-outline"
+            className={`min-h-12 flex-1 rounded-xl px-4 text-sm font-semibold transition disabled:cursor-not-allowed disabled:bg-surface-container disabled:text-outline ${
+              nextUp
+                ? "bg-primary-fixed text-on-primary-fixed hover:bg-primary-fixed-dim"
+                : "border border-outline-variant hover:bg-surface-container-low"
+            }`}
           >
             {isScheduledFormat(config.format)
               ? "Add 1 round"
@@ -1182,12 +1183,17 @@ function RoundsPanel({
 }
 
 function ScoreChip({ value, win = false }: { value?: number; win?: boolean }) {
+  // Hanya skor yang berubah yang bergerak, bukan semua saat halaman dibuka.
+  const first = useRef(value);
   return (
     <span
-      className={`grid h-11 w-10 shrink-0 sm:w-12 place-items-center rounded-lg font-data-mono text-lg font-bold tabular-nums ${
+      key={value}
+      className={`${value !== undefined && value !== first.current ? "score-pop" : ""} grid h-11 w-10 shrink-0 sm:w-12 place-items-center rounded-lg font-data-mono text-lg font-bold tabular-nums ${
         win
           ? "bg-primary-fixed text-on-primary-fixed"
-          : "bg-navy text-primary-fixed"
+          : value === undefined
+            ? "border border-outline bg-surface-container-lowest text-on-surface-variant"
+            : "bg-navy text-white"
       }`}
     >
       {value ?? "–"}
@@ -1234,14 +1240,14 @@ function ScorePicker({
 
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-navy/60 p-4"
+      className="sim-fade-in fixed inset-0 z-50 flex items-end justify-center bg-black/50 md:items-center md:p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`Score, round ${roundIndex + 1}, court ${match.court}`}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-surface-container-lowest p-5 shadow-xl"
+        className="sim-sheet-in max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-surface-container-lowest p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl md:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 text-sm font-semibold text-on-surface-variant">
@@ -1275,9 +1281,9 @@ function ScorePicker({
             <button
               key={n}
               onClick={() => pick(n)}
-              className={`min-h-11 rounded-lg font-data-mono text-sm font-bold tabular-nums transition ${
+              className={`min-h-12 rounded-lg font-data-mono text-base font-bold tabular-nums transition ${
                 value[side] === n
-                  ? "bg-primary-fixed text-on-primary-fixed"
+                  ? "bg-navy text-white"
                   : "bg-surface-container text-on-surface hover:bg-surface-container-high"
               }`}
             >
@@ -1325,11 +1331,11 @@ function TeamScoreTab({
       onClick={onClick}
       className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-left transition ${
         active
-          ? "border-primary bg-primary-container/30 ring-1 ring-primary"
+          ? "border-navy ring-1 ring-navy"
           : "border-outline-variant hover:border-outline"
       }`}
     >
-      <span className="truncate text-sm font-semibold">{label}</span>
+      <span className="line-clamp-2 min-w-0 break-words text-sm font-semibold">{label}</span>
       <span className="ml-2 font-data-mono text-lg font-bold tabular-nums">
         {value ?? "–"}
       </span>

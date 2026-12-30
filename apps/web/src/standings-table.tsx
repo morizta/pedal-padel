@@ -44,16 +44,16 @@ export function StandingsTable({
       <thead>
         <tr className="border-b border-outline-variant/30 text-left font-label-caps text-label-caps text-on-surface-variant">
           <th className="pb-2 pr-2">#</th>
-          <th className="pb-2">PLAYER</th>
+          <th className="pb-2">Player</th>
           <th className="pb-2 pl-2 text-right">P</th>
           <th className="pb-2 pl-1.5 text-right" title="Wins-Losses-Ties">
             W-L-T
           </th>
           <th className="pb-2 pl-1.5 text-right" title="Matches played">
-            PLAYED
+            Played
           </th>
           <th className="pb-2 pl-1.5 text-right" title="Point difference">
-            DIFF
+            Diff
           </th>
         </tr>
       </thead>
@@ -75,11 +75,11 @@ export function StandingsTable({
               <span
                 className={`grid h-6 w-6 place-items-center rounded-full font-data-mono text-xs font-bold ${
                   rank === 1
-                    ? "bg-elo-gold/20 text-elo-bronze"
+                    ? "bg-elo-gold/20 text-on-warning-container"
                     : rank === 2
                       ? "bg-elo-silver/20 text-on-surface-variant"
                       : rank === 3
-                        ? "bg-elo-bronze/15 text-elo-bronze"
+                        ? "bg-elo-bronze/15 text-on-warning-container"
                         : "text-on-surface-variant"
                 }`}
               >

@@ -31,7 +31,7 @@ import {
   type Person,
 } from "./people";
 import { norm } from "./players";
-import { Card, errMsg, Modal, TeamAvatar } from "./ui";
+import { Card, errMsg, Modal, picked, TeamAvatar, unpicked } from "./ui";
 import { useAsync } from "./useAsync";
 
 const btn =
@@ -99,8 +99,8 @@ export function FilterChips({
           aria-pressed={key(f) === key(value)}
           className={`min-h-11 max-w-full truncate rounded-xl px-3 text-sm font-semibold transition ${
             key(f) === key(value)
-              ? "bg-primary-fixed text-on-primary-fixed"
-              : "border border-outline-variant text-on-surface-variant hover:bg-surface-container-low"
+              ? picked
+              : unpicked
           }`}
         >
           {label}
@@ -132,8 +132,8 @@ export function GenderButtons({
           onClick={() => onChange(g)}
           className={`min-h-11 rounded-xl px-3 text-sm font-semibold transition disabled:opacity-40 ${
             value === g
-              ? "bg-primary-fixed text-on-primary-fixed"
-              : "border border-outline-variant hover:bg-surface-container-low"
+              ? picked
+              : unpicked
           }`}
         >
           {g === "male" ? "Male" : "Female"}

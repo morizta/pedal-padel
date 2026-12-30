@@ -190,13 +190,13 @@ function ScheduleSimulation({
                 / {pad(total)}
               </span>
               {playing && (
-                <span className="ml-1.5 flex items-center gap-1 text-[10px] font-bold tracking-wider text-primary-fixed">
+                <span className="ml-1.5 flex items-center gap-1 text-xs font-bold tracking-wider text-primary-fixed">
                   <span className="sim-blink h-1.5 w-1.5 rounded-full bg-primary-fixed" />
                   LIVE
                 </span>
               )}
             </div>
-            <div className="text-right text-[11px] leading-tight text-white/55">
+            <div className="text-right text-xs leading-tight text-white/55">
               <div className="font-data-mono text-sm font-bold text-white">
                 {playedMatches}
               </div>
@@ -215,7 +215,7 @@ function ScheduleSimulation({
             <button
               onClick={replay}
               title="Replay"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/25 text-white/80 transition hover:bg-white/10 active:scale-95"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/25 text-white/80 transition hover:bg-white/10 active:scale-95"
             >
               <span className="material-symbols-outlined text-[18px]">
                 restart_alt
@@ -223,7 +223,7 @@ function ScheduleSimulation({
             </button>
             <button
               onClick={() => (done ? replay() : setPlaying((v) => !v))}
-              className="flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary-fixed px-4 text-sm font-bold text-on-primary-fixed transition hover:bg-primary-fixed-dim active:scale-95"
+              className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-primary-fixed px-4 text-sm font-bold text-on-primary-fixed transition hover:bg-primary-fixed-dim active:scale-95"
             >
               <span className="material-symbols-outlined fill text-[18px]">
                 {done ? "replay" : playing ? "pause" : "play_arrow"}
@@ -237,7 +237,7 @@ function ScheduleSimulation({
               }}
               disabled={done}
               title="Skip to end"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-white/25 text-white/80 transition hover:bg-white/10 active:scale-95 disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/25"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-white/25 text-white/80 transition hover:bg-white/10 active:scale-95 disabled:cursor-not-allowed disabled:border-white/10 disabled:text-white/25"
             >
               <span className="material-symbols-outlined text-[18px]">
                 last_page
@@ -311,7 +311,7 @@ function ScheduleSimulation({
           icon="rotate_right"
           title="Rotation"
           meta={
-            <span className="shrink-0 font-data-mono text-[11px] text-outline">
+            <span className="shrink-0 font-data-mono text-xs text-outline">
               swipe &rarr;
             </span>
           }
@@ -342,7 +342,7 @@ function ScheduleSimulation({
                       R{pad(r.index + 1)}
                     </span>
                     <span
-                      className={`font-data-mono text-[10px] ${newest ? "text-on-primary-fixed/70" : "text-white/50"}`}
+                      className={`font-data-mono text-xs ${newest ? "text-on-primary-fixed/70" : "text-white/50"}`}
                     >
                       {r.matches.length}/{courts} CRT
                     </span>
@@ -354,18 +354,18 @@ function ScheduleSimulation({
                         className="rounded-lg bg-surface-container-low px-2 py-1.5"
                       >
                         <div className="flex items-center gap-1.5">
-                          <span className="min-w-0 flex-1 text-[11px] font-semibold leading-snug">
+                          <span className="min-w-0 flex-1 text-xs font-semibold leading-snug">
                             {m.teamA.join(" + ")}
                           </span>
                           <span className="h-4 w-px shrink-0 bg-primary-fixed-dim" />
-                          <span className="min-w-0 flex-1 text-right text-[11px] font-semibold leading-snug">
+                          <span className="min-w-0 flex-1 text-right text-xs font-semibold leading-snug">
                             {m.teamB.join(" + ")}
                           </span>
                         </div>
                       </div>
                     ))}
                     {r.resting.length > 0 && (
-                      <p className="line-clamp-2 px-0.5 pt-0.5 text-[10px] text-outline">
+                      <p className="line-clamp-2 px-0.5 pt-0.5 text-xs text-outline">
                         rest &middot; {r.resting.join(", ")}
                       </p>
                     )}
@@ -387,14 +387,14 @@ function ScheduleSimulation({
             icon="hub"
             title="Pair coverage"
             meta={
-              <span className="shrink-0 font-data-mono text-[11px] text-outline">
+              <span className="shrink-0 font-data-mono text-xs text-outline">
                 {Object.keys(partnerCount).length}/
                 {(names.length * (names.length - 1)) / 2}
               </span>
             }
           >
             <div className="overflow-x-auto">
-              <table className="w-full min-w-max border-separate border-spacing-0.5 text-center text-[11px]">
+              <table className="w-full min-w-max border-separate border-spacing-0.5 text-center text-xs">
                 <thead>
                   <tr className="text-outline">
                     <th className="p-0.5"></th>
@@ -442,7 +442,7 @@ function ScheduleSimulation({
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-outline">
+            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-outline">
               <span className="flex items-center gap-1">
                 <span className="h-3 w-3 rounded bg-primary-fixed" /> paired once
               </span>
@@ -516,7 +516,7 @@ export function SimulationModal({
             <h3 className="font-display text-lg font-bold leading-tight">
               Schedule simulation
             </h3>
-            <p className="truncate font-data-mono text-[11px] text-on-surface-variant">
+            <p className="truncate font-data-mono text-xs text-on-surface-variant">
               {FORMAT_LABEL[format]} &middot; {names.length} players &middot;{" "}
               {courts} court{courts > 1 ? "s" : ""}
             </p>
@@ -524,7 +524,7 @@ export function SimulationModal({
           <button
             onClick={onClose}
             aria-label="Close"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-on-surface-variant transition hover:bg-surface-container"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-on-surface-variant transition hover:bg-surface-container"
           >
             <span className="material-symbols-outlined">close</span>
           </button>

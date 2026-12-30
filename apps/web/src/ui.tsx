@@ -64,28 +64,28 @@ export function Modal({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
+      className="sim-fade-in fixed inset-0 z-50 m-0! flex items-end justify-center bg-black/50 md:items-center md:p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-surface-container-lowest text-on-surface shadow-2xl"
+        className="sim-sheet-in flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl md:rounded-3xl bg-surface-container-lowest text-on-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="relative shrink-0 bg-navy px-6 pb-4 pt-5 text-white">
+        <div className="relative shrink-0 border-b border-outline-variant/40 py-4 pl-5 pr-14">
           <button
             onClick={onClose}
             aria-label="Close"
-            className="absolute right-1.5 top-1.5 grid h-11 w-11 place-items-center rounded-full text-white/55 transition hover:bg-white/10 hover:text-white"
+            className="absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-xl text-on-surface-variant transition hover:bg-surface-container-low"
           >
             <span className="material-symbols-outlined text-[20px]">close</span>
           </button>
-          <h3 className="font-display text-lg font-bold">{title}</h3>
-          <p className="text-xs text-white/55">{subtitle}</p>
+          <h3 className="font-display text-xl font-bold">{title}</h3>
+          <p className="text-sm text-on-surface-variant">{subtitle}</p>
         </div>
-        <div className="space-y-5 overflow-y-auto p-5">{children}</div>
+        <div className="space-y-5 overflow-y-auto p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">{children}</div>
       </div>
     </div>
   );
@@ -131,9 +131,9 @@ export function eventStatus(
 }
 
 const STATUS_STYLE: Record<SessionStatus, { label: string; cls: string }> = {
-  planned: { label: "Planned", cls: "bg-amber-100 text-amber-900" },
-  scheduled: { label: "Scheduled", cls: "bg-amber-100 text-amber-900" },
-  live: { label: "Live", cls: "bg-green-100 text-green-900" },
+  planned: { label: "Planned", cls: "bg-warning-container text-on-warning-container" },
+  scheduled: { label: "Scheduled", cls: "bg-warning-container text-on-warning-container" },
+  live: { label: "Live", cls: "bg-success-container text-on-success-container" },
   finished: {
     label: "Finished",
     cls: "bg-surface-container text-on-surface-variant",
@@ -151,11 +151,15 @@ export function StatusBadge({
   event: { status: string; startAt: number | null };
   className?: string;
 }) {
-  const { label, cls } = STATUS_STYLE[eventStatus(event)];
+  const status = eventStatus(event);
+  const { label, cls } = STATUS_STYLE[status];
   return (
     <span
-      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${cls} ${className}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${cls} ${className}`}
     >
+      {status === "live" && (
+        <span aria-hidden className="sim-blink h-1.5 w-1.5 rounded-full bg-win-green" />
+      )}
       {label}
     </span>
   );
@@ -197,13 +201,13 @@ export function RichText({
       type="button"
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => cmd(c)}
-      className="grid h-8 w-8 place-items-center rounded text-on-surface-variant hover:bg-surface-container-high"
+      className="grid h-11 w-11 place-items-center rounded-lg text-on-surface-variant hover:bg-surface-container-high"
     >
       <span className="material-symbols-outlined text-[18px]">{icon}</span>
     </button>
   );
   return (
-    <div className="overflow-hidden rounded-lg border border-outline-variant">
+    <div className="overflow-hidden rounded-xl border border-outline-variant focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/30">
       <div className="flex gap-0.5 border-b border-outline-variant/50 bg-surface-container-low p-1">
         <Btn c="bold" icon="format_bold" />
         <Btn c="italic" icon="format_italic" />
@@ -216,7 +220,7 @@ export function RichText({
         suppressContentEditableWarning
         onInput={() => onChange(ref.current?.innerHTML ?? "")}
         data-placeholder={placeholder}
-        className="min-h-24 px-3 py-2 text-sm outline-none [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
+        className="min-h-24 px-3 py-2 text-base outline-none [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
       />
     </div>
   );
@@ -327,12 +331,13 @@ export function DateTimePicker({
         </span>
       </button>
       {open && (
-        <div className="absolute left-0 z-50 mt-2 w-72 rounded-2xl border border-outline-variant bg-surface-container-lowest p-3 shadow-xl">
+        <div className="sim-fade-in absolute left-0 z-50 mt-2 w-full min-w-64 max-w-sm rounded-2xl border border-outline-variant bg-surface-container-lowest p-3 shadow-xl">
           <div className="mb-2 flex items-center justify-between">
             <button
               type="button"
               onClick={() => setView(new Date(year, month - 1, 1))}
-              className="grid h-8 w-8 place-items-center rounded-lg text-on-surface-variant hover:bg-surface-container"
+              aria-label="Previous month"
+              className="grid h-11 w-11 place-items-center rounded-lg text-on-surface-variant hover:bg-surface-container"
             >
               <span className="material-symbols-outlined text-[20px]">chevron_left</span>
             </button>
@@ -342,12 +347,13 @@ export function DateTimePicker({
             <button
               type="button"
               onClick={() => setView(new Date(year, month + 1, 1))}
-              className="grid h-8 w-8 place-items-center rounded-lg text-on-surface-variant hover:bg-surface-container"
+              aria-label="Next month"
+              className="grid h-11 w-11 place-items-center rounded-lg text-on-surface-variant hover:bg-surface-container"
             >
               <span className="material-symbols-outlined text-[20px]">chevron_right</span>
             </button>
           </div>
-          <div className="grid grid-cols-7 text-center font-label-caps text-[10px] text-on-surface-variant">
+          <div className="grid grid-cols-7 text-center font-label-caps text-xs text-on-surface-variant">
             {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
               <span key={d} className="py-1">
                 {d}
@@ -363,9 +369,9 @@ export function DateTimePicker({
                   key={i}
                   type="button"
                   onClick={() => pickDay(d)}
-                  className={`h-8 rounded-lg text-sm transition ${
+                  className={`h-11 rounded-lg text-sm tabular-nums transition ${
                     isSel(d)
-                      ? "bg-primary-fixed font-bold text-on-primary-fixed"
+                      ? "bg-navy font-bold text-white"
                       : "hover:bg-surface-container"
                   }`}
                 >
@@ -387,12 +393,12 @@ export function DateTimePicker({
                 const m = Number(ms ?? "0");
                 if (!Number.isNaN(h)) setTime(h, Number.isNaN(m) ? 0 : m);
               }}
-              className="input flex-1 py-1.5"
+              className="input flex-1"
             />
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="rounded-lg bg-primary-fixed px-3 py-1.5 text-sm font-semibold text-on-primary-fixed hover:bg-primary-fixed-dim"
+              className="min-h-11 rounded-xl bg-primary-fixed px-4 text-sm font-semibold text-on-primary-fixed hover:bg-primary-fixed-dim"
             >
               Done
             </button>
@@ -405,7 +411,7 @@ export function DateTimePicker({
 
 export function Legend({ items }: { items: [string, string][] }) {
   return (
-    <dl className="mt-4 space-y-1 border-t border-outline-variant/30 pt-3 text-[11px] text-on-surface-variant">
+    <dl className="mt-4 space-y-1 border-t border-outline-variant/30 pt-3 text-xs text-on-surface-variant">
       {items.map(([k, v]) => (
         <div key={k} className="flex gap-2">
           <dt className="w-12 shrink-0 font-semibold text-on-surface">{k}</dt>
@@ -428,7 +434,7 @@ export function Card({
   return (
     <section className="rounded-2xl border border-outline-variant/40 bg-surface-container-lowest p-5 shadow-sm">
       <div className="mb-4 flex items-center justify-between gap-2">
-        <h3 className="font-display text-base font-bold">{title}</h3>
+        <h3 className="font-display text-lg font-bold">{title}</h3>
         {action}
       </div>
       {children}
@@ -465,7 +471,7 @@ export function Toggle({
   offLabel: string;
 }) {
   return (
-    <div className="flex w-full rounded-xl border border-outline-variant bg-surface-container p-1 text-sm">
+    <div className={`w-full ${segments}`}>
       {[
         { v: true, label: onLabel },
         { v: false, label: offLabel },
@@ -474,11 +480,8 @@ export function Toggle({
           key={o.label}
           type="button"
           onClick={() => onChange(o.v)}
-          className={`flex-1 rounded-lg px-3 py-2 font-semibold transition ${
-            value === o.v
-              ? "bg-surface-container-lowest text-on-surface shadow-sm"
-              : "text-on-surface-variant hover:text-on-surface"
-          }`}
+          aria-pressed={value === o.v}
+          className={segment(value === o.v)}
         >
           {o.label}
         </button>
@@ -527,7 +530,7 @@ export function TeamAvatar({ name, src }: { name: string; src?: string | null })
   }
   return (
     <span
-      className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${avatarColor(
+      className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold ${avatarColor(
         name
       )}`}
     >
@@ -557,7 +560,7 @@ export function StateText({
   emptyText: string;
   onRetry?: () => void;
 }) {
-  if (loading) return <p className="text-sm text-on-surface-variant">Loading…</p>;
+  if (loading) return <p role="status" className="animate-pulse text-sm text-on-surface-variant">Loading…</p>;
   if (error)
     return (
       <p role="alert" className="text-sm text-error">
@@ -573,9 +576,22 @@ export function StateText({
   return null;
 }
 
+/** Pilihan aktif. Lime disimpan untuk satu aksi utama per layar dan pemenang. */
+export const picked = "border border-navy bg-navy text-white";
+export const unpicked =
+  "border border-outline-variant text-on-surface-variant hover:bg-surface-container-low";
+export const segments =
+  "flex rounded-xl bg-surface-container p-1 text-sm font-semibold";
+export const segment = (on: boolean) =>
+  `min-h-11 min-w-0 flex-1 rounded-lg px-1 transition ${
+    on
+      ? "bg-surface-container-lowest text-on-surface shadow-sm"
+      : "text-on-surface-variant hover:text-on-surface"
+  }`;
+
 const btnBase =
-  "min-h-11 rounded-xl px-4 text-sm font-semibold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40";
-export const primaryBtn = `${btnBase} bg-primary-fixed text-on-primary-fixed hover:bg-primary-fixed-dim`;
+  "min-h-11 rounded-xl px-4 text-sm font-semibold transition active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-40";
+export const primaryBtn = `${btnBase} bg-primary-fixed text-on-primary-fixed hover:bg-primary-fixed-dim disabled:bg-surface-container-high disabled:text-outline disabled:opacity-100`;
 export const outlineBtn = `${btnBase} border border-outline-variant text-on-surface hover:bg-surface-container-low`;
 
 /** Salin atau bagikan link. Menyalin butuh ketukan tersendiri di iPhone. */
@@ -596,7 +612,7 @@ export function ShareLink({ url, label, text }: { url: string; label: string; te
         value={url}
         aria-label={label}
         onFocus={(e) => e.target.select()}
-        className="input min-h-11 w-full"
+        className="input"
       />
       <div className="flex gap-2">
         <button onClick={() => void copy()} className={`${primaryBtn} flex-1`}>

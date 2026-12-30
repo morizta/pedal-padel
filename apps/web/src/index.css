@@ -42,50 +42,38 @@
   --color-elo-gold: #f59e0b;
   --color-elo-silver: #94a3b8;
   --color-elo-bronze: #b45309;
-  --color-win-green: #22c55e;
-  --color-loss-red: #ef4444;
-  --color-reliability-dimmed: #64748b;
-  --color-error: #ba1a1a;
+  --color-win-green: #15803d; /* naik, menang, selisih plus */
+  --color-loss-red: #c62828; /* turun, kalah */
+  --color-error: #ba1a1a; /* gagal, menghapus */
   --color-error-container: #ffdad6;
   --color-on-error-container: #93000a;
+  --color-success-container: #d3f5dd; /* sedang berjalan, sudah beres */
+  --color-on-success-container: #0b5128;
+  --color-warning-container: #ffefc7; /* belum mulai, tamu, perlu perhatian */
+  --color-on-warning-container: #7a4100;
 
   /* Fonts */
   --font-display: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --font-display-elo: "Hanken Grotesk", sans-serif;
-  --font-headline-lg: "Hanken Grotesk", sans-serif;
-  --font-title-md: "Hanken Grotesk", sans-serif;
-  --font-body-md: "Inter", sans-serif;
-  --font-body-sm: "Inter", sans-serif;
   --font-label-caps: "Inter", sans-serif;
   --font-data-mono: "JetBrains Mono", monospace;
 
-  /* Named text sizes */
-  --text-display-elo: 48px;
-  --text-display-elo--line-height: 56px;
-  --text-display-elo--font-weight: 800;
-  --text-display-elo--letter-spacing: -0.02em;
-  --text-headline-lg: 24px;
-  --text-headline-lg--line-height: 32px;
-  --text-headline-lg--font-weight: 700;
-  --text-headline-lg-mobile: 20px;
-  --text-headline-lg-mobile--line-height: 28px;
-  --text-headline-lg-mobile--font-weight: 700;
-  --text-title-md: 18px;
-  --text-title-md--line-height: 24px;
-  --text-title-md--font-weight: 600;
-  --text-body-md: 16px;
-  --text-body-md--line-height: 24px;
-  --text-body-sm: 14px;
-  --text-body-sm--line-height: 20px;
-  --text-label-caps: 12px;
-  --text-label-caps--line-height: 16px;
+  /* Ukuran teks: xs 12 (terkecil), sm 14, base 16, lg 18, xl 20, 2xl 24,
+     title 28 (judul halaman). Jangan memakai ukuran lepas untuk teks. */
+  --text-title: 1.75rem;
+  --text-title--line-height: 1.2;
+  --text-title--font-weight: 800;
+  --text-title--letter-spacing: -0.02em;
+  --text-label-caps: 0.75rem;
+  --text-label-caps--line-height: 1rem;
   --text-label-caps--font-weight: 600;
-  --text-label-caps--letter-spacing: 0.05em;
-  --text-data-mono: 13px;
-  --text-data-mono--line-height: 16px;
-  --text-data-mono--font-weight: 500;
+  --text-label-caps--letter-spacing: 0.02em;
+
+  /* Gerak: singkat, melambat di akhir. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --default-transition-duration: 160ms;
+  --default-transition-timing-function: var(--ease-out);
 }
 
 :root {
@@ -97,6 +85,50 @@ body {
   font-family: var(--font-sans);
   background-color: var(--color-surface);
   color: var(--color-on-surface);
+}
+
+@layer base {
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background-color: var(--color-primary-fixed);
+    color: var(--color-on-primary-fixed);
+  }
+  input,
+  textarea,
+  [contenteditable] {
+    caret-color: var(--color-primary);
+  }
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"] {
+    accent-color: var(--color-primary);
+  }
+  button,
+  a,
+  label,
+  summary,
+  select {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Semua tombol terasa ditekan, juga yang tidak punya gaya sendiri. */
+  button:active:not(:disabled) {
+    scale: 0.98;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus, var(--color-tertiary));
+    outline-offset: 2px;
+  }
+  .bg-navy {
+    --focus: var(--color-primary-fixed);
+  }
 }
 
 /* Material Symbols */
@@ -138,7 +170,7 @@ body {
 
 @layer components {
   .input {
-    @apply w-full rounded-xl border border-outline-variant bg-surface-container-lowest px-3.5 py-2.5 text-sm text-on-surface outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/30;
+    @apply w-full rounded-xl border border-outline-variant bg-surface-container-lowest min-h-11 px-3.5 py-2 text-base text-on-surface outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/30;
   }
 }
 
@@ -183,6 +215,16 @@ body {
   animation: sim-fade-in 0.22s ease-out both;
 }
 
+/* Skor yang baru diisi. */
+@keyframes score-pop {
+  40% {
+    scale: 1.14;
+  }
+}
+.score-pop {
+  animation: score-pop 0.28s var(--ease-out);
+}
+
 /* Podium: posisi 3, 2, lalu 1 naik satu per satu. */
 @keyframes podium-rise {
   from {
@@ -213,12 +255,17 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sim-pop,
-  .sim-sheet-in,
-  .sim-fade-in,
-  .podium-rise,
-  .sim-blink {
-    animation: none;
+  *,
+  ::before,
+  ::after,
+  ::backdrop,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 

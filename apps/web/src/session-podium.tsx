@@ -49,7 +49,7 @@ export function SessionPodium({
     if (rise) heading.current?.focus({ preventScroll: true });
   }, [rise]);
   return (
-    <section className="overflow-hidden rounded-2xl bg-navy px-4 pb-5 pt-5 text-white">
+    <section className="overflow-hidden rounded-3xl bg-navy px-4 pb-5 pt-5 text-white">
       <h3 ref={heading} tabIndex={-1} className="text-center font-display text-xl font-bold outline-none">
         Final result
       </h3>

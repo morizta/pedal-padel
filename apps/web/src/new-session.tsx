@@ -1131,7 +1131,7 @@ function WhoIsPlaying({
                       </span>
                     )}
                     {matchday && on !== !!home && (
-                      <span className="block text-xs text-elo-bronze">
+                      <span className="block text-xs text-on-warning-container">
                         {home
                           ? "Absent, stays in the division"
                           : "Substitute, can't go up or down"}

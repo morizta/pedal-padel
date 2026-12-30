@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { MatchRules } from "./match-rules";
 import type { Format, ScoringConfig } from "./session";
 import type { RankMode, SortBy } from "./session-result";
-import { Field, FORMAT_LABEL, Toggle } from "./ui";
+import { Field, FORMAT_LABEL, picked, segment, segments, Toggle, unpicked } from "./ui";
 
 const FORMATS: { id: Format; name: string; desc: string }[] = [
   {
@@ -49,18 +49,14 @@ function SortToggle({
   onChange: (v: SortBy) => void;
 }) {
   return (
-    <div className="flex w-full overflow-hidden rounded-xl border border-outline-variant text-sm font-semibold">
+    <div className={segments}>
       {(["points", "wins"] as const).map((k) => (
         <button
           key={k}
           type="button"
           onClick={() => onChange(k)}
           aria-pressed={value === k}
-          className={`min-h-11 flex-1 px-3 transition ${
-            value === k
-              ? "bg-primary-fixed text-on-primary-fixed"
-              : "text-on-surface-variant hover:bg-surface-container-low"
-          }`}
+          className={segment(value === k)}
         >
           {k === "points" ? "Points" : "Wins"}
         </button>
@@ -106,8 +102,8 @@ export function Chip({
       aria-pressed={active}
       className={`min-h-11 min-w-11 rounded-full px-4 text-sm font-semibold transition ${
         active
-          ? "bg-primary-fixed text-on-primary-fixed"
-          : "border border-outline-variant text-on-surface-variant hover:bg-surface-container"
+          ? picked
+          : unpicked
       }`}
     >
       {label}
@@ -133,8 +129,8 @@ export function FormatPicker({
             aria-pressed={f.id === value}
             className={`min-h-11 rounded-xl px-3 py-2 text-left text-sm font-semibold transition ${
               f.id === value
-                ? "bg-primary-fixed text-on-primary-fixed"
-                : "border border-outline-variant hover:bg-surface-container-low"
+                ? picked
+                : unpicked
             }`}
           >
             {f.name}

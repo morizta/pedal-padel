@@ -182,9 +182,9 @@ export function TierBadge({ index, total }: { index: number; total: number }) {
   const label = tierLabel(index, total);
   return (
     <span
-      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
+      className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
         label === "Upper"
-          ? "bg-elo-gold/20 text-elo-bronze"
+          ? "bg-elo-gold/20 text-on-warning-container"
           : "bg-surface-container text-on-surface-variant"
       }`}
     >
@@ -435,7 +435,7 @@ export function DivisionSettings({
                 onChange={(format) => changeRules({ format })}
               />
               {isTeamFormat(rules.format) && (
-                <p className="text-sm text-elo-bronze">
+                <p className="text-sm text-on-warning-container">
                   Partners always finish level, so promotion ties are common.
                 </p>
               )}

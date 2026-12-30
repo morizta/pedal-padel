@@ -88,27 +88,27 @@ export function DialogHost() {
 
   return (
     <div
-      className="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
+      className="sim-fade-in fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:items-center"
       onClick={() => close(isAlert)}
     >
       <div
-        className="w-full max-w-xs overflow-hidden rounded-3xl bg-surface-container-lowest text-on-surface shadow-2xl"
+        className="sim-sheet-in w-full max-w-sm overflow-hidden rounded-3xl bg-surface-container-lowest text-on-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-6 pb-2 pt-5">
-          <div className="mb-2 flex items-center gap-2.5">
+          <div className="mb-2 flex items-center gap-3">
             <span
               className={`grid h-9 w-9 shrink-0 place-items-center rounded-full ${
                 req.tone === "danger"
                   ? "bg-error-container text-error"
-                  : "bg-primary-container text-on-primary-container"
+                  : "bg-tertiary-container text-tertiary"
               }`}
             >
               <span className="material-symbols-outlined text-[20px]">
                 {req.tone === "danger" ? "warning" : isAlert ? "info" : "help"}
               </span>
             </span>
-            <h3 className="font-display text-base font-bold">{req.title}</h3>
+            <h3 className="font-display text-lg font-bold">{req.title}</h3>
           </div>
           <p className="whitespace-pre-line text-sm text-on-surface-variant">
             {req.message}
@@ -118,7 +118,7 @@ export function DialogHost() {
           {!isAlert && (
             <button
               onClick={() => close(false)}
-              className="flex-1 rounded-xl border border-outline-variant px-4 py-2.5 text-sm font-semibold hover:bg-surface-container-low"
+              className="min-h-12 flex-1 rounded-xl border border-outline-variant px-4 transition text-sm font-semibold hover:bg-surface-container-low"
             >
               {req.cancelText}
             </button>
@@ -126,7 +126,7 @@ export function DialogHost() {
           <button
             onClick={() => close(true)}
             autoFocus
-            className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold ${
+            className={`min-h-12 flex-1 rounded-xl px-4 text-sm font-semibold transition ${
               req.tone === "danger"
                 ? "bg-error text-white hover:opacity-90"
                 : "bg-primary-fixed text-on-primary-fixed hover:bg-primary-fixed-dim"
